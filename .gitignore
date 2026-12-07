@@ -19,6 +19,8 @@ build/
 
 # Database dumps, backups & local SQLite
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 *.sql
