@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from api.v1.router import v1_router
 from core.config import get_settings
-from core.database import SessionLocal, engine
+from core.database import Base, SessionLocal, engine
 from core.errors import register_exception_handlers
 from core.logging import configure_logging, get_logger, request_id_ctx
 from core.middleware import SecurityAndRequestMiddleware
@@ -21,6 +21,7 @@ logger = get_logger("llm_guard.main")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     logger.info("Starting LLM Guard API (env=%s, engine=%s)", settings.APP_ENV, ENGINE_VERSION)
+    Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_initial_data(db)
     yield
@@ -90,8 +91,11 @@ def ready():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
             db_ok = True
-            res = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
-            migrations_ok = res.first() is not None
+            if settings.is_sqlite:
+                migrations_ok = True
+            else:
+                res = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
+                migrations_ok = res.first() is not None
     except Exception:
         pass
 

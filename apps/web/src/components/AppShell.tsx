@@ -20,7 +20,6 @@ import {
   Target,
   X,
 } from "lucide-react";
-import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
 
 const PRIMARY_NAV = [
@@ -40,89 +39,30 @@ const SECONDARY_NAV = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, workspace, login, register, verifyEmailOtp, logout, loading } = useAuth();
+  const { user, workspace, login, register, logout, loading } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp" | "forgot">("login");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [wsName, setWsName] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [forgotOtpSent, setForgotOtpSent] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    setAuthNotice(null);
     setSubmitting(true);
     try {
       if (authMode === "login") {
         await login(email, password);
-        setAuthModalOpen(false);
-      } else if (authMode === "register") {
-        const res = await register(email, name, password, wsName);
-        setAuthNotice(res.message);
-        setOtpCode("");
-        setAuthMode("verify_otp");
-      } else if (authMode === "verify_otp") {
-        await verifyEmailOtp(email, otpCode);
-        if (password) {
-          await login(email, password);
-          setAuthModalOpen(false);
-        } else {
-          setAuthNotice("Email verified! You can now sign in with your password.");
-          setAuthMode("login");
-        }
       } else {
-        if (!forgotOtpSent) {
-          await apiFetch("/v1/auth/forgot-password", {
-            method: "POST",
-            token: null,
-            body: JSON.stringify({ email }),
-          });
-          setForgotOtpSent(true);
-          setAuthNotice("If an account exists, a 6-digit recovery OTP has been sent.");
-        } else {
-          await apiFetch("/v1/auth/reset-password", {
-            method: "POST",
-            token: null,
-            body: JSON.stringify({ email, otp: otpCode, new_password: password }),
-          });
-          setAuthNotice("Password reset complete. You may now sign in.");
-          setAuthMode("login");
-          setOtpCode("");
-          setForgotOtpSent(false);
-        }
+        await register(email, name, password, wsName);
       }
+      setAuthModalOpen(false);
     } catch (err: unknown) {
-      if (err instanceof ApiError && err.code === "email_not_verified") {
-        setAuthMode("verify_otp");
-        setAuthNotice("Your account is not verified yet. Enter your 6-digit OTP or request a new one.");
-      } else {
-        setAuthError(err instanceof Error ? err.message : "Authentication failed");
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    setAuthError(null);
-    setAuthNotice(null);
-    setSubmitting(true);
-    try {
-      await apiFetch("/v1/auth/resend-otp", {
-        method: "POST",
-        token: null,
-        body: JSON.stringify({ email, purpose: "email_verify" }),
-      });
-      setAuthNotice("Verification OTP resent. Check your email (or server terminal in local dev mode).");
-    } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : "Failed to resend OTP");
+      setAuthError(err instanceof Error ? err.message : "Authentication failed");
     } finally {
       setSubmitting(false);
     }
@@ -272,13 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="w-full max-w-md rounded-lg border border-[#1F2630] bg-[#10141A] p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 id="auth-modal-title" className="text-base font-semibold text-slate-100">
-                {authMode === "login"
-                  ? "Sign in to LLM Guard"
-                  : authMode === "register"
-                  ? "Create Workspace Account"
-                  : authMode === "verify_otp"
-                  ? "Verify Email OTP"
-                  : "Reset Password"}
+                {authMode === "login" ? "Sign in to LLM Guard" : "Create Workspace Account"}
               </h2>
               <button
                 type="button"
@@ -293,11 +227,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {authError && (
               <div className="mb-4 rounded border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300" role="alert">
                 {authError}
-              </div>
-            )}
-            {authNotice && (
-              <div className="mb-4 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-300">
-                {authNotice}
               </div>
             )}
 
@@ -336,107 +265,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
                 />
               </div>
-              {(authMode === "verify_otp" || (authMode === "forgot" && forgotOtpSent)) && (
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    6-Digit OTP Code
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    inputMode="numeric"
-                    pattern="\d{6}"
-                    maxLength={6}
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
-                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 font-mono tracking-widest"
-                  />
-                </div>
-              )}
-              {(authMode === "login" || authMode === "register" || (authMode === "forgot" && forgotOtpSent)) && (
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    {authMode === "forgot" ? "New Password" : "Password"}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
-                  />
-                </div>
-              )}
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={submitting}
                 className="w-full rounded-md bg-emerald-500 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
               >
                 {submitting
-                  ? "Processing..."
+                  ? "Authenticating..."
                   : authMode === "login"
                   ? "Sign In"
-                  : authMode === "register"
-                  ? "Create Account & Send OTP"
-                  : authMode === "verify_otp"
-                  ? "Verify OTP & Activate"
-                  : forgotOtpSent
-                  ? "Reset Password"
-                  : "Send Recovery OTP"}
+                  : "Create Account"}
               </button>
-              {authMode === "verify_otp" && (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleResendOtp}
-                  className="w-full rounded-md border border-[#2D3748] bg-[#161B22] py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
-                >
-                  Resend 6-Digit OTP
-                </button>
-              )}
             </form>
 
-            <div className="mt-4 flex flex-wrap justify-between gap-2 text-xs text-slate-400">
+            <div className="mt-4 text-center text-xs text-slate-400">
               {authMode === "login" ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMode("register");
-                      setAuthError(null);
-                      setAuthNotice(null);
-                    }}
-                    className="text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    Create workspace account
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMode("forgot");
-                      setForgotOtpSent(false);
-                      setAuthError(null);
-                      setAuthNotice(null);
-                    }}
-                    className="text-slate-400 hover:text-slate-200 hover:underline cursor-pointer"
-                  >
-                    Forgot password?
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("register");
+                    setAuthError(null);
+                  }}
+                  className="text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Create workspace account
+                </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => {
                     setAuthMode("login");
-                    setForgotOtpSent(false);
                     setAuthError(null);
-                    setAuthNotice(null);
                   }}
                   className="text-emerald-400 hover:underline cursor-pointer"
                 >
-                  Back to Sign In
+                  Already have an account? Sign in
                 </button>
               )}
             </div>

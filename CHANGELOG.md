@@ -44,3 +44,7 @@ All notable changes to **LLM Guard** are documented in this file.
 - **Dependency Patch**: Added `postcss ^8.5.34` override in `apps/web/package.json` (`npm audit --omit=dev`: 0 vulnerabilities).
 - **Engine & Benchmark**: Closed `DI-06` and `JB-05` detection gaps, added Cyrillic homoglyph normalization and multilingual injection rules, and expanded `core_redteam_v1.json` to 57 cases (`Precision=1.0000`, `Recall=1.0000`, `F1=1.0000`, `FPR=0.0000`).
 - **Backup/Restore Verification**: Tested `scripts/backup_db.ps1` and `scripts/restore_db.ps1` end-to-end against a separate staging PostgreSQL database.
+
+## [1.6.0] - 2026-12-07
+### Changed
+- **Password-Only Signup & Built-In SQLite**: Removed OTP verification from signup/login so users register and sign in immediately with email + password; enabled built-in SQLite (`sqlite:///./llm_guard.db`) by default (while preserving PostgreSQL support via `DATABASE_URL`) and updated `render.yaml` for zero-config single-click cloud deployment.

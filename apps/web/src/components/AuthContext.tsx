@@ -7,7 +7,6 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string;
-  email_verified?: boolean;
   role: string;
   permissions: string[];
 }
@@ -23,13 +22,7 @@ interface AuthContextValue {
   workspace: AuthWorkspace | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    email: string,
-    name: string,
-    password: string,
-    workspaceName?: string
-  ) => Promise<{ requires_verification: boolean; email: string; message: string }>;
-  verifyEmailOtp: (email: string, otp: string) => Promise<void>;
+  register: (email: string, name: string, password: string, workspaceName?: string) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (perm: string) => boolean;
 }
@@ -59,10 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadSession]);
 
   const login = async (email: string, password: string) => {
-    const data = await apiFetch<{
-      user: AuthUser;
-      workspace: AuthWorkspace;
-    }>("/v1/auth/login", {
+    const data = await apiFetch<{ user: AuthUser; workspace: AuthWorkspace }>("/v1/auth/login", {
       method: "POST",
       token: null,
       body: JSON.stringify({ email, password }),
@@ -72,24 +62,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const register = async (email: string, name: string, password: string, workspaceName?: string) => {
-    const data = await apiFetch<{
-      requires_verification: boolean;
-      email: string;
-      message: string;
-    }>("/v1/auth/register", {
+    const data = await apiFetch<{ user: AuthUser; workspace: AuthWorkspace }>("/v1/auth/register", {
       method: "POST",
       token: null,
       body: JSON.stringify({ email, name, password, workspace_name: workspaceName || undefined }),
     });
-    return data;
-  };
-
-  const verifyEmailOtp = async (email: string, otp: string) => {
-    await apiFetch("/v1/auth/verify-email", {
-      method: "POST",
-      token: null,
-      body: JSON.stringify({ email, otp }),
-    });
+    setUser(data.user);
+    setWorkspace(data.workspace);
   };
 
   const logout = async () => {
@@ -107,7 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, workspace, loading, login, register, verifyEmailOtp, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, workspace, loading, login, register, logout, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

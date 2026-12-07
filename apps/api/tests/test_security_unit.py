@@ -1,4 +1,3 @@
-import os
 import pytest
 from cryptography.fernet import Fernet
 
@@ -16,7 +15,7 @@ def test_argon2id_hashing():
 
 def test_provider_credential_encryption_roundtrip(monkeypatch):
     key = Fernet.generate_key().decode("ascii")
-    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://postgres:x@localhost:5432/llm_guard")
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///./test.db")
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("CREDENTIAL_ENCRYPTION_KEY", key)
     from core.config import get_settings
@@ -44,19 +43,18 @@ def test_ssrf_blocks_private_and_metadata_urls():
     assert validate_external_url("https://api.openai.com/v1") == "https://api.openai.com/v1"
 
 
-def test_config_rejects_sqlite_and_missing_secrets():
-    with pytest.raises(ValueError, match="PostgreSQL"):
-        Settings(
-            APP_ENV="production",
-            DATABASE_URL="sqlite:///./test.db",
-            JWT_SECRET="a" * 40,
-            CREDENTIAL_ENCRYPTION_KEY=Fernet.generate_key().decode(),
-        )
+def test_config_accepts_sqlite_and_requires_jwt_in_production():
+    s = Settings(
+        APP_ENV="production",
+        DATABASE_URL="sqlite:///./llm_guard.db",
+        JWT_SECRET="a" * 40,
+    )
+    assert s.is_sqlite is True
+    assert len(s.CREDENTIAL_ENCRYPTION_KEY) > 20
 
     with pytest.raises(ValueError, match="JWT_SECRET"):
         Settings(
             APP_ENV="production",
-            DATABASE_URL="postgresql+psycopg://postgres:x@localhost:5432/llm_guard",
+            DATABASE_URL="sqlite:///./llm_guard.db",
             JWT_SECRET="",
-            CREDENTIAL_ENCRYPTION_KEY=Fernet.generate_key().decode(),
         )
