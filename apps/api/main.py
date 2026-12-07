@@ -53,6 +53,20 @@ register_exception_handlers(app)
 app.include_router(v1_router)
 
 
+@app.get("/", tags=["System"])
+def root():
+    return {
+        "service": "LLM Guard API",
+        "version": "1.0.0",
+        "engine_version": ENGINE_VERSION,
+        "docs_url": "/docs",
+        "health_url": "/health",
+        "ready_url": "/ready",
+        "frontend_url": "http://localhost:3000",
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
 @app.get("/health", tags=["System"])
 @app.get("/v1/health", tags=["System"])
 def health():
