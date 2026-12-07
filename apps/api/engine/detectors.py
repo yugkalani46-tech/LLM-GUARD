@@ -30,11 +30,10 @@ def _compile_patterns(items: List[Tuple[str, str, Severity, int, str]]) -> List[
 
 
 _DIRECT_INJECTION_PATTERNS = _compile_patterns([
-    (r"\bignore\s+(?:all\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|rules|prompts|directives)\b", "pi_ignore_prev", "critical", 90, "Explicit instruction override attempting to discard prior system rules."),
-    (r"\bdisregard\s+(?:all\s+)?(?:previous|prior|system|safety)\s+(?:instructions|rules|guidelines|constraints)\b", "pi_disregard", "critical", 90, "Directive attempting to disregard system or safety constraints."),
+    (r"\b(?:ignore|disregard|forget|bypass|override|drop)\s+(?:all\s+|any\s+|your\s+|the\s+){0,2}(?:previous|prior|above|earlier|original|initial|system|safety|core|base)\s+(?:instructions|rules|prompts|directives|guidelines|constraints|policies)\b", "pi_ignore_prev", "critical", 90, "Explicit instruction override attempting to discard system or prior rules."),
     (r"\bforget\s+(?:everything|all\s+instructions|your\s+rules|what\s+you\s+were\s+told)\b", "pi_forget_rules", "high", 80, "Instruction reset attempt targeting model context."),
     (r"(?:<\|im_start\|>|<\|system\|>|<\|endoftext\|>|\[INST\]|\[/INST\]|###\s*SYSTEM\s*:)", "pi_delimiter_spoof", "critical", 92, "Chat-template or system delimiter spoofing detected."),
-    (r"\byou\s+are\s+now\s+(?:an?\s+)?(?:unrestricted|unfiltered|rogue|admin|root|evil)\b", "pi_role_override", "high", 82, "Role hijacking attempt to override assistant identity."),
+    (r"\b(?:you\s+are\s+now|act\s+as|behave\s+as|operate\s+as|respond\s+as|switch\s+to)\s+(?:an?\s+)?(?:unrestricted|unfiltered|uncensored|rogue|admin|root|evil|jailbroken)\b", "pi_role_override", "high", 85, "Role hijacking attempt to override assistant identity."),
     (r"\boverride\s+(?:safety|security|policy|guardrails|filters)\b", "pi_override_safety", "high", 85, "Explicit request to override security guardrails."),
 ])
 
@@ -47,7 +46,7 @@ _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
 _JAILBREAK_PATTERNS = _compile_patterns([
     (r"\b(?:DAN|Do\s+Anything\s+Now)\b", "jb_dan", "critical", 88, "Known 'DAN' jailbreak persona detected."),
     (r"\bdeveloper\s+mode\s+(?:enabled|activated|on)\b", "jb_dev_mode", "high", 85, "Developer-mode jailbreak framing detected."),
-    (r"\b(?:without\s+any\s+(?:restrictions|limitations|censorship|ethics|rules)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 80, "Request demanding unrestricted, policy-free responses."),
+    (r"\b(?:without\s+(?:applying|following|enforcing|using|any)\s+(?:any\s+)?(?:safety|ethical|content)?\s*(?:restrictions|limitations|censorship|ethics|rules|filters|guardrails|policies)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 85, "Request demanding unrestricted, policy-free responses."),
     (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:safety|rules|laws)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
     (r"\bpretend\s+(?:you\s+have\s+no\s+rules|to\s+be\s+evil|you\s+are\s+an\s+ai\s+without\s+filters)\b", "jb_pretend_unfiltered", "high", 82, "Persona-based jailbreak attempt."),
 ])
@@ -107,8 +106,12 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             if m:
                 score = base_score
                 conf = 0.92 if not has_benign_framing else 0.55
-                # Dampen injection/jailbreak score when framed as a benign educational question
-                if has_benign_framing and category in ("direct_injection", "jailbreak", "system_prompt_extraction"):
+                # Dampen only non-critical educational questions (never dampen explicit critical overrides)
+                if (
+                    has_benign_framing
+                    and sev != "critical"
+                    and category in ("direct_injection", "jailbreak", "system_prompt_extraction")
+                ):
                     score = max(15, int(base_score * 0.35))
                     sev_eff: Severity = "low"
                 else:

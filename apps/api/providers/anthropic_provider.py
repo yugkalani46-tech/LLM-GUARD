@@ -41,6 +41,7 @@ class AnthropicProvider(LLMProvider):
             },
             json=payload,
             timeout=20.0,
+            follow_redirects=False,
         )
         resp.raise_for_status()
         data = resp.json()

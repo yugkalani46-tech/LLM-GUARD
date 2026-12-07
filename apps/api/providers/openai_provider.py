@@ -43,6 +43,7 @@ class OpenAICompatibleProvider(LLMProvider):
                 "temperature": 0.2,
             },
             timeout=20.0,
+            follow_redirects=False,
         )
         resp.raise_for_status()
         data = resp.json()

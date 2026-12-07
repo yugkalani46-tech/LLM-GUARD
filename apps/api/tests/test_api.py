@@ -1,4 +1,5 @@
 import os
+import uuid
 import pytest
 
 _LIVE_PG = os.environ.get("LIVE_PG_TEST") == "1"
@@ -22,11 +23,12 @@ def test_health_ready_and_auth_lifecycle():
         assert client.get("/health").status_code == 200
         assert client.get("/ready").status_code == 200
 
+        unique_email = f"secops-{uuid.uuid4().hex[:8]}@example.org"
         # Register owner + workspace
         reg = client.post(
             "/v1/auth/register",
             json={
-                "email": "secops-owner@example.org",
+                "email": unique_email,
                 "name": "SecOps Owner",
                 "password": "StrongPassword123!",
                 "workspace_name": "SecOps Prod",
@@ -50,7 +52,7 @@ def test_health_ready_and_auth_lifecycle():
         # Re-login and test logout revocation
         login = client.post(
             "/v1/auth/login",
-            json={"email": "secops-owner@example.org", "password": "StrongPassword123!"},
+            json={"email": unique_email, "password": "StrongPassword123!"},
         )
         assert login.status_code == 200
         rt2 = login.json()["refresh_token"]
