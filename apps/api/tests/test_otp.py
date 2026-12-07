@@ -38,6 +38,7 @@ def test_otp_dev_mode_vs_prod_mode_generation(monkeypatch):
     from core.security import generate_otp_code
 
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("EMAIL_PROVIDER", "none")
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://postgres:x@localhost:5432/llm_guard")
     monkeypatch.setenv("JWT_SECRET", "a" * 40)
     monkeypatch.setenv("CREDENTIAL_ENCRYPTION_KEY", Fernet.generate_key().decode())
@@ -159,4 +160,37 @@ def test_otp_full_security_lifecycle(monkeypatch):
         assert login_ok.status_code == 200
         assert "access_token" in login_ok.json()
 
+    get_settings.cache_clear()
+
+
+def test_brevo_provider_fails_securely_when_missing_or_unauthorized(monkeypatch):
+    from services.email_service import BrevoEmailProvider, get_email_provider
+
+    # Missing key in brevo mode raises 500 email_provider_not_configured
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("EMAIL_PROVIDER", "brevo")
+    monkeypatch.setenv("BREVO_API_KEY", "")
+    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.org")
+    get_settings.cache_clear()
+    with pytest.raises(AppError) as exc:
+        get_email_provider()
+    assert exc.value.status_code == 500
+    assert exc.value.code == "email_provider_not_configured"
+
+    # Unauthorized key (401 from Brevo) raises 502 email_delivery_failed (never falls back to dev OTP)
+    import httpx
+    from services import email_service
+
+    class FakeResp:
+        is_success = False
+        status_code = 401
+        def json(self):
+            return {"message": "Key not found", "code": "unauthorized"}
+
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: FakeResp())
+    prov = BrevoEmailProvider("bad-key", "sender@example.org", "LLM GUARD")
+    with pytest.raises(AppError) as exc2:
+        prov.send_otp("user@example.org", "654321", "email_verify")
+    assert exc2.value.status_code == 502
+    assert exc2.value.code == "email_delivery_failed"
     get_settings.cache_clear()

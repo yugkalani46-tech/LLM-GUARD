@@ -22,6 +22,7 @@ def test_health_ready_and_auth_lifecycle(monkeypatch):
     from core.config import get_settings
 
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("EMAIL_PROVIDER", "none")
     monkeypatch.setenv("ENABLE_DEV_OTP", "true")
     monkeypatch.setenv("DEV_OTP_CODE", "123456")
     get_settings.cache_clear()

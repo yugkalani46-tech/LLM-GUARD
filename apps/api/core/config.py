@@ -36,9 +36,12 @@ class Settings(BaseSettings):
     OTP_MAX_ATTEMPTS: int = 5
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
 
-    EMAIL_PROVIDER: str = "none"  # none | resend | smtp
+    EMAIL_PROVIDER: str = "none"  # none | brevo | resend | smtp
     EMAIL_API_KEY: str = ""
     EMAIL_FROM: str = ""
+    BREVO_API_KEY: str = ""
+    BREVO_SENDER_EMAIL: str = ""
+    BREVO_SENDER_NAME: str = "LLM GUARD"
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
@@ -92,7 +95,11 @@ class Settings(BaseSettings):
                 )
             if self.EMAIL_PROVIDER == "none":
                 raise ValueError(
-                    "Production mode requires a configured EMAIL_PROVIDER (resend or smtp)."
+                    "Production mode requires a configured EMAIL_PROVIDER (brevo, resend, or smtp)."
+                )
+            if self.EMAIL_PROVIDER == "brevo" and (not self.BREVO_API_KEY or not self.BREVO_SENDER_EMAIL):
+                raise ValueError(
+                    "EMAIL_PROVIDER=brevo requires BREVO_API_KEY and BREVO_SENDER_EMAIL in production."
                 )
             if self.EMAIL_PROVIDER == "resend" and (not self.EMAIL_API_KEY or not self.EMAIL_FROM):
                 raise ValueError(

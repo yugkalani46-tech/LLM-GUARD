@@ -27,3 +27,7 @@ All notable changes to **LLM Guard** are documented in this file.
 - **Dev vs. Prod Separation**: Added `ENABLE_DEV_OTP` / `DEV_OTP_CODE` (`123456` default) strictly gated to `APP_ENV=development` with server-terminal warning logs and zero API response exposure; `APP_ENV=production` refuses to start if `ENABLE_DEV_OTP=true` or `EMAIL_PROVIDER=none`.
 - **Email Provider Abstraction**: Added `ResendEmailProvider` and `SMTPEmailProvider` in `services/email_service.py`.
 - **Fixed `Failed to fetch` & Re-fetch Loops**: Exempted `OPTIONS` preflight from rate limiting, placed `CORSMiddleware` outermost, added Next.js same-origin `rewrites()`, and fixed `useEffect` dependency loops in `policies` and `benchmark` pages.
+
+## [1.3.0] - 2026-12-07
+### Added
+- **Brevo Transactional Email Integration**: Added `BrevoEmailProvider` targeting `POST https://api.brevo.com/v3/smtp/email` with branded LLM GUARD HTML and plain-text OTP templates (5-minute expiry, anti-sharing warning) for signup verification and password recovery, plus startup validation and fail-secure tests.

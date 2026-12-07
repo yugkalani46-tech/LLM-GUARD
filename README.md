@@ -81,7 +81,8 @@ For local testing before configuring an email provider:
 5. Enter `123456` on the **Verify Email OTP** screen to activate your account and sign in.
 
 ### 2. Switching to Production Mode (Real Email Provider)
-1. Choose an email provider (`EMAIL_PROVIDER=resend` or `EMAIL_PROVIDER=smtp`) in `apps/api/.env`:
+1. Choose an email provider (`EMAIL_PROVIDER=brevo`, `resend`, or `smtp`) in `apps/api/.env`:
+   - **Brevo (Transactional API v3)**: set `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY=xkeysib-...` (API v3 key, not `xsmtpsib-...` SMTP relay key), `BREVO_SENDER_EMAIL=your_verified_sender@example.com`, `BREVO_SENDER_NAME=LLM GUARD`.
    - **Resend**: set `EMAIL_PROVIDER=resend`, `EMAIL_API_KEY=re_...`, `EMAIL_FROM=noreply@yourdomain.com`.
    - **SMTP**: set `EMAIL_PROVIDER=smtp`, `SMTP_HOST=...`, `SMTP_PORT=587`, `SMTP_USER=...`, `SMTP_PASSWORD=...`, `EMAIL_FROM=noreply@yourdomain.com`.
 2. Set `APP_ENV=production` and `ENABLE_DEV_OTP=false` (and `ALLOW_MOCK_PROVIDER=false`).

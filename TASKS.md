@@ -67,3 +67,9 @@
 - [x] Enforce startup validation refusing `APP_ENV=production` with `ENABLE_DEV_OTP=true` or `EMAIL_PROVIDER=none`
 - [x] Block login for unverified accounts (`403 email_not_verified`) and update frontend OTP signup/recovery UI
 - [x] Add automated OTP security tests (`tests/test_otp.py`)
+
+## Brevo Transactional Email Integration
+- [x] Add `BrevoEmailProvider` (`POST https://api.brevo.com/v3/smtp/email`) with HTML + plain-text OTP templates
+- [x] Add `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` config & production validation
+- [x] Add unit tests verifying fail-secure behavior on missing/unauthorized Brevo credentials
+- [ ] Live Brevo API authentication & email delivery (blocked on replacing `xsmtpsib-...` SMTP key in `.env` with a Brevo `xkeysib-...` REST API v3 key)

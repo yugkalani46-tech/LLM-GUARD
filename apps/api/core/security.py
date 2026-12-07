@@ -277,7 +277,11 @@ def revoke_refresh_token(db: Session, raw_token: str) -> None:
 
 def generate_otp_code() -> str:
     settings = get_settings()
-    if settings.APP_ENV == "development" and settings.ENABLE_DEV_OTP:
+    if (
+        settings.APP_ENV == "development"
+        and settings.ENABLE_DEV_OTP
+        and settings.EMAIL_PROVIDER == "none"
+    ):
         return settings.DEV_OTP_CODE
     return f"{secrets.randbelow(1_000_000):06d}"
 
