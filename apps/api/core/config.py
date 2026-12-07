@@ -64,10 +64,12 @@ class Settings(BaseSettings):
     def validate_security_and_db(self) -> "Settings":
         if not self.DATABASE_URL:
             raise ValueError("DATABASE_URL is required and must point to PostgreSQL.")
-        if not (
-            self.DATABASE_URL.startswith("postgresql://")
-            or self.DATABASE_URL.startswith("postgresql+psycopg://")
-        ):
+        if self.DATABASE_URL.startswith("postgres://"):
+            self.DATABASE_URL = "postgresql+psycopg://" + self.DATABASE_URL[len("postgres://"):]
+        elif self.DATABASE_URL.startswith("postgresql://"):
+            self.DATABASE_URL = "postgresql+psycopg://" + self.DATABASE_URL[len("postgresql://"):]
+
+        if not self.DATABASE_URL.startswith("postgresql+psycopg://"):
             raise ValueError(
                 "Unsupported DATABASE_URL: LLM Guard requires PostgreSQL (postgresql+psycopg://...)."
             )
