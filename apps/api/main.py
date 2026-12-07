@@ -34,6 +34,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(SecurityAndRequestMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -48,7 +49,6 @@ app.add_middleware(
         "Idempotency-Key",
     ],
 )
-app.add_middleware(SecurityAndRequestMiddleware)
 register_exception_handlers(app)
 app.include_router(v1_router)
 

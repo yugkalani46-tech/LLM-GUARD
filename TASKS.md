@@ -57,3 +57,13 @@
 - [x] Update Frontend (`/settings`, `/docs-api`, `AppShell.tsx`) for provider credentials, token refresh, and password reset/verification
 - [ ] Run live PostgreSQL integration tests (awaiting user-supplied `DATABASE_URL` password)
 - [ ] Connect and push safely to `https://github.com/yugkalani46-tech/LLM-GUARD`
+
+## OTP Verification & Proxy Stability Upgrade
+- [x] Fix `OPTIONS` preflight rate-limiting and `CORSMiddleware` ordering causing `Failed to fetch`
+- [x] Add Next.js same-origin `rewrites()` proxy and fix `useEffect` fetch loops in `policies` / `benchmark`
+- [x] Add `attempts` & `max_attempts` to `verification_tokens` + Alembic migration `d8b2c3e4f5a6`
+- [x] Implement `EmailProvider` abstraction (`ResendEmailProvider`, `SMTPEmailProvider`)
+- [x] Implement 6-digit OTP lifecycle (5-min expiry, 5 max attempts, 60s cooldown, prior-OTP invalidation, reuse prevention)
+- [x] Enforce startup validation refusing `APP_ENV=production` with `ENABLE_DEV_OTP=true` or `EMAIL_PROVIDER=none`
+- [x] Block login for unverified accounts (`403 email_not_verified`) and update frontend OTP signup/recovery UI
+- [x] Add automated OTP security tests (`tests/test_otp.py`)

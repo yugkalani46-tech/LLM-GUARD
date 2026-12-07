@@ -69,10 +69,17 @@ class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
                 except ValueError:
                     pass
 
-            # 2. Rate limiting (skip /health and /ready)
-            if request.url.path not in ("/health", "/v1/health", "/ready", "/v1/ready"):
+            # 2. Rate limiting (never rate-limit CORS preflight OPTIONS, /health, or /ready)
+            if request.method != "OPTIONS" and request.url.path not in ("/health", "/v1/health", "/ready", "/v1/ready"):
                 client_ip = request.client.host if request.client else "unknown"
-                if request.url.path in ("/v1/auth/login", "/v1/auth/register", "/v1/auth/forgot-password"):
+                if request.url.path in (
+                    "/v1/auth/login",
+                    "/v1/auth/register",
+                    "/v1/auth/forgot-password",
+                    "/v1/auth/verify-email",
+                    "/v1/auth/resend-otp",
+                    "/v1/auth/reset-password",
+                ):
                     allowed, retry_after = login_rate_limiter.allow(f"auth:{client_ip}")
                 else:
                     api_key_hdr = request.headers.get("x-api-key", "")

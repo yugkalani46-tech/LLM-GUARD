@@ -18,13 +18,19 @@ def _setup_client():
     return TestClient(app)
 
 
-def test_health_ready_and_auth_lifecycle():
+def test_health_ready_and_auth_lifecycle(monkeypatch):
+    from core.config import get_settings
+
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("ENABLE_DEV_OTP", "true")
+    monkeypatch.setenv("DEV_OTP_CODE", "123456")
+    get_settings.cache_clear()
+
     with _setup_client() as client:
         assert client.get("/health").status_code == 200
         assert client.get("/ready").status_code == 200
 
         unique_email = f"secops-{uuid.uuid4().hex[:8]}@example.org"
-        # Register owner + workspace
         reg = client.post(
             "/v1/auth/register",
             json={
@@ -35,11 +41,23 @@ def test_health_ready_and_auth_lifecycle():
             },
         )
         assert reg.status_code == 201
-        data = reg.json()
-        access = data["access_token"]
-        refresh = data["refresh_token"]
+        assert reg.json()["requires_verification"] is True
 
-        # Refresh token rotation
+        # Verify OTP in dev mode
+        ver = client.post(
+            "/v1/auth/verify-email",
+            json={"email": unique_email, "otp": "123456"},
+        )
+        assert ver.status_code == 200
+
+        # Login and test refresh rotation + revocation
+        login = client.post(
+            "/v1/auth/login",
+            json={"email": unique_email, "password": "StrongPassword123!"},
+        )
+        assert login.status_code == 200
+        refresh = login.json()["refresh_token"]
+
         ref_resp = client.post("/v1/auth/refresh", json={"refresh_token": refresh})
         assert ref_resp.status_code == 200
         new_refresh = ref_resp.json()["refresh_token"]
@@ -49,13 +67,7 @@ def test_health_ready_and_auth_lifecycle():
         reuse_resp = client.post("/v1/auth/refresh", json={"refresh_token": refresh})
         assert reuse_resp.status_code == 401
 
-        # Re-login and test logout revocation
-        login = client.post(
-            "/v1/auth/login",
-            json={"email": unique_email, "password": "StrongPassword123!"},
-        )
-        assert login.status_code == 200
-        rt2 = login.json()["refresh_token"]
-        assert client.post("/v1/auth/logout", json={"refresh_token": rt2}).status_code == 200
-        assert client.post("/v1/auth/refresh", json={"refresh_token": rt2}).status_code == 401
-        assert access
+        assert client.post("/v1/auth/logout", json={"refresh_token": new_refresh}).status_code == 200
+        assert client.post("/v1/auth/refresh", json={"refresh_token": new_refresh}).status_code == 401
+
+    get_settings.cache_clear()

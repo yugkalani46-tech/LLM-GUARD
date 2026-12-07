@@ -1,4 +1,3 @@
-import os
 import secrets
 from functools import lru_cache
 from typing import List
@@ -27,8 +26,23 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    # 32-byte URL-safe base64 key (Fernet / AES-256-GCM) for encrypting stored provider credentials
+    # 32-byte URL-safe base64 key (Fernet) for encrypting stored provider credentials
     CREDENTIAL_ENCRYPTION_KEY: str = ""
+
+    # OTP & Email Verification
+    ENABLE_DEV_OTP: bool = False
+    DEV_OTP_CODE: str = "123456"
+    OTP_EXPIRY_SECONDS: int = 300
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_RESEND_COOLDOWN_SECONDS: int = 60
+
+    EMAIL_PROVIDER: str = "none"  # none | resend | smtp
+    EMAIL_API_KEY: str = ""
+    EMAIL_FROM: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
 
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
@@ -57,7 +71,6 @@ class Settings(BaseSettings):
 
         if not self.JWT_SECRET:
             if self.APP_ENV == "test":
-                # Ephemeral per-process secret for automated test runs only
                 self.JWT_SECRET = secrets.token_urlsafe(48)
             else:
                 raise ValueError("JWT_SECRET must be set via environment variable.")
@@ -70,6 +83,29 @@ class Settings(BaseSettings):
                 self.CREDENTIAL_ENCRYPTION_KEY = Fernet.generate_key().decode("ascii")
             else:
                 raise ValueError("CREDENTIAL_ENCRYPTION_KEY must be set via environment variable.")
+
+        # Strict Production vs Development OTP separation
+        if self.APP_ENV == "production":
+            if self.ENABLE_DEV_OTP:
+                raise ValueError(
+                    "SECURITY VIOLATION: ENABLE_DEV_OTP cannot be enabled when APP_ENV=production."
+                )
+            if self.EMAIL_PROVIDER == "none":
+                raise ValueError(
+                    "Production mode requires a configured EMAIL_PROVIDER (resend or smtp)."
+                )
+            if self.EMAIL_PROVIDER == "resend" and (not self.EMAIL_API_KEY or not self.EMAIL_FROM):
+                raise ValueError(
+                    "EMAIL_PROVIDER=resend requires EMAIL_API_KEY and EMAIL_FROM in production."
+                )
+            if self.EMAIL_PROVIDER == "smtp" and (not self.SMTP_HOST or not self.EMAIL_FROM):
+                raise ValueError(
+                    "EMAIL_PROVIDER=smtp requires SMTP_HOST and EMAIL_FROM in production."
+                )
+
+        if self.ENABLE_DEV_OTP:
+            if not (self.DEV_OTP_CODE.isdigit() and len(self.DEV_OTP_CODE) == 6):
+                raise ValueError("DEV_OTP_CODE must be a 6-digit numeric string.")
 
         return self
 

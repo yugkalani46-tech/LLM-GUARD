@@ -275,34 +275,103 @@ def revoke_refresh_token(db: Session, raw_token: str) -> None:
         db.commit()
 
 
-def issue_verification_token(db: Session, user_id: str, purpose: str, ttl_minutes: int = 30) -> str:
-    raw = secrets.token_urlsafe(32)
+def generate_otp_code() -> str:
+    settings = get_settings()
+    if settings.APP_ENV == "development" and settings.ENABLE_DEV_OTP:
+        return settings.DEV_OTP_CODE
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def issue_otp_token(db: Session, user_id: str, purpose: str) -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+
+    # 1. Enforce resend cooldown (60 seconds)
+    latest = (
+        db.query(VerificationToken)
+        .filter(
+            VerificationToken.user_id == user_id,
+            VerificationToken.purpose == purpose,
+            VerificationToken.used_at.is_(None),
+        )
+        .order_by(VerificationToken.created_at.desc())
+        .first()
+    )
+    if latest:
+        created = latest.created_at.replace(tzinfo=timezone.utc) if latest.created_at.tzinfo is None else latest.created_at
+        elapsed = (now - created).total_seconds()
+        if elapsed < settings.OTP_RESEND_COOLDOWN_SECONDS:
+            wait_sec = max(1, int(settings.OTP_RESEND_COOLDOWN_SECONDS - elapsed))
+            raise AppError(
+                429,
+                "otp_cooldown",
+                f"Please wait {wait_sec} seconds before requesting a new verification code.",
+                details={"retry_after_seconds": wait_sec},
+            )
+
+    # 2. Invalidate any previous unused OTPs for this user and purpose
+    db.query(VerificationToken).filter(
+        VerificationToken.user_id == user_id,
+        VerificationToken.purpose == purpose,
+        VerificationToken.used_at.is_(None),
+    ).update({"used_at": now})
+
+    import uuid as _uuid_mod
+    row_id = str(_uuid_mod.uuid4())
+    otp = generate_otp_code()
+    token_hash = hash_token(f"{row_id}:{user_id}:{purpose}:{otp}")
     db.add(
         VerificationToken(
+            id=row_id,
             user_id=user_id,
             purpose=purpose,
-            token_hash=hash_token(raw),
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=ttl_minutes),
+            token_hash=token_hash,
+            attempts=0,
+            max_attempts=settings.OTP_MAX_ATTEMPTS,
+            expires_at=now + timedelta(seconds=settings.OTP_EXPIRY_SECONDS),
         )
     )
     db.flush()
-    return raw
+    return otp
 
 
-def consume_verification_token(db: Session, raw_token: str, purpose: str) -> VerificationToken:
+def verify_otp_token(db: Session, user_id: str, purpose: str, otp_input: str) -> VerificationToken:
+    now = datetime.now(timezone.utc)
     row = (
         db.query(VerificationToken)
         .filter(
-            VerificationToken.token_hash == hash_token(raw_token.strip()),
+            VerificationToken.user_id == user_id,
             VerificationToken.purpose == purpose,
+            VerificationToken.used_at.is_(None),
         )
+        .order_by(VerificationToken.created_at.desc())
         .first()
     )
-    if not row or row.used_at is not None:
-        raise AppError(400, "invalid_verification_token", "Verification token is invalid or already used.")
-    if row.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
-        raise AppError(400, "expired_verification_token", "Verification token has expired.")
-    row.used_at = datetime.now(timezone.utc)
+    if not row:
+        raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
+
+    exp = row.expires_at.replace(tzinfo=timezone.utc) if row.expires_at.tzinfo is None else row.expires_at
+    if exp < now:
+        row.used_at = now
+        db.commit()
+        raise AppError(400, "expired_otp", "Verification code has expired. Please request a new one.")
+
+    if row.attempts >= row.max_attempts:
+        row.used_at = now
+        db.commit()
+        raise AppError(429, "otp_max_attempts", "Maximum verification attempts exceeded. Please request a new code.")
+
+    expected_hash = hash_token(f"{row.id}:{user_id}:{purpose}:{otp_input.strip()}")
+    if not secrets.compare_digest(row.token_hash, expected_hash):
+        row.attempts += 1
+        if row.attempts >= row.max_attempts:
+            row.used_at = now
+        db.commit()
+        if row.attempts >= row.max_attempts:
+            raise AppError(429, "otp_max_attempts", "Maximum verification attempts exceeded. Please request a new code.")
+        raise AppError(400, "invalid_otp", "Invalid verification code.")
+
+    row.used_at = now
     db.flush()
     return row
 

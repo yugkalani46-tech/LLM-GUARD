@@ -63,3 +63,27 @@ pytest
 cd apps/web
 npm test
 ```
+
+## Email OTP Verification (Development vs. Production)
+
+### 1. Local Development Mode (No Email API Key Required)
+For local testing before configuring an email provider:
+1. Ensure `apps/api/.env` has:
+   ```env
+   APP_ENV=development
+   ENABLE_DEV_OTP=true
+   DEV_OTP_CODE=123456
+   EMAIL_PROVIDER=none
+   ```
+2. Start the backend (`uvicorn main:app --host 0.0.0.0 --port 8000`) and frontend (`npm run start`).
+3. Click **Sign In → Create workspace account** and submit your name, email, and password.
+4. The backend logs a `WARNING` in the server terminal (`DEV OTP MODE ACTIVE...`) and never exposes the OTP in any API response.
+5. Enter `123456` on the **Verify Email OTP** screen to activate your account and sign in.
+
+### 2. Switching to Production Mode (Real Email Provider)
+1. Choose an email provider (`EMAIL_PROVIDER=resend` or `EMAIL_PROVIDER=smtp`) in `apps/api/.env`:
+   - **Resend**: set `EMAIL_PROVIDER=resend`, `EMAIL_API_KEY=re_...`, `EMAIL_FROM=noreply@yourdomain.com`.
+   - **SMTP**: set `EMAIL_PROVIDER=smtp`, `SMTP_HOST=...`, `SMTP_PORT=587`, `SMTP_USER=...`, `SMTP_PASSWORD=...`, `EMAIL_FROM=noreply@yourdomain.com`.
+2. Set `APP_ENV=production` and `ENABLE_DEV_OTP=false` (and `ALLOW_MOCK_PROVIDER=false`).
+3. Startup validation **refuses to start** in production if `ENABLE_DEV_OTP=true` or if `EMAIL_PROVIDER=none`.
+4. Production OTPs are cryptographically random 6-digit codes, hashed at rest, expire in **5 minutes**, allow max **5 attempts**, and enforce a **60-second** resend cooldown.

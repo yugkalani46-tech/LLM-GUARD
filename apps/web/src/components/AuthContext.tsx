@@ -29,7 +29,13 @@ interface AuthContextValue {
   workspace: AuthWorkspace | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, name: string, password: string, workspaceName?: string) => Promise<void>;
+  register: (
+    email: string,
+    name: string,
+    password: string,
+    workspaceName?: string
+  ) => Promise<{ requires_verification: boolean; email: string; message: string }>;
+  verifyEmailOtp: (email: string, otp: string) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (perm: string) => boolean;
 }
@@ -84,19 +90,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = async (email: string, name: string, password: string, workspaceName?: string) => {
     const data = await apiFetch<{
-      access_token: string;
-      refresh_token: string;
-      user: AuthUser;
-      workspace: AuthWorkspace;
+      requires_verification: boolean;
+      email: string;
+      message: string;
     }>("/v1/auth/register", {
       method: "POST",
       token: null,
       body: JSON.stringify({ email, name, password, workspace_name: workspaceName || undefined }),
     });
-    setStoredToken(data.access_token);
-    setStoredRefreshToken(data.refresh_token);
-    setUser(data.user);
-    setWorkspace(data.workspace);
+    return data;
+  };
+
+  const verifyEmailOtp = async (email: string, otp: string) => {
+    await apiFetch("/v1/auth/verify-email", {
+      method: "POST",
+      token: null,
+      body: JSON.stringify({ email, otp }),
+    });
   };
 
   const logout = async () => {
@@ -114,12 +124,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setWorkspace(null);
   };
 
-  const hasPermission = (perm: string) => {
-    return user?.permissions?.includes(perm) ?? false;
-  };
+  const hasPermission = useCallback(
+    (perm: string) => user?.permissions?.includes(perm) ?? false,
+    [user]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, workspace, loading, login, register, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, workspace, loading, login, register, verifyEmailOtp, logout, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

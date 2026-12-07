@@ -58,13 +58,13 @@ export default function PoliciesPage() {
     setVersions(res.items);
   }, []);
 
-  const loadPolicies = useCallback(async () => {
+  const loadPolicies = useCallback(async (preferredId?: string) => {
     try {
       const res = await apiFetch<{ items: Policy[] }>("/v1/policies");
       setPolicies(res.items);
       if (res.items.length > 0) {
-        const current = selectedPolicy
-          ? res.items.find((p) => p.id === selectedPolicy.id) || res.items[0]
+        const current = preferredId
+          ? res.items.find((p) => p.id === preferredId) || res.items[0]
           : res.items[0];
         setSelectedPolicy(current);
         if (current.active_version) {
@@ -75,7 +75,7 @@ export default function PoliciesPage() {
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load policies");
     }
-  }, [selectedPolicy, loadVersions]);
+  }, [loadVersions]);
 
   useEffect(() => {
     if (!authLoading && user) {
@@ -111,7 +111,7 @@ export default function PoliciesPage() {
         }),
       });
       setMessage("Saved new active policy version.");
-      await loadPolicies();
+      await loadPolicies(selectedPolicy.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to save policy version");
     } finally {
@@ -129,7 +129,7 @@ export default function PoliciesPage() {
         body: JSON.stringify({ target_version_id: versionId }),
       });
       setMessage("Rolled back active policy version.");
-      await loadPolicies();
+      await loadPolicies(selectedPolicy.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Rollback failed");
     } finally {

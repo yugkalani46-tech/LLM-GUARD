@@ -20,3 +20,10 @@ All notable changes to **LLM Guard** are documented in this file.
 - **Removed Demo Credentials**: Removed static demo accounts from `seed_service.py` and `AppShell.tsx`.
 - **Encrypted Multi-Provider Connectivity**: Added `provider_credentials` table with Fernet authenticated encryption, SSRF URL validation, and modular adapters for OpenAI, Anthropic, Google Gemini, and custom OpenAI-compatible endpoints; restricted `MockLLMProvider` to explicit dev/test mode.
 - **Operations & SDK**: Added `/ready` readiness probe, workspace retention cleanup (`POST /v1/workspace/retention/run`), `scripts/backup_db.ps1` / `scripts/restore_db.ps1`, and official Python SDK (`sdk/python`).
+
+## [1.2.0] - 2026-12-07
+### Security & Reliability
+- **OTP Verification System**: Implemented 6-digit OTP verification for signup and password recovery with SHA-256 hashed storage, 5-minute expiry, 5-attempt lockout, 60-second resend cooldown, prior-OTP invalidation, and unverified login blocking.
+- **Dev vs. Prod Separation**: Added `ENABLE_DEV_OTP` / `DEV_OTP_CODE` (`123456` default) strictly gated to `APP_ENV=development` with server-terminal warning logs and zero API response exposure; `APP_ENV=production` refuses to start if `ENABLE_DEV_OTP=true` or `EMAIL_PROVIDER=none`.
+- **Email Provider Abstraction**: Added `ResendEmailProvider` and `SMTPEmailProvider` in `services/email_service.py`.
+- **Fixed `Failed to fetch` & Re-fetch Loops**: Exempted `OPTIONS` preflight from rate limiting, placed `CORSMiddleware` outermost, added Next.js same-origin `rewrites()`, and fixed `useEffect` dependency loops in `policies` and `benchmark` pages.

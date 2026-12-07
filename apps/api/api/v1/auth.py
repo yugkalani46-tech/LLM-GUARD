@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import re
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -9,14 +10,14 @@ from core.logging import get_logger, request_id_ctx
 from core.security import (
     AuthContext,
     ROLE_PERMISSIONS,
-    consume_verification_token,
     create_access_token,
     get_auth_context,
     hash_password,
+    issue_otp_token,
     issue_refresh_token,
-    issue_verification_token,
     revoke_refresh_token,
     rotate_refresh_token,
+    verify_otp_token,
     verify_password,
 )
 from models.entities import Membership, RefreshToken, User, Workspace
@@ -25,9 +26,11 @@ from schemas.api import (
     LoginRequest,
     RefreshRequest,
     RegisterRequest,
+    ResendOtpRequest,
     ResetPasswordRequest,
     VerifyEmailRequest,
 )
+from services.email_service import deliver_otp
 from services.policy_service import create_default_policy, record_audit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -41,6 +44,12 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
         raise AppError(401, "invalid_credentials", "Invalid email or password.")
     if not user.is_active:
         raise AppError(403, "account_disabled", "User account is disabled.")
+    if not user.email_verified:
+        raise AppError(
+            403,
+            "email_not_verified",
+            "Account is not verified. Please complete email OTP verification first.",
+        )
 
     memberships = db.query(Membership).filter(Membership.user_id == user.id).all()
     if not memberships:
@@ -101,31 +110,50 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     create_default_policy(db, ws.id, user_id=user.id)
     record_audit(db, ws.id, user.id, user.email, "workspace.created", "workspace", ws.id)
 
-    verify_token = issue_verification_token(db, user.id, "email_verify", ttl_minutes=60)
-    access_token = create_access_token(user.id, user.email, ws.id)
-    refresh_token, _ = issue_refresh_token(db, user.id, ws.id)
+    otp = issue_otp_token(db, user.id, "email_verify")
+    deliver_otp(user.email, otp, "email_verify")
     db.commit()
 
-    settings = get_settings()
-    resp = {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
-        "token_type": "bearer",
-        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        "user": {
-            "id": user.id,
-            "email": user.email,
-            "name": user.name,
-            "email_verified": False,
-            "role": "owner",
-            "permissions": sorted(ROLE_PERMISSIONS["owner"]),
-        },
-        "workspace": {"id": ws.id, "name": ws.name, "slug": ws.slug},
+    return {
+        "requires_verification": True,
+        "email": user.email,
+        "message": "Account created. Please verify your email with the 6-digit OTP to activate your account.",
         "request_id": request_id_ctx.get("-"),
     }
-    if settings.APP_ENV in ("development", "test"):
-        resp["verification_token_dev"] = verify_token
-    return resp
+
+
+@router.post("/verify-email")
+def verify_email(body: VerifyEmailRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == body.email.lower()).first()
+    if not user:
+        raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
+    verify_otp_token(db, user.id, "email_verify", body.otp)
+    user.email_verified = True
+    db.commit()
+    return {
+        "email_verified": True,
+        "message": "Email verified successfully. You may now sign in.",
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
+@router.post("/resend-otp")
+def resend_otp(body: ResendOtpRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == body.email.lower()).first()
+    if user and user.is_active:
+        if body.purpose == "email_verify" and user.email_verified:
+            return {
+                "message": "If an unverified account exists for that email, a verification code has been sent.",
+                "request_id": request_id_ctx.get("-"),
+            }
+        otp = issue_otp_token(db, user.id, body.purpose)
+        deliver_otp(user.email, otp, body.purpose)
+        db.commit()
+
+    return {
+        "message": "If an eligible account exists for that email, a verification code has been sent.",
+        "request_id": request_id_ctx.get("-"),
+    }
 
 
 @router.post("/refresh")
@@ -152,45 +180,28 @@ def logout(body: RefreshRequest, db: Session = Depends(get_db)):
     return {"status": "logged_out", "request_id": request_id_ctx.get("-")}
 
 
-@router.post("/verify-email")
-def verify_email(body: VerifyEmailRequest, db: Session = Depends(get_db)):
-    tok = consume_verification_token(db, body.token, "email_verify")
-    user = db.query(User).filter(User.id == tok.user_id).first()
-    if not user:
-        raise AppError(404, "user_not_found", "User not found.")
-    user.email_verified = True
-    db.commit()
-    return {"email_verified": True, "request_id": request_id_ctx.get("-")}
-
-
 @router.post("/forgot-password")
 def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email.lower()).first()
-    settings = get_settings()
-    reset_token = None
     if user and user.is_active:
-        reset_token = issue_verification_token(db, user.id, "password_reset", ttl_minutes=30)
+        otp = issue_otp_token(db, user.id, "password_reset")
+        deliver_otp(user.email, otp, "password_reset")
         db.commit()
-        logger.info("Password reset token issued for user_id=%s", user.id)
 
-    resp = {
-        "message": "If an account exists for that email, a password reset token has been issued.",
+    return {
+        "message": "If an account exists for that email, a 6-digit recovery OTP has been sent.",
         "request_id": request_id_ctx.get("-"),
     }
-    if reset_token and settings.APP_ENV in ("development", "test"):
-        resp["reset_token_dev"] = reset_token
-    return resp
 
 
 @router.post("/reset-password")
 def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)):
-    tok = consume_verification_token(db, body.token, "password_reset")
-    user = db.query(User).filter(User.id == tok.user_id).first()
+    user = db.query(User).filter(User.email == body.email.lower()).first()
     if not user:
-        raise AppError(404, "user_not_found", "User not found.")
+        raise AppError(400, "invalid_otp", "Invalid or expired recovery code.")
+    verify_otp_token(db, user.id, "password_reset", body.otp)
     user.password_hash = hash_password(body.new_password)
-    # Revoke all active refresh tokens upon password reset
-    from datetime import datetime, timezone
+    user.email_verified = True
     db.query(RefreshToken).filter(
         RefreshToken.user_id == user.id,
         RefreshToken.revoked_at.is_(None),

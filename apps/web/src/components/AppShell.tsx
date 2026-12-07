@@ -20,7 +20,7 @@ import {
   Target,
   X,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
 
 const PRIMARY_NAV = [
@@ -40,15 +40,16 @@ const SECONDARY_NAV = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, workspace, login, register, logout, loading } = useAuth();
+  const { user, workspace, login, register, verifyEmailOtp, logout, loading } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "register" | "forgot">("login");
+  const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [wsName, setWsName] = useState("");
-  const [resetToken, setResetToken] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [forgotOtpSent, setForgotOtpSent] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -63,29 +64,65 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         await login(email, password);
         setAuthModalOpen(false);
       } else if (authMode === "register") {
-        await register(email, name, password, wsName);
-        setAuthModalOpen(false);
+        const res = await register(email, name, password, wsName);
+        setAuthNotice(res.message);
+        setOtpCode("");
+        setAuthMode("verify_otp");
+      } else if (authMode === "verify_otp") {
+        await verifyEmailOtp(email, otpCode);
+        if (password) {
+          await login(email, password);
+          setAuthModalOpen(false);
+        } else {
+          setAuthNotice("Email verified! You can now sign in with your password.");
+          setAuthMode("login");
+        }
       } else {
-        if (!resetToken) {
+        if (!forgotOtpSent) {
           await apiFetch("/v1/auth/forgot-password", {
             method: "POST",
             token: null,
             body: JSON.stringify({ email }),
           });
-          setAuthNotice("If an account exists, a reset token has been issued.");
+          setForgotOtpSent(true);
+          setAuthNotice("If an account exists, a 6-digit recovery OTP has been sent.");
         } else {
           await apiFetch("/v1/auth/reset-password", {
             method: "POST",
             token: null,
-            body: JSON.stringify({ token: resetToken, new_password: password }),
+            body: JSON.stringify({ email, otp: otpCode, new_password: password }),
           });
           setAuthNotice("Password reset complete. You may now sign in.");
           setAuthMode("login");
-          setResetToken("");
+          setOtpCode("");
+          setForgotOtpSent(false);
         }
       }
     } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : "Authentication failed");
+      if (err instanceof ApiError && err.code === "email_not_verified") {
+        setAuthMode("verify_otp");
+        setAuthNotice("Your account is not verified yet. Enter your 6-digit OTP or request a new one.");
+      } else {
+        setAuthError(err instanceof Error ? err.message : "Authentication failed");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    setSubmitting(true);
+    try {
+      await apiFetch("/v1/auth/resend-otp", {
+        method: "POST",
+        token: null,
+        body: JSON.stringify({ email, purpose: "email_verify" }),
+      });
+      setAuthNotice("Verification OTP resent. Check your email (or server terminal in local dev mode).");
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : "Failed to resend OTP");
     } finally {
       setSubmitting(false);
     }
@@ -239,6 +276,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ? "Sign in to LLM Guard"
                   : authMode === "register"
                   ? "Create Workspace Account"
+                  : authMode === "verify_otp"
+                  ? "Verify Email OTP"
                   : "Reset Password"}
               </h2>
               <button
@@ -297,21 +336,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
                 />
               </div>
-              {authMode === "forgot" && (
+              {(authMode === "verify_otp" || (authMode === "forgot" && forgotOtpSent)) && (
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Reset Token (leave blank to request)
+                    6-Digit OTP Code
                   </label>
                   <input
                     type="text"
-                    value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value)}
-                    placeholder="Paste token if already issued"
-                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 font-mono"
+                    required
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="123456"
+                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 font-mono tracking-widest"
                   />
                 </div>
               )}
-              {(authMode !== "forgot" || resetToken.length > 0) && (
+              {(authMode === "login" || authMode === "register" || (authMode === "forgot" && forgotOtpSent)) && (
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">
                     {authMode === "forgot" ? "New Password" : "Password"}
@@ -336,11 +379,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : authMode === "login"
                   ? "Sign In"
                   : authMode === "register"
-                  ? "Create Account"
-                  : resetToken
+                  ? "Create Account & Send OTP"
+                  : authMode === "verify_otp"
+                  ? "Verify OTP & Activate"
+                  : forgotOtpSent
                   ? "Reset Password"
-                  : "Request Reset Token"}
+                  : "Send Recovery OTP"}
               </button>
+              {authMode === "verify_otp" && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleResendOtp}
+                  className="w-full rounded-md border border-[#2D3748] bg-[#161B22] py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Resend 6-Digit OTP
+                </button>
+              )}
             </form>
 
             <div className="mt-4 flex flex-wrap justify-between gap-2 text-xs text-slate-400">
@@ -361,6 +416,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => {
                       setAuthMode("forgot");
+                      setForgotOtpSent(false);
                       setAuthError(null);
                       setAuthNotice(null);
                     }}
@@ -374,6 +430,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => {
                     setAuthMode("login");
+                    setForgotOtpSent(false);
                     setAuthError(null);
                     setAuthNotice(null);
                   }}

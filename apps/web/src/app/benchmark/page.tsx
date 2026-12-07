@@ -95,19 +95,15 @@ export default function BenchmarkPage() {
         apiFetch<{ items: BenchmarkRun[] }>("/v1/benchmarks/runs"),
       ]);
       setDatasets(dsRes.items);
-      if (dsRes.items.length > 0 && !selectedDatasetId) {
-        setSelectedDatasetId(dsRes.items[0].id);
-      }
+      setSelectedDatasetId((prev) => prev || (dsRes.items[0]?.id ?? ""));
       setRuns(runsRes.items);
       if (runsRes.items.length > 0) {
-        const latest = runsRes.items[0];
-        setActiveRun(latest);
-        await loadResults(latest.id, onlyFailures, categoryFilter);
+        setActiveRun(runsRes.items[0]);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load benchmarks");
     }
-  }, [selectedDatasetId, onlyFailures, categoryFilter, loadResults]);
+  }, []);
 
   useEffect(() => {
     if (!authLoading && user) {
