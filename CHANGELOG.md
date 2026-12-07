@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to **LLM Guard** are documented in this file.
+
+## [1.0.0] - 2026-12-07
+### Added
+- **Backend (`apps/api`)**: FastAPI modular monolith with structured JSON logging, request ID correlation, sliding-window rate limiting, 128 KB payload cap, and uniform error envelope.
+- **Database & Migrations**: 15 SQLAlchemy 2.x entities with composite indexes and initial Alembic migration (`b980a50f74d4_initial_schema.py`).
+- **Auth & RBAC**: Bcrypt password hashing, JWT user sessions, 5-role RBAC (`owner`, `admin`, `analyst`, `developer`, `viewer`), workspace isolation, and SHA-256 hashed scoped API keys (secret shown once).
+- **Security Engine (`apps/api/engine`)**: Pure, deterministic inspection library with NFKC normalization, zero-width/control stripping, bounded Base64/Hex/URL decoding, 9-category detectors, risk scoring, sanitization, output inspection, and `BLOCK > REVIEW > SANITIZE > ALLOW` policy evaluation.
+- **LLM Provider Abstraction**: `MockLLMProvider` and `OpenAICompatibleProvider` adapters.
+- **Red-Team Benchmark Engine**: Curated `core_redteam_v1.json` (49 cases) and `quick_smoke_v1.json` (18 cases) datasets, `SKIP LOCKED`-compatible background runner, Precision/Recall/F1/FPR metrics, and historical run comparison.
+- **Frontend (`apps/web`)**: Dark-first Next.js + TypeScript + Tailwind CSS application implementing all 9 pages (`/`, `/dashboard`, `/playground`, `/benchmark`, `/policies`, `/threats`, `/events`, `/docs-api`, `/settings`) with accessible non-color-only badges and escaped plain-text payload rendering.
+- **CI & Tests**: Backend unit + integration tests (`pytest`) and GitHub Actions CI workflow (`.github/workflows/ci.yml`).
+
+## [1.1.0] - 2026-12-07
+### Security & Infrastructure Hardening
+- **PostgreSQL-Only Enforcement**: Removed SQLite fallback and local `llm_guard.db`; `core/config.py` and `core/database.py` require PostgreSQL (`postgresql+psycopg://...`).
+- **Argon2id & Token Lifecycle**: Replaced `bcrypt` with Argon2id (`argon2-cffi`); enforced cryptographically secure `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY`; added 15-minute access tokens, refresh-token rotation & reuse-detection revocation (`refresh_tokens`), email verification & password reset (`verification_tokens`), and strict login rate limiting.
+- **Removed Demo Credentials**: Removed static demo accounts from `seed_service.py` and `AppShell.tsx`.
+- **Encrypted Multi-Provider Connectivity**: Added `provider_credentials` table with Fernet authenticated encryption, SSRF URL validation, and modular adapters for OpenAI, Anthropic, Google Gemini, and custom OpenAI-compatible endpoints; restricted `MockLLMProvider` to explicit dev/test mode.
+- **Operations & SDK**: Added `/ready` readiness probe, workspace retention cleanup (`POST /v1/workspace/retention/run`), `scripts/backup_db.ps1` / `scripts/restore_db.ps1`, and official Python SDK (`sdk/python`).

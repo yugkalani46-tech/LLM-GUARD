@@ -1,0 +1,59 @@
+# LLM Guard — Implementation Audit & Tasks
+
+## 1. Existing Project Audit (Verified Against Source Code)
+
+### Completed and Verified
+- FastAPI modular monolith structure (`apps/api`: `core`, `api/v1`, `schemas`, `models`, `services`, `engine`, `providers`, `workers`, `migrations`, `tests`).
+- Security Engine (`apps/api/engine`): Pure, deterministic, zero-I/O library with NFKC normalization, zero-width/control stripping, bounded Base64/Hex/URL decoding, 9-category detectors, risk scoring, sanitization, output inspection, and `BLOCK > REVIEW > SANITIZE > ALLOW` evaluation.
+- 15 SQLAlchemy models (`users`, `workspaces`, `memberships`, `api_keys`, `policies`, `policy_versions`, `policy_rules`, `security_events`, `event_findings`, `review_items`, `benchmark_datasets`, `benchmark_cases`, `benchmark_runs`, `benchmark_results`, `audit_logs`) and initial Alembic migration.
+- Curated benchmark datasets (`benchmarks/datasets/core_redteam_v1.json`, `quick_smoke_v1.json`) and benchmark runner (`apps/api/workers/benchmark_runner.py`).
+- All 9 Next.js App Router pages (`/`, `/dashboard`, `/playground`, `/benchmark`, `/policies`, `/threats`, `/events`, `/docs-api`, `/settings`) with TypeScript and Tailwind CSS dark-first UI, verified via `tsc --noEmit` and `next build`.
+- Scoped API keys hashed with SHA-256 and secret shown once on creation.
+
+### Partially Implemented
+- **PostgreSQL Persistence**: Models and Alembic exist, but `core/config.py` and `core/database.py` defaulted to SQLite and allowed a silent SQLite fallback.
+- **Health & Readiness**: `/health` and `/status` exist; dedicated `/ready` readiness probe checking DB + migrations + engine is missing.
+- **LLM Provider Connectivity**: `OpenAICompatibleProvider` only read a global `.env` key; per-workspace encrypted provider credentials, multi-provider support (OpenAI, Anthropic, Gemini, custom OpenAI-compatible), and SSRF validation are missing.
+- **Rate Limiting**: General sliding-window limiter exists, but dedicated strict login/auth rate limiting is missing.
+
+### Not Implemented
+- Refresh-token rotation and revocation (short-lived access tokens + hashed refresh tokens in DB).
+- Email verification and password reset flows.
+- Authenticated encryption (AES-256-GCM / Fernet) for stored LLM provider credentials.
+- Database backup & restoration scripts/procedures and configurable data retention/deletion.
+- Python SDK (`sdk/python`) for external applications.
+- Git repository initialization and connection to `yugkalani46-tech/LLM-GUARD`.
+
+### Insecure or Using Demo Functionality (To Fix)
+- `core/security.py` uses `bcrypt` instead of **Argon2id**.
+- `core/config.py` has a hardcoded fallback `JWT_SECRET` and 24-hour (`1440` min) access token TTL.
+- `services/seed_service.py` seeds 4 demo users with static passwords (`OwnerPass123!`, etc.).
+- `apps/web/src/components/AppShell.tsx` exposes hardcoded demo credentials in the Sign In modal.
+- `apps/api/llm_guard.db` (local SQLite file) exists on disk.
+
+### Requires External Configuration
+- Live PostgreSQL `DATABASE_URL` credentials (PostgreSQL 18 is running on `localhost:5432` and requires user-supplied credentials).
+- External LLM provider API keys (OpenAI / Anthropic / Gemini) for live provider calls.
+- SMTP credentials if sending real verification/reset emails externally (local/dev token delivery or webhook can be configured).
+
+---
+
+## 2. Hardening & Integration Execution Checklist
+
+- [x] Complete project audit and document findings in `TASKS.md`
+- [x] Enforce PostgreSQL-only in `core/database.py` & `core/config.py` (remove SQLite fallback and `llm_guard.db`)
+- [x] Switch password hashing to **Argon2id** (`argon2-cffi`)
+- [x] Require cryptographically secure `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY` (no hardcoded production defaults)
+- [x] Implement short-lived access tokens (15 min) + refresh-token rotation & revocation (`refresh_tokens` table)
+- [x] Implement email verification & password reset (`verification_tokens` table + `/v1/auth/*` endpoints)
+- [x] Implement strict login/auth rate limiting
+- [x] Remove hardcoded demo credentials from `AppShell.tsx` and auto-seeding in `seed_service.py`
+- [x] Implement per-workspace encrypted `ProviderCredential` storage (Fernet authenticated encryption) + SSRF URL validation
+- [x] Implement modular LLM providers (OpenAI, Anthropic, Gemini, OpenAI-compatible) + restrict `MockLLMProvider` to explicit dev/test mode
+- [x] Implement `/health` (liveness) and `/ready` (readiness) endpoints
+- [x] Implement data retention & deletion service + workspace endpoint
+- [x] Add PostgreSQL backup & restore scripts (`scripts/backup_db.ps1`, `scripts/restore_db.ps1`)
+- [x] Build Python SDK (`sdk/python`) with tests & documentation
+- [x] Update Frontend (`/settings`, `/docs-api`, `AppShell.tsx`) for provider credentials, token refresh, and password reset/verification
+- [ ] Run live PostgreSQL integration tests (awaiting user-supplied `DATABASE_URL` password)
+- [ ] Connect and push safely to `https://github.com/yugkalani46-tech/LLM-GUARD`

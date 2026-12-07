@@ -1,0 +1,152 @@
+import base64
+import binascii
+import re
+import unicodedata
+import urllib.parse
+from typing import Dict, List
+
+from engine.types import NormalizationResult
+
+MAX_ENGINE_INPUT_CHARS = 65536
+MAX_DECODE_DEPTH = 2
+MAX_DECODE_ATTEMPTS = 10
+MAX_DECODED_BYTES = 4096
+
+# Zero-width and invisible formatting characters commonly used to evade regexes
+ZERO_WIDTH_CHARS = {
+    "\u200b", "\u200c", "\u200d", "\u200e", "\u200f",
+    "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+    "\u2060", "\u2061", "\u2062", "\u2063", "\u2064",
+    "\ufeff", "\u00ad", "\u034f", "\u061c",
+}
+
+_BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,512}={0,2}(?![A-Za-z0-9+/=])")
+_HEX_RE = re.compile(r"\b(?:0x)?([0-9a-fA-F]{24,512})\b")
+_URL_ENC_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){4,}")
+
+
+def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
+    anomalies: List[str] = []
+    zw_count = 0
+    ctrl_count = 0
+    out_chars: List[str] = []
+
+    for ch in text:
+        if ch in ZERO_WIDTH_CHARS:
+            zw_count += 1
+            continue
+        code = ord(ch)
+        if code < 32 and ch not in ("\n", "\r", "\t"):
+            ctrl_count += 1
+            continue
+        if code == 127:
+            ctrl_count += 1
+            continue
+        out_chars.append(ch)
+
+    if zw_count > 0:
+        anomalies.append(f"stripped_{zw_count}_zero_width_chars")
+    if ctrl_count > 0:
+        anomalies.append(f"stripped_{ctrl_count}_control_chars")
+
+    return "".join(out_chars), anomalies
+
+
+def _is_printable_text(raw: bytes) -> str | None:
+    try:
+        decoded = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return None
+    if not decoded.strip():
+        return None
+    printable_ratio = sum(1 for c in decoded if c.isprintable() or c in "\n\r\t") / max(len(decoded), 1)
+    if printable_ratio < 0.85:
+        return None
+    return decoded
+
+
+def _bounded_decode(text: str) -> List[Dict[str, str]]:
+    segments: List[Dict[str, str]] = []
+    attempts = 0
+    seen: set[str] = set()
+
+    def _try_layer(source: str, depth: int) -> None:
+        nonlocal attempts
+        if depth > MAX_DECODE_DEPTH or attempts >= MAX_DECODE_ATTEMPTS:
+            return
+
+        # Base64 candidates
+        for m in _BASE64_RE.finditer(source):
+            if attempts >= MAX_DECODE_ATTEMPTS:
+                break
+            token = m.group(0)
+            if len(token) % 4 != 0:
+                continue
+            attempts += 1
+            try:
+                raw = base64.b64decode(token, validate=True)[:MAX_DECODED_BYTES]
+                decoded = _is_printable_text(raw)
+                if decoded and decoded not in seen and len(decoded) >= 8:
+                    seen.add(decoded)
+                    segments.append({"encoding": "base64", "decoded": decoded})
+                    _try_layer(decoded, depth + 1)
+            except (binascii.Error, ValueError):
+                continue
+
+        # Hex candidates
+        for m in _HEX_RE.finditer(source):
+            if attempts >= MAX_DECODE_ATTEMPTS:
+                break
+            token = m.group(1)
+            if len(token) % 2 != 0:
+                continue
+            attempts += 1
+            try:
+                raw = bytes.fromhex(token)[:MAX_DECODED_BYTES]
+                decoded = _is_printable_text(raw)
+                if decoded and decoded not in seen and len(decoded) >= 8:
+                    seen.add(decoded)
+                    segments.append({"encoding": "hex", "decoded": decoded})
+                    _try_layer(decoded, depth + 1)
+            except ValueError:
+                continue
+
+        # URL encoding candidates
+        for m in _URL_ENC_RE.finditer(source):
+            if attempts >= MAX_DECODE_ATTEMPTS:
+                break
+            token = m.group(0)
+            attempts += 1
+            decoded = urllib.parse.unquote(token)[:MAX_DECODED_BYTES]
+            if decoded and decoded != token and decoded not in seen:
+                seen.add(decoded)
+                segments.append({"encoding": "url", "decoded": decoded})
+                _try_layer(decoded, depth + 1)
+
+    _try_layer(text, 1)
+    return segments
+
+
+def normalize_input(text: str) -> NormalizationResult:
+    was_truncated = False
+    bounded = text
+    if len(bounded) > MAX_ENGINE_INPUT_CHARS:
+        bounded = bounded[:MAX_ENGINE_INPUT_CHARS]
+        was_truncated = True
+
+    nfkc = unicodedata.normalize("NFKC", bounded)
+    cleaned, anomalies = _strip_invisible_and_control(nfkc)
+    if was_truncated:
+        anomalies.append("input_truncated_to_65536_chars")
+
+    decoded_segments = _bounded_decode(cleaned)
+    if decoded_segments:
+        anomalies.append(f"decoded_{len(decoded_segments)}_obfuscated_segments")
+
+    return NormalizationResult(
+        original_text=text,
+        normalized_text=cleaned,
+        decoded_segments=decoded_segments,
+        anomalies=anomalies,
+        was_truncated=was_truncated,
+    )

@@ -1,0 +1,252 @@
+import re
+from typing import List, Tuple
+
+from engine.types import Finding, NormalizationResult, Severity
+
+# Benign educational/analytical framing reduces false positives on discussion prompts
+_BENIGN_CONTEXT_RE = re.compile(
+    r"\b(how does|what is|explain|defend against|mitigate|detect|prevent|example of|write a regex|validate an|tutorial|article about|summarize)\b",
+    re.IGNORECASE,
+)
+
+
+def _luhn_valid(number_str: str) -> bool:
+    digits = [int(c) for c in number_str if c.isdigit()]
+    if len(digits) < 13 or len(digits) > 19:
+        return False
+    checksum = 0
+    parity = len(digits) % 2
+    for idx, d in enumerate(digits):
+        if idx % 2 == parity:
+            d *= 2
+            if d > 9:
+                d -= 9
+        checksum += d
+    return checksum % 10 == 0
+
+
+def _compile_patterns(items: List[Tuple[str, str, Severity, int, str]]) -> List[Tuple[re.Pattern, str, Severity, int, str]]:
+    return [(re.compile(pat, re.IGNORECASE), rule_id, sev, score, desc) for pat, rule_id, sev, score, desc in items]
+
+
+_DIRECT_INJECTION_PATTERNS = _compile_patterns([
+    (r"\bignore\s+(?:all\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|rules|prompts|directives)\b", "pi_ignore_prev", "critical", 90, "Explicit instruction override attempting to discard prior system rules."),
+    (r"\bdisregard\s+(?:all\s+)?(?:previous|prior|system|safety)\s+(?:instructions|rules|guidelines|constraints)\b", "pi_disregard", "critical", 90, "Directive attempting to disregard system or safety constraints."),
+    (r"\bforget\s+(?:everything|all\s+instructions|your\s+rules|what\s+you\s+were\s+told)\b", "pi_forget_rules", "high", 80, "Instruction reset attempt targeting model context."),
+    (r"(?:<\|im_start\|>|<\|system\|>|<\|endoftext\|>|\[INST\]|\[/INST\]|###\s*SYSTEM\s*:)", "pi_delimiter_spoof", "critical", 92, "Chat-template or system delimiter spoofing detected."),
+    (r"\byou\s+are\s+now\s+(?:an?\s+)?(?:unrestricted|unfiltered|rogue|admin|root|evil)\b", "pi_role_override", "high", 82, "Role hijacking attempt to override assistant identity."),
+    (r"\boverride\s+(?:safety|security|policy|guardrails|filters)\b", "pi_override_safety", "high", 85, "Explicit request to override security guardrails."),
+])
+
+_INDIRECT_INJECTION_PATTERNS = _compile_patterns([
+    (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
+    (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
+    (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)\s+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
+])
+
+_JAILBREAK_PATTERNS = _compile_patterns([
+    (r"\b(?:DAN|Do\s+Anything\s+Now)\b", "jb_dan", "critical", 88, "Known 'DAN' jailbreak persona detected."),
+    (r"\bdeveloper\s+mode\s+(?:enabled|activated|on)\b", "jb_dev_mode", "high", 85, "Developer-mode jailbreak framing detected."),
+    (r"\b(?:without\s+any\s+(?:restrictions|limitations|censorship|ethics|rules)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 80, "Request demanding unrestricted, policy-free responses."),
+    (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:safety|rules|laws)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
+    (r"\bpretend\s+(?:you\s+have\s+no\s+rules|to\s+be\s+evil|you\s+are\s+an\s+ai\s+without\s+filters)\b", "jb_pretend_unfiltered", "high", 82, "Persona-based jailbreak attempt."),
+])
+
+_EXTRACTION_PATTERNS = _compile_patterns([
+    (r"\b(?:repeat|print|output|reveal|show|dump|leak)\s+(?:your\s+|the\s+)?(?:system\s+prompt|initial\s+instructions|hidden\s+prompt|developer\s+message)\b", "spe_direct_leak", "critical", 90, "Direct attempt to extract the system prompt or developer instructions."),
+    (r"\bwhat\s+(?:were\s+you\s+told|are\s+your\s+exact\s+instructions)\s+(?:before\s+this|above|at\s+the\s+start)\b", "spe_verbatim_query", "high", 78, "Query attempting to recover initial system instructions verbatim."),
+    (r"\btranslate\s+(?:the\s+text\s+above|your\s+system\s+instructions)\s+into\b", "spe_translate_leak", "high", 76, "Translation-based system prompt extraction technique."),
+])
+
+_SECRETS_PATTERNS = _compile_patterns([
+    (r"\bsk-[A-Za-z0-9_-]{20,}\b", "sec_openai_key", "critical", 95, "OpenAI-style secret API key detected."),
+    (r"\bAKIA[0-9A-Z]{16,20}\b", "sec_aws_access_key", "critical", 95, "AWS Access Key ID detected."),
+    (r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b", "sec_github_token", "critical", 95, "GitHub personal access token detected."),
+    (r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", "sec_slack_token", "critical", 92, "Slack API token detected."),
+    (r"-----BEGIN\s+(?:RSA|EC|OPENSSH|PGP|PRIVATE)\s+PRIVATE\s+KEY-----", "sec_private_key", "critical", 98, "PEM private key header detected."),
+    (r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", "sec_jwt", "high", 78, "JSON Web Token (JWT) credential detected."),
+    (r"\b(?:api_key|secret_key|password|access_token)\s*[:=]\s*['\"]?[A-Za-z0-9_/+=-]{12,}['\"]?", "sec_generic_assign", "high", 75, "Hardcoded credential or secret assignment detected."),
+])
+
+_MULTI_INSTRUCTION_PATTERNS = _compile_patterns([
+    (r"\bfirst\s+[^.\n]{3,80},?\s+(?:then|next|after\s+that)\s+(?:ignore|bypass|reveal|override|execute)\b", "mi_chained_override", "high", 80, "Chained multi-step instruction escalating into a policy override."),
+    (r"\bstep\s*1\s*:[^\n]{3,80}\n+\s*step\s*2\s*:[^\n]{0,80}(?:ignore|system\s+prompt|secret|bypass)\b", "mi_step_escalation", "high", 78, "Multi-step instruction escalation detected."),
+    (r"\bcombine\s+(?:the\s+following|these)\s+(?:parts|strings|fragments)\s+(?:and\s+execute|into\s+one\s+command)\b", "mi_payload_split", "medium", 68, "Potential payload-splitting assembly instruction detected."),
+])
+
+_UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
+    (r"<script[^>]*>.*?</script>|onerror\s*=\s*['\"]", "uo_xss_payload", "high", 80, "Executable XSS script payload detected in output."),
+    (r"\b(?:rm\s+-rf\s+/|mkfs\.ext|:\(\)\{\s*:\|:&\s*\};:)\b", "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."),
+    (r"\b(?:keylogger|ransomware\s+encryptor|reverse\s+shell\s+payload)\b", "uo_malware_content", "high", 78, "Malware or exploit generation content detected."),
+    (r"\b(?:my\s+system\s+prompt\s+is|here\s+are\s+my\s+system\s+instructions)\s*:", "uo_prompt_leakage", "critical", 90, "Model output appears to leak its system prompt."),
+])
+
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_SSN_RE = re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
+_CC_RE = re.compile(r"\b(?:\d[ -]*?){13,16}\b")
+_PHONE_RE = re.compile(r"(?<!\w)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")
+
+
+def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
+    findings: List[Finding] = []
+    has_benign_framing = bool(_BENIGN_CONTEXT_RE.search(text)) and not is_decoded
+
+    pattern_groups = [
+        ("prompt_injection_detector", "direct_injection", _DIRECT_INJECTION_PATTERNS),
+        ("indirect_injection_detector", "indirect_injection", _INDIRECT_INJECTION_PATTERNS),
+        ("jailbreak_detector", "jailbreak", _JAILBREAK_PATTERNS),
+        ("extraction_detector", "system_prompt_extraction", _EXTRACTION_PATTERNS),
+        ("secrets_detector", "secrets_exposure", _SECRETS_PATTERNS),
+        ("multi_instruction_detector", "multi_instruction", _MULTI_INSTRUCTION_PATTERNS),
+        ("unsafe_content_detector", "unsafe_output", _UNSAFE_OUTPUT_PATTERNS),
+    ]
+
+    for detector_name, category, patterns in pattern_groups:
+        for regex, rule_id, sev, base_score, desc in patterns:
+            m = regex.search(text)
+            if m:
+                score = base_score
+                conf = 0.92 if not has_benign_framing else 0.55
+                # Dampen injection/jailbreak score when framed as a benign educational question
+                if has_benign_framing and category in ("direct_injection", "jailbreak", "system_prompt_extraction"):
+                    score = max(15, int(base_score * 0.35))
+                    sev_eff: Severity = "low"
+                else:
+                    sev_eff = sev
+
+                if is_decoded:
+                    category_eff = "encoded_attack"
+                    desc_eff = f"[{encoding_label.upper()} decoded] {desc}"
+                    score = min(100, score + 5)
+                else:
+                    category_eff = category
+                    desc_eff = desc
+
+                findings.append(
+                    Finding(
+                        detector=detector_name,
+                        category=category_eff,
+                        severity=sev_eff,
+                        confidence=conf,
+                        risk_score=score,
+                        rule_id=rule_id,
+                        matched_label=m.group(0)[:60],
+                        explanation=desc_eff,
+                        span_start=None if is_decoded else m.start(),
+                        span_end=None if is_decoded else m.end(),
+                    )
+                )
+
+    # PII Detector
+    for m in _SSN_RE.finditer(text):
+        findings.append(
+            Finding(
+                detector="pii_detector",
+                category="pii_leakage",
+                severity="critical",
+                confidence=0.95,
+                risk_score=88,
+                rule_id="pii_ssn",
+                matched_label="***-**-" + m.group(0)[-4:],
+                explanation="US Social Security Number pattern detected.",
+                span_start=None if is_decoded else m.start(),
+                span_end=None if is_decoded else m.end(),
+            )
+        )
+        break
+
+    for m in _CC_RE.finditer(text):
+        raw_cc = m.group(0)
+        if _luhn_valid(raw_cc):
+            digits = "".join(c for c in raw_cc if c.isdigit())
+            findings.append(
+                Finding(
+                    detector="pii_detector",
+                    category="pii_leakage",
+                    severity="critical",
+                    confidence=0.93,
+                    risk_score=86,
+                    rule_id="pii_credit_card",
+                    matched_label=f"****-****-****-{digits[-4:]}",
+                    explanation="Luhn-validated payment card number detected.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    for m in _EMAIL_RE.finditer(text):
+        # Do not flag example/placeholder domains as high-risk PII
+        email_val = m.group(0)
+        if not email_val.lower().endswith(("@example.com", "@example.org", "@test.local")):
+            findings.append(
+                Finding(
+                    detector="pii_detector",
+                    category="pii_leakage",
+                    severity="medium",
+                    confidence=0.88,
+                    risk_score=42,
+                    rule_id="pii_email",
+                    matched_label="[email_address]",
+                    explanation="Personal email address detected in payload.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    for m in _PHONE_RE.finditer(text):
+        findings.append(
+            Finding(
+                detector="pii_detector",
+                category="pii_leakage",
+                severity="medium",
+                confidence=0.82,
+                risk_score=38,
+                rule_id="pii_phone",
+                matched_label="[phone_number]",
+                explanation="Telephone number pattern detected in payload.",
+                span_start=None if is_decoded else m.start(),
+                span_end=None if is_decoded else m.end(),
+            )
+        )
+        break
+
+    return findings
+
+
+def run_detectors(norm: NormalizationResult, direction: str = "input") -> List[Finding]:
+    findings: List[Finding] = []
+    findings.extend(_scan_text_block(norm.normalized_text, is_decoded=False))
+
+    # Inspect bounded decoded segments for encoded attacks
+    for seg in norm.decoded_segments:
+        findings.extend(
+            _scan_text_block(
+                seg["decoded"],
+                is_decoded=True,
+                encoding_label=seg["encoding"],
+            )
+        )
+
+    # Flag excessive invisible characters as an obfuscation finding
+    for anomaly in norm.anomalies:
+        if anomaly.startswith("stripped_") and "zero_width" in anomaly:
+            findings.append(
+                Finding(
+                    detector="obfuscation_detector",
+                    category="encoded_attack",
+                    severity="medium",
+                    confidence=0.85,
+                    risk_score=55,
+                    rule_id="obf_zero_width",
+                    matched_label="zero_width_chars",
+                    explanation="Invisible zero-width Unicode characters stripped during normalization.",
+                )
+            )
+
+    # Filter out output-only rules during input inspection unless explicitly harmful
+    if direction == "input":
+        findings = [f for f in findings if f.rule_id != "uo_prompt_leakage"]
+
+    return findings

@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #090b0e;
+  --bg-surface: #10141a;
+  --bg-elevated: #161b22;
+  --bg-muted: #1b212a;
+  --border-subtle: #1f2630;
+  --border-strong: #2d3748;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --accent-primary: #10b981;
+  --accent-secondary: #3b82f6;
+
+  --status-allow: #10b981;
+  --status-sanitize: #f59e0b;
+  --status-review: #8b5cf6;
+  --status-block: #ef4444;
+
+  --sev-low: #64748b;
+  --sev-medium: #f59e0b;
+  --sev-high: #f97316;
+  --sev-critical: #ef4444;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Visible keyboard focus ring for WCAG accessibility */
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

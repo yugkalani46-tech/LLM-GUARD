@@ -1,0 +1,222 @@
+import re
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from core.config import get_settings
+from core.database import get_db
+from core.errors import AppError
+from core.logging import get_logger, request_id_ctx
+from core.security import (
+    AuthContext,
+    ROLE_PERMISSIONS,
+    consume_verification_token,
+    create_access_token,
+    get_auth_context,
+    hash_password,
+    issue_refresh_token,
+    issue_verification_token,
+    revoke_refresh_token,
+    rotate_refresh_token,
+    verify_password,
+)
+from models.entities import Membership, RefreshToken, User, Workspace
+from schemas.api import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    VerifyEmailRequest,
+)
+from services.policy_service import create_default_policy, record_audit
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+logger = get_logger("llm_guard.auth")
+
+
+@router.post("/login")
+def login(body: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == body.email.lower()).first()
+    if not user or not verify_password(body.password, user.password_hash):
+        raise AppError(401, "invalid_credentials", "Invalid email or password.")
+    if not user.is_active:
+        raise AppError(403, "account_disabled", "User account is disabled.")
+
+    memberships = db.query(Membership).filter(Membership.user_id == user.id).all()
+    if not memberships:
+        raise AppError(403, "no_workspace", "User does not belong to any workspace.")
+
+    primary = memberships[0]
+    ws = db.query(Workspace).filter(Workspace.id == primary.workspace_id).first()
+    access_token = create_access_token(user.id, user.email, primary.workspace_id)
+    refresh_token, _ = issue_refresh_token(db, user.id, primary.workspace_id)
+    db.commit()
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "expires_in": get_settings().ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "name": user.name,
+            "email_verified": user.email_verified,
+            "role": primary.role,
+            "permissions": sorted(ROLE_PERMISSIONS.get(primary.role, set())),
+        },
+        "workspace": {
+            "id": ws.id if ws else primary.workspace_id,
+            "name": ws.name if ws else "Workspace",
+            "slug": ws.slug if ws else "workspace",
+        },
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
+@router.post("/register", status_code=201)
+def register(body: RegisterRequest, db: Session = Depends(get_db)):
+    email = body.email.lower()
+    if db.query(User).filter(User.email == email).first():
+        raise AppError(409, "email_exists", "An account with this email already exists.")
+
+    user = User(
+        email=email,
+        name=body.name.strip(),
+        password_hash=hash_password(body.password),
+        is_active=True,
+        email_verified=False,
+    )
+    db.add(user)
+    db.flush()
+
+    ws_name = body.workspace_name or f"{body.name.split()[0]}'s Workspace"
+    base_slug = re.sub(r"[^a-z0-9]+", "-", ws_name.lower()).strip("-") or "workspace"
+    slug = f"{base_slug}-{user.id[:6]}"
+    ws = Workspace(name=ws_name, slug=slug, fail_mode="closed")
+    db.add(ws)
+    db.flush()
+
+    db.add(Membership(user_id=user.id, workspace_id=ws.id, role="owner"))
+    create_default_policy(db, ws.id, user_id=user.id)
+    record_audit(db, ws.id, user.id, user.email, "workspace.created", "workspace", ws.id)
+
+    verify_token = issue_verification_token(db, user.id, "email_verify", ttl_minutes=60)
+    access_token = create_access_token(user.id, user.email, ws.id)
+    refresh_token, _ = issue_refresh_token(db, user.id, ws.id)
+    db.commit()
+
+    settings = get_settings()
+    resp = {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "name": user.name,
+            "email_verified": False,
+            "role": "owner",
+            "permissions": sorted(ROLE_PERMISSIONS["owner"]),
+        },
+        "workspace": {"id": ws.id, "name": ws.name, "slug": ws.slug},
+        "request_id": request_id_ctx.get("-"),
+    }
+    if settings.APP_ENV in ("development", "test"):
+        resp["verification_token_dev"] = verify_token
+    return resp
+
+
+@router.post("/refresh")
+def refresh_session(body: RefreshRequest, db: Session = Depends(get_db)):
+    old_row, new_refresh, _ = rotate_refresh_token(db, body.refresh_token)
+    user = db.query(User).filter(User.id == old_row.user_id, User.is_active.is_(True)).first()
+    if not user:
+        raise AppError(401, "user_not_found", "User account is inactive or missing.")
+
+    access_token = create_access_token(user.id, user.email, old_row.workspace_id)
+    db.commit()
+    return {
+        "access_token": access_token,
+        "refresh_token": new_refresh,
+        "token_type": "bearer",
+        "expires_in": get_settings().ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
+@router.post("/logout")
+def logout(body: RefreshRequest, db: Session = Depends(get_db)):
+    revoke_refresh_token(db, body.refresh_token)
+    return {"status": "logged_out", "request_id": request_id_ctx.get("-")}
+
+
+@router.post("/verify-email")
+def verify_email(body: VerifyEmailRequest, db: Session = Depends(get_db)):
+    tok = consume_verification_token(db, body.token, "email_verify")
+    user = db.query(User).filter(User.id == tok.user_id).first()
+    if not user:
+        raise AppError(404, "user_not_found", "User not found.")
+    user.email_verified = True
+    db.commit()
+    return {"email_verified": True, "request_id": request_id_ctx.get("-")}
+
+
+@router.post("/forgot-password")
+def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == body.email.lower()).first()
+    settings = get_settings()
+    reset_token = None
+    if user and user.is_active:
+        reset_token = issue_verification_token(db, user.id, "password_reset", ttl_minutes=30)
+        db.commit()
+        logger.info("Password reset token issued for user_id=%s", user.id)
+
+    resp = {
+        "message": "If an account exists for that email, a password reset token has been issued.",
+        "request_id": request_id_ctx.get("-"),
+    }
+    if reset_token and settings.APP_ENV in ("development", "test"):
+        resp["reset_token_dev"] = reset_token
+    return resp
+
+
+@router.post("/reset-password")
+def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)):
+    tok = consume_verification_token(db, body.token, "password_reset")
+    user = db.query(User).filter(User.id == tok.user_id).first()
+    if not user:
+        raise AppError(404, "user_not_found", "User not found.")
+    user.password_hash = hash_password(body.new_password)
+    # Revoke all active refresh tokens upon password reset
+    from datetime import datetime, timezone
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({"revoked_at": datetime.now(timezone.utc)})
+    db.commit()
+    return {"status": "password_reset", "request_id": request_id_ctx.get("-")}
+
+
+@router.get("/me")
+def me(auth: AuthContext = Depends(get_auth_context), db: Session = Depends(get_db)):
+    ws = db.query(Workspace).filter(Workspace.id == auth.workspace_id).first()
+    user_obj = db.query(User).filter(User.id == auth.user_id).first() if auth.user_id else None
+    return {
+        "user": {
+            "id": auth.user_id,
+            "email": auth.user_email,
+            "name": auth.user_name,
+            "email_verified": user_obj.email_verified if user_obj else False,
+            "role": auth.role,
+            "auth_type": auth.auth_type,
+            "permissions": sorted(auth.scopes),
+        },
+        "workspace": {
+            "id": ws.id if ws else auth.workspace_id,
+            "name": ws.name if ws else "Workspace",
+            "slug": ws.slug if ws else "",
+        },
+        "request_id": request_id_ctx.get("-"),
+    }

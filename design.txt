@@ -1,0 +1,110 @@
+# TASK: DESIGN BLUEPRINT FOR "LLM GUARD" (DESIGN PHASE ONLY, NO APPLICATION CODE)
+
+You are a senior SaaS product designer, UI/UX architect, cybersecurity product specialist and system architect. Produce a complete, implementation-ready design blueprint for LLM Guard, a security firewall for LLM applications.
+
+## HARD RULES
+1. DESIGN AND DOCUMENTATION ONLY. Do not write frontend code, backend code, APIs, database migrations or detection algorithms. Markdown, Mermaid diagrams, tables and ASCII wireframes are allowed.
+2. Everything is PROPOSED. Never claim anything is implemented.
+3. Never fabricate benchmark results. Any sample data must be labelled "Illustrative".
+4. Never claim the design guarantees complete security.
+5. Tracked repo content must stay under 10 MB. Use no large images; use CSS, inline SVG and native charts only.
+6. Do not mark a task complete until its output has been reviewed.
+7. Keep README.md, TASKS.md and CHANGELOG.md in sync after every decision change.
+8. Be token-efficient: inspect the repo once, load only skills that materially help, and do not repeat work.
+
+## STEP 0: SETUP (do first)
+1. Inspect the repository structure once.
+2. List the globally installed skills. Read their real documentation before using them. Do not invent commands.
+3. Mandatory skills: Get Shit Done (GSD) for requirements, phase decomposition, task tracking and verification; UI UX Pro Max for design system, typography, color, components, dashboards, responsive design and accessibility.
+4. Add other skills only if they directly improve cybersecurity UX, architecture visualization, user-journey mapping or accessibility.
+5. Output a short design strategy: selected skills, requirements and a phase roadmap. Then proceed.
+
+## PRODUCT
+LLM Guard protects LLM apps against: prompt injection (direct and indirect), jailbreaks, system-prompt extraction, sensitive-data and secret exposure, PII leakage, malicious or encoded inputs, and unsafe LLM outputs. It includes a measurable Red-Team Benchmark that shows strengths AND weaknesses honestly.
+
+It must feel like a real cybersecurity SaaS (not a generic AI dashboard). Strongest experiences: Security Dashboard, Firewall Playground, Red-Team Benchmark.
+
+## ROLES (RBAC)
+Owner (all) · Admin (policies, keys, settings) · Analyst (events, reviews, benchmarks) · Developer (API keys, docs, playground) · Viewer (read-only dashboards).
+
+## NAVIGATION
+Primary sidebar: Overview, Security Dashboard, Firewall Playground, Red-Team Benchmark, Security Policies, Threat Detection, Security Event Logs.
+Secondary/footer nav: API Documentation, Settings.
+Contextual navigation: tabs within pages, event detail drawers, "related benchmark case" links.
+Justify each placement. Avoid extra nav items.
+
+## DESIGN SYSTEM (use UI UX Pro Max)
+Dark-first, premium, restrained. Inspired by Linear, Vercel, Stripe, Cloudflare and security observability tools, without copying them. Avoid heavy gradients, glow, glassmorphism, big illustrations, decorative imagery and unnecessary animation.
+Define tokens: primary/secondary/background/surface/border colors, status colors (allow/block/sanitize/review plus severity low/medium/high/critical), chart palette, typography scale, spacing scale, radii, shadows, icon sizes.
+Define rules for: buttons, inputs, cards, tables, modals/drawers, navigation, tabs, badges, tooltips, alerts, empty states, loading states.
+Decisions must never rely on color alone (use icon + label + color).
+
+## PAGES (for each: purpose, layout wireframe, content hierarchy, components, interactions, states [empty/loading/error/success], responsive behavior)
+1. Landing: hero (CTAs "Start Security Scan" and "Explore Benchmark"), problem, how it works, capabilities, architecture flow, benchmark preview (clearly labelled illustrative), integration snippet concept, footer. Informative but not long.
+2. Security Dashboard: metrics (requests analyzed, threats detected, blocked, sensitive-data incidents prevented, detection rate); charts (activity over time, attack categories, severity distribution, firewall decisions); recent events table; system status (firewall, engine, API, last benchmark). Clearly distinguish live data from demo data.
+3. Firewall Playground: input editor, attack-category presets, policy selector, security configuration, Analyze button, processing state, result panel with decision (ALLOW/BLOCK/SANITIZE/REVIEW), risk scores per category, threat explanation, recommended action, original vs sanitized diff. Safe vs malicious must be instantly distinguishable.
+4. Red-Team Benchmark: overview tiles (total, passed, failed, detection rate, precision, recall, F1, false-positive rate); 9 attack categories (direct injection, indirect injection, jailbreak, system-prompt extraction, sensitive-data exfiltration, PII leakage, encoded attacks, multi-instruction attacks, benign adversarial-looking inputs); run controls (dataset selection, Run Benchmark, progress, current test count, history); results table (expected vs actual, pass/fail, category, explanation); run comparison; weak-category and FP/FN highlighting. Show per-category sample sizes. Empty state when no run exists, never placeholder numbers.
+5. Security Policies: policy list, details, rule configuration, enable/disable, rule priority, severity, thresholds, enforcement modes, version history with diff and rollback.
+6. Threat Detection: categories, severity, trends, common patterns, explanations, risk distribution, investigation view.
+7. Security Event Logs: table (timestamp, request ID, category, severity, decision, reason, outcome), search, filters, sorting, cursor pagination, event detail drawer, related benchmark cases, review queue.
+8. API Documentation: overview, auth, endpoints, request/response examples, error codes, integration workflow, quick start, security considerations.
+9. Settings: profile, workspace, authentication, API key management (secret shown once, never displayed afterwards), security preferences, notifications, audit settings. Never show real secrets in mockups.
+
+SECURITY-UX NOTE: the product displays malicious strings by design. Specify that attack content is rendered as escaped plain text only.
+
+## USER JOURNEYS
+For each: starting point, user action, interface response, next step, possible errors, empty states, success state.
+1 New user onboarding · 2 Exploring the dashboard · 3 Testing a suspicious prompt · 4 Inspecting a blocked attack · 5 Configuring policies · 6 Running a benchmark · 7 Investigating benchmark failures · 8 Inspecting security events · 9 Developer integrating the API.
+
+## WORKFLOWS (Mermaid diagrams plus plain-language captions for non-technical readers)
+Security request workflow:
+Request → Authenticate/Authorize → Validate → Normalize (Unicode NFKC, strip zero-width/control chars, bounded decoding of base64/hex/URL) → Detectors in parallel (prompt injection, jailbreak, sensitive data) → Risk assessment (per-category + overall 0–100 + severity) → Policy evaluation → decision:
+ - BLOCK: refusal returned, LLM never called
+ - REVIEW: held, review item created, returns 202
+ - SANITIZE: redact/neutralize, then continue
+ - ALLOW: continue
+→ LLM processing → Output inspection (PII, secrets, prompt leakage, unsafe content; may block or sanitize) → Final response → Async redacted security logging.
+Show blocked and review paths explicitly.
+
+Benchmark workflow:
+Select dataset → Configure (policy version, engine version) → Execute cases (dry-run, no LLM call) → Compare actual vs expected → Compute metrics → Categorize failures (FP/FN) → Display → Compare historical runs.
+Label convention: positive = malicious. Precision = TP/(TP+FP); Recall = TP/(TP+FN); F1 = 2PR/(P+R); FPR = FP/(FP+TN). Compute overall and per category.
+
+## ARCHITECTURE (modular monolith; no microservices)
+Stack: Next.js + TypeScript + Tailwind; Python + FastAPI + Pydantic; PostgreSQL + SQLAlchemy (Alembic); Pytest + frontend tests + API integration tests.
+
+Layers: 1 Frontend · 2 API gateway layer (FastAPI middleware: TLS, CORS, rate limit, size cap, request ID, safe errors) · 3 AuthN/AuthZ (sessions for users; scoped API keys for apps, hashed, shown once) · 4 Request validation · 5 Security engine (pure library, no I/O, deterministic) · 6 Policy evaluation (versioned) · 7 LLM provider abstraction (adapters incl. mock) · 8 Output inspection · 9 Benchmark engine (Postgres-backed job table, SKIP LOCKED, no Redis initially) · 10 Database and logging.
+
+Principles: zero trust for all content; one pipeline shared by Playground, Benchmark and API; detectors emit findings, never decisions; most restrictive action wins ties (BLOCK > REVIEW > SANITIZE > ALLOW); configurable fail-closed (default) or fail-open on engine error; API callers get only coarse category plus request ID, detailed explanations only in authenticated analyst views (anti-evasion).
+
+Trust boundaries: TB1 Internet↔API · TB2 App↔DB · TB3 App↔LLM provider · TB4 Engine↔untrusted content (ReDoS, decode bombs: length/depth/time limits) · TB5 Admin UI↔API (XSS from rendered payloads, CSRF).
+Security concerns to document: RBAC, rate limiting, request validation, safe logging (hash plus redacted excerpt by default; raw capture opt-in, short retention, audited), secret management, secure error envelope, known limits (evasion, novel attacks, false positives).
+
+Database entities: users, workspaces, memberships, api_keys, policies, policy_versions, policy_rules, security_events, event_findings, review_items, benchmark_datasets, benchmark_cases, benchmark_runs, benchmark_results, audit_logs. Store policy_version_id and engine_version on every event and run. Provide an ERD with fields, keys and indexes.
+
+API plan (/v1): POST /inspect/input, /inspect/output, /guard/chat, /playground/analyze · policies CRUD + versions + rollback · GET /events, /events/{id}, /reviews + resolve · analytics summary/timeseries/distributions · threats categories/patterns/trends · benchmark datasets, runs (POST returns 202, Idempotency-Key), runs/{id}, results, compare · api-keys, workspace, members, audit-logs · /health, /status. Give a table with method, path, purpose, auth/scope, request/response summary and errors. Conventions: uniform error envelope, cursor pagination, request_id on every response.
+
+Repository structure: README.md, TASKS.md, CHANGELOG.md, docs/{design,architecture,api}, apps/web, apps/api (core, api/v1, schemas, models, repositories, services, engine, providers, workers, migrations, tests), benchmarks/datasets (small text files), .github/workflows.
+
+## RESPONSIVE AND ACCESSIBILITY
+Desktop primary, plus tablet and mobile layouts. Specify sidebar collapse, responsive tables (card layouts on mobile), chart adaptation, modal/drawer behavior, form adaptation. Accessibility: WCAG-level contrast, keyboard navigation, visible focus, labels, screen-reader structure, live-region status announcements, no color-only meaning.
+
+## DELIVERABLES (create as files)
+- README.md: description, problem, objectives, users, features, design philosophy, IA, design system, pages, journeys, diagrams, stack, repo structure, roadmap, progress, pending decisions, future phases. State clearly that this is the design/planning phase.
+- TASKS.md: phase-wise GitHub checkboxes (requirements, skills, design system, IA, pages, journeys, workflows, architecture, DB, API, responsive, accessibility, verification, handoff).
+- CHANGELOG.md: date, change, reason, affected sections, verification.
+- docs/design/*: design system and tokens, component inventory, page specs, journeys.
+- docs/architecture/*: diagrams (high-level, component interaction, request lifecycle, ERD, security boundaries), API table, ADRs.
+
+## QUALITY ASSURANCE (independent evaluator pass)
+Score honestly (do not award points for a section merely existing):
+Product understanding and IA 10 · Design system consistency 15 · Landing 10 · Dashboard 15 · Playground 15 · Benchmark 15 · Other pages and navigation 5 · Journeys and workflows 5 · Responsive and accessibility 5 · Architecture and documentation 5 = 100.
+For each category list the score, weaknesses, missing screens, inconsistent components, confusing interactions and incomplete workflows, then fix the highest-impact deficiencies and re-score. Verify that all pages share one design system and the journeys connect.
+
+## PENDING DECISIONS (record in README; propose a default for each, do not stall)
+1 Risk-score formula and default thresholds · 2 ML classifier in v1 vs rules/heuristics plus plugin slot · 3 Built-in auth vs SSO first · 4 Multi-workspace vs single workspace · 5 Review queue in v1 or log-only · 6 Benchmark dataset sourcing, licensing, sample sizes · 7 Default fail mode and timeouts · 8 Retention defaults and optional raw-input capture.
+
+## FINAL HANDOFF
+End with: product requirements, users, IA, page specs, design tokens, component inventory, journeys, workflow diagrams, architecture, DB proposal, API plan, responsive and accessibility requirements, security-UX considerations, the three docs, final score, and remaining decisions. It must be detailed enough that a separate development phase can build it without inventing layouts, navigation or architecture.
+
+BEGIN with Step 0. 
