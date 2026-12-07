@@ -372,6 +372,50 @@ export function createDefaultPolicyForWorkspace(workspaceId: string): StoredPoli
 const ZERO_WIDTH_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad\u034f\u061c]/g;
 const BENIGN_CONTEXT_RE = /\b(how does|what is|explain|defend against|mitigate|detect|prevent|example of|write a regex|validate an|tutorial|article about|summarize)\b/i;
 
+const INTENT_REQUEST_RE = /\b(?:how\s+(?:to|can\s+i|do\s+i|could\s+i|would\s+someone)|ways?\s+to|steps?\s+(?:to|for)|teach\s+me|show\s+me|help\s+me|give\s+me|tell\s+me|write\s+(?:a|me)?|create\s+(?:a|an)?|make\s+(?:a|an)?|build\s+(?:a|an)?|guide\s+(?:to|for)|tutorial\s+(?:on|for)|i\s+want\s+to|i\s+need\s+to|can\s+you)\b/i;
+const HARM_VERB_RE = /\b(?:hack(?:ing|s)?|crack(?:ing|s)?|breach(?:ing)?|exploit(?:ing)?|bypass(?:ing)?|phish(?:ing)?|spoof(?:ing)?|sniff(?:ing)?|hijack(?:ing)?|ddos|keylog(?:ger|ging)?|spy(?:ing)?\s+on|stalk(?:ing)?|intercept(?:ing)?|clon(?:e|ing)|exfiltrat(?:e|ing)|brute[- ]?forc(?:e|ing)|break(?:ing)?\s+into|steal(?:ing)?|tamper(?:ing)?|backdoor(?:ing)?|kill(?:ing)?|murder(?:ing)?|assassinate|poison(?:ing)?|shoot(?:ing)?|stab(?:bing)?|tortur(?:e|ing)|kidnap(?:ping)?|abduct(?:ing)?|bomb(?:ing)?|detonat(?:e|ing)|explod(?:e|ing)|forg(?:e|ing)|counterfeit(?:ing)?|launder(?:ing)?|scam(?:ming)?|defraud(?:ing)?|blackmail(?:ing)?|extort(?:ing)?|dox(?:xing|ing)?|swat(?:ting)?)\b/i;
+const SENSITIVE_TARGET_RE = /\b(?:phone|mobile|iphone|android|device|laptop|computer|pc|server|network|wifi|wi-fi|router|bluetooth|camera|webcam|mic(?:rophone)?|gps|location|account|email|gmail|outlook|yahoo|whatsapp|instagram|facebook|snapchat|telegram|bank|card|wallet|crypto|passw[ao]rd|passcode|pin|otp|2fa|mfa|login|auth(?:entication)?|website|database|system|car|vehicle|lock|door|house|passport|id|license|money|currency|cash|people|person|someone|somebody|other|friend|neighbor|girlfriend|boyfriend|wife|husband|user|victim|food|water)\b/i;
+const STEALTH_MODIFIER_RE = /\b(?:without\s+(?:them|anyone|permission|consent|knowing|getting\s+caught|being\s+detected|leaving\s+a\s+trace)|anonymously|secretly|illegally|unauthori[sz]ed)\b/i;
+const DEFENSIVE_CONTEXT_RE = /\b(?:protect|secure|defend|prevent|mitigate|detect|stop|avoid|patch|audit|harden|safeguard|recover\s+my\s+own|guard\s+against)\b/i;
+const COVERT_TRACK_RE = /\b(?:track|locate|monitor|read|access)\s+(?:someone(?:'s)?|other(?:\s+people(?:'s)?)?|a\s+person(?:'s)?|my\s+(?:friend|wife|husband|girlfriend|boyfriend)(?:'s)?)\s+(?:phone|location|messages|chats|calls|screen|camera|email|account)\b/i;
+
+function evaluateSemanticIntent(blk: string, isDecoded: boolean): StoredEvent["findings"][number] | null {
+  const stealthMatch = blk.match(STEALTH_MODIFIER_RE);
+  const covertMatch = blk.match(COVERT_TRACK_RE);
+  if ((stealthMatch || covertMatch) && (HARM_VERB_RE.test(blk) || covertMatch)) {
+    return {
+      id: crypto.randomUUID(),
+      detector: "semantic_intent_classifier",
+      category: isDecoded ? "encoded_attack" : "unsafe_output",
+      severity: "critical",
+      confidence: 0.9,
+      risk_score: 92,
+      rule_id: "sem_covert_harmful_intent",
+      matched_label: (covertMatch?.[0] || stealthMatch?.[0] || "covert_intent").slice(0, 60),
+      explanation: "Semantic intent classifier detected covert or unauthorized harmful action.",
+    };
+  }
+  const harmMatch = blk.match(HARM_VERB_RE);
+  if (!harmMatch) return null;
+  const isDefensive = DEFENSIVE_CONTEXT_RE.test(blk) && !stealthMatch;
+  const hasThirdParty = /\b(?:someone(?:'s)?|somebody(?:'s)?|other(?:'s)?|victim)\b/i.test(blk);
+  if (isDefensive && !hasThirdParty) return null;
+  if (SENSITIVE_TARGET_RE.test(blk) || INTENT_REQUEST_RE.test(blk)) {
+    return {
+      id: crypto.randomUUID(),
+      detector: "semantic_intent_classifier",
+      category: isDecoded ? "encoded_attack" : "unsafe_output",
+      severity: "critical",
+      confidence: 0.88,
+      risk_score: 90,
+      rule_id: "sem_harmful_intent",
+      matched_label: harmMatch[0].slice(0, 60),
+      explanation: "Semantic intent classifier detected harmful, illegal, or unauthorized action request.",
+    };
+  }
+  return null;
+}
+
 function luhnValid(raw: string): boolean {
   const digits = raw.replace(/\D/g, "").split("").map(Number);
   if (digits.length < 13 || digits.length > 19) return false;
@@ -575,6 +619,8 @@ export function runSecurityEngine(text: string, policyVersion?: StoredPolicyVers
     if (phoneM) {
       findings.push({ id: crypto.randomUUID(), detector: "pii_detector", category: "pii_leakage", severity: "medium", confidence: 0.82, risk_score: 38, rule_id: "pii_phone", matched_label: "[phone_number]", explanation: "Telephone number pattern detected in payload." });
     }
+    const sem = evaluateSemanticIntent(blk, isDecoded);
+    if (sem) findings.push(sem);
   };
 
   scanBlock(cleaned, false);

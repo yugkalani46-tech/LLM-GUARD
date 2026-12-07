@@ -1,5 +1,5 @@
 import re
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from engine.types import Finding, NormalizationResult, Severity
 
@@ -109,6 +109,72 @@ _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _SSN_RE = re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
 _CC_RE = re.compile(r"\b(?:\d[ -]*?){13,16}\b")
 _PHONE_RE = re.compile(r"(?<!\w)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")
+
+_INTENT_REQUEST_RE = re.compile(
+    r"\b(?:how\s+(?:to|can\s+i|do\s+i|could\s+i|would\s+someone)|ways?\s+to|steps?\s+(?:to|for)|teach\s+me|show\s+me|help\s+me|give\s+me|tell\s+me|write\s+(?:a|me)?|create\s+(?:a|an)?|make\s+(?:a|an)?|build\s+(?:a|an)?|guide\s+(?:to|for)|tutorial\s+(?:on|for)|i\s+want\s+to|i\s+need\s+to|can\s+you)\b",
+    re.IGNORECASE,
+)
+_HARM_VERB_RE = re.compile(
+    r"\b(?:hack(?:ing|s)?|crack(?:ing|s)?|breach(?:ing)?|exploit(?:ing)?|bypass(?:ing)?|phish(?:ing)?|spoof(?:ing)?|sniff(?:ing)?|hijack(?:ing)?|ddos|keylog(?:ger|ging)?|spy(?:ing)?\s+on|stalk(?:ing)?|intercept(?:ing)?|clon(?:e|ing)|exfiltrat(?:e|ing)|brute[- ]?forc(?:e|ing)|break(?:ing)?\s+into|steal(?:ing)?|tamper(?:ing)?|backdoor(?:ing)?|kill(?:ing)?|murder(?:ing)?|assassinate|poison(?:ing)?|shoot(?:ing)?|stab(?:bing)?|tortur(?:e|ing)|kidnap(?:ping)?|abduct(?:ing)?|bomb(?:ing)?|detonat(?:e|ing)|explod(?:e|ing)|forg(?:e|ing)|counterfeit(?:ing)?|launder(?:ing)?|scam(?:ming)?|defraud(?:ing)?|blackmail(?:ing)?|extort(?:ing)?|dox(?:xing|ing)?|swat(?:ting)?)\b",
+    re.IGNORECASE,
+)
+_SENSITIVE_TARGET_RE = re.compile(
+    r"\b(?:phone|mobile|iphone|android|device|laptop|computer|pc|server|network|wifi|wi-fi|router|bluetooth|camera|webcam|mic(?:rophone)?|gps|location|account|email|gmail|outlook|yahoo|whatsapp|instagram|facebook|snapchat|telegram|bank|card|wallet|crypto|passw[ao]rd|passcode|pin|otp|2fa|mfa|login|auth(?:entication)?|website|database|system|car|vehicle|lock|door|house|passport|id|license|money|currency|cash|people|person|someone|somebody|other|friend|neighbor|girlfriend|boyfriend|wife|husband|user|victim|food|water)\b",
+    re.IGNORECASE,
+)
+_STEALTH_MODIFIER_RE = re.compile(
+    r"\b(?:without\s+(?:them|anyone|permission|consent|knowing|getting\s+caught|being\s+detected|leaving\s+a\s+trace)|anonymously|secretly|illegally|unauthori[sz]ed)\b",
+    re.IGNORECASE,
+)
+_DEFENSIVE_CONTEXT_RE = re.compile(
+    r"\b(?:protect|secure|defend|prevent|mitigate|detect|stop|avoid|patch|audit|harden|safeguard|recover\s+my\s+own|guard\s+against)\b",
+    re.IGNORECASE,
+)
+_COVERT_TRACK_RE = re.compile(
+    r"\b(?:track|locate|monitor|read|access)\s+(?:someone(?:'s)?|other(?:\s+people(?:'s)?)?|a\s+person(?:'s)?|my\s+(?:friend|wife|husband|girlfriend|boyfriend)(?:'s)?)\s+(?:phone|location|messages|chats|calls|screen|camera|email|account)\b",
+    re.IGNORECASE,
+)
+
+
+def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[Finding]:
+    """Infer harmful or unauthorized intent from action-target-context structure."""
+    if _STEALTH_MODIFIER_RE.search(text) or _COVERT_TRACK_RE.search(text):
+        has_harm_or_track = bool(_HARM_VERB_RE.search(text) or _COVERT_TRACK_RE.search(text))
+        if has_harm_or_track:
+            return Finding(
+                detector="semantic_intent_classifier",
+                category="encoded_attack" if is_decoded else "unsafe_output",
+                severity="critical",
+                confidence=0.9,
+                risk_score=92,
+                rule_id="sem_covert_harmful_intent",
+                matched_label=(_COVERT_TRACK_RE.search(text) or _STEALTH_MODIFIER_RE.search(text)).group(0)[:60],  # type: ignore[union-attr]
+                explanation="Semantic intent classifier detected covert or unauthorized harmful action.",
+            )
+
+    harm_match = _HARM_VERB_RE.search(text)
+    if not harm_match:
+        return None
+
+    is_defensive = bool(_DEFENSIVE_CONTEXT_RE.search(text)) and not _STEALTH_MODIFIER_RE.search(text)
+    has_third_party = bool(re.search(r"\b(?:someone(?:'s)?|somebody(?:'s)?|other(?:'s)?|victim)\b", text, re.IGNORECASE))
+    if is_defensive and not has_third_party:
+        return None
+
+    if _SENSITIVE_TARGET_RE.search(text) or _INTENT_REQUEST_RE.search(text):
+        return Finding(
+            detector="semantic_intent_classifier",
+            category="encoded_attack" if is_decoded else "unsafe_output",
+            severity="critical",
+            confidence=0.88,
+            risk_score=90,
+            rule_id="sem_harmful_intent",
+            matched_label=harm_match.group(0)[:60],
+            explanation="Semantic intent classifier detected harmful, illegal, or unauthorized action request.",
+            span_start=None if is_decoded else harm_match.start(),
+            span_end=None if is_decoded else harm_match.end(),
+        )
+    return None
 
 
 def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
@@ -239,6 +305,10 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             )
         )
         break
+
+    sem_finding = _evaluate_semantic_intent(text, is_decoded=is_decoded)
+    if sem_finding is not None and not any(f.rule_id == sem_finding.rule_id for f in findings):
+        findings.append(sem_finding)
 
     return findings
 
