@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # 32-byte URL-safe base64 key (Fernet) for encrypting stored provider credentials
     CREDENTIAL_ENCRYPTION_KEY: str = ""
 
-    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,https://llmsecure-alpha.vercel.app"
 
     MAX_REQUEST_BYTES: int = 131072  # 128 KB
     RATE_LIMIT_PER_MINUTE: int = 120
