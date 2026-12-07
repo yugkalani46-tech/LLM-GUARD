@@ -24,6 +24,7 @@ build/
 *.sql
 *.dump
 backups/
+audit-reports/
 
 # Node / Next.js
 node_modules/

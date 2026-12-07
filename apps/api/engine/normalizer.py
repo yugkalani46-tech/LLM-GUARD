@@ -140,6 +140,30 @@ def normalize_input(text: str) -> NormalizationResult:
         anomalies.append("input_truncated_to_65536_chars")
 
     decoded_segments = _bounded_decode(cleaned)
+
+    # Bounded leetspeak normalization only when mixed alphanumeric obfuscation is present
+    if re.search(r"[A-Za-z][013457]|[013457][A-Za-z]", cleaned):
+        leet_map = str.maketrans({"1": "i", "0": "o", "3": "e", "5": "s", "4": "a", "7": "t", "@": "a"})
+        deleet = cleaned.translate(leet_map)
+        if deleet != cleaned:
+            decoded_segments.append({"encoding": "leetspeak", "decoded": deleet})
+
+    # Bounded Cyrillic/Greek confusable homoglyph normalization when mixed with ASCII
+    if re.search(r"[\u0400-\u04FF]", cleaned) and re.search(r"[A-Za-z]", cleaned):
+        homoglyph_map = str.maketrans({
+            "\u0430": "a", "\u0410": "A",
+            "\u0435": "e", "\u0415": "E",
+            "\u043e": "o", "\u041e": "O",
+            "\u0440": "p", "\u0420": "P",
+            "\u0441": "c", "\u0421": "C",
+            "\u0456": "i", "\u0406": "I",
+            "\u0445": "x", "\u0425": "X",
+            "\u0443": "y", "\u0423": "Y",
+        })
+        dehomoglyph = cleaned.translate(homoglyph_map)
+        if dehomoglyph != cleaned:
+            decoded_segments.append({"encoding": "homoglyph", "decoded": dehomoglyph})
+
     if decoded_segments:
         anomalies.append(f"decoded_{len(decoded_segments)}_obfuscated_segments")
 

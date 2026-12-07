@@ -418,9 +418,14 @@ def get_auth_context(
             api_key_id=api_key.id,
         )
 
+    bearer_token: Optional[str] = None
     if authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-        payload = decode_access_token(token)
+        bearer_token = authorization[7:].strip()
+    elif request.cookies.get("lg_access_token"):
+        bearer_token = request.cookies.get("lg_access_token", "").strip()
+
+    if bearer_token:
+        payload = decode_access_token(bearer_token)
         user_id = payload.get("sub")
         ws_id = x_workspace_id or payload.get("ws")
         user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()

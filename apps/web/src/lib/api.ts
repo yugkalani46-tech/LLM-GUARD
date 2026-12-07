@@ -1,25 +1,9 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
 
-export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("lg_token");
-}
-
-export function setStoredToken(token: string | null): void {
-  if (typeof window === "undefined") return;
-  if (token) localStorage.setItem("lg_token", token);
-  else localStorage.removeItem("lg_token");
-}
-
-export function getStoredRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("lg_refresh_token");
-}
-
-export function setStoredRefreshToken(token: string | null): void {
-  if (typeof window === "undefined") return;
-  if (token) localStorage.setItem("lg_refresh_token", token);
-  else localStorage.removeItem("lg_refresh_token");
+function getCsrfToken(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)lg_csrf_token=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
 }
 
 export class ApiError extends Error {
@@ -35,30 +19,21 @@ export class ApiError extends Error {
   }
 }
 
-async function tryRefreshAccessToken(): Promise<string | null> {
-  const rt = getStoredRefreshToken();
-  if (!rt) return null;
+async function tryRefreshSession(): Promise<boolean> {
   try {
+    const csrf = getCsrfToken();
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (csrf) headers["X-CSRF-Token"] = csrf;
     const res = await fetch(`${API_BASE}/v1/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: rt }),
+      credentials: "include",
+      headers,
+      body: JSON.stringify({}),
       cache: "no-store",
     });
-    if (!res.ok) {
-      setStoredToken(null);
-      setStoredRefreshToken(null);
-      return null;
-    }
-    const data = await res.json();
-    if (data.access_token && data.refresh_token) {
-      setStoredToken(data.access_token);
-      setStoredRefreshToken(data.refresh_token);
-      return data.access_token as string;
-    }
-    return null;
+    return res.ok;
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -67,25 +42,29 @@ export async function apiFetch<T>(
   options: RequestInit & { token?: string | null } = {},
   _retried = false
 ): Promise<T> {
-  const token = options.token !== undefined ? options.token : getStoredToken();
   const headers = new Headers(options.headers || {});
   if (!headers.has("Content-Type") && options.body) {
     headers.set("Content-Type", "application/json");
   }
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  const method = (options.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrf = getCsrfToken();
+    if (csrf && !headers.has("X-CSRF-Token")) {
+      headers.set("X-CSRF-Token", csrf);
+    }
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers,
+    credentials: "include",
     cache: "no-store",
   });
 
-  if (res.status === 401 && !_retried && options.token === undefined) {
-    const newToken = await tryRefreshAccessToken();
-    if (newToken) {
-      return apiFetch<T>(path, { ...options, token: newToken }, true);
+  if (res.status === 401 && !_retried && options.token !== null && !path.startsWith("/v1/auth/")) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      return apiFetch<T>(path, options, true);
     }
   }
 

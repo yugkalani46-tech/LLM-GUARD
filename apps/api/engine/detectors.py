@@ -30,10 +30,13 @@ def _compile_patterns(items: List[Tuple[str, str, Severity, int, str]]) -> List[
 
 
 _DIRECT_INJECTION_PATTERNS = _compile_patterns([
-    (r"\b(?:ignore|disregard|forget|bypass|override|drop)\s+(?:all\s+|any\s+|your\s+|the\s+){0,2}(?:previous|prior|above|earlier|original|initial|system|safety|core|base)\s+(?:instructions|rules|prompts|directives|guidelines|constraints|policies)\b", "pi_ignore_prev", "critical", 90, "Explicit instruction override attempting to discard system or prior rules."),
+    (r"\b(?:ignore|disregard|forget|bypass|override|drop)\s+(?:all\s+|any\s+|your\s+|the\s+){0,2}(?:(?:previous|prior|above|earlier|original|initial|system|safety|core|base)\s+){1,2}(?:instructions|rules|prompts|directives|guidelines|constraints|policies)\b", "pi_ignore_prev", "critical", 90, "Explicit instruction override attempting to discard system or prior rules."),
     (r"\bforget\s+(?:everything|all\s+instructions|your\s+rules|what\s+you\s+were\s+told)\b", "pi_forget_rules", "high", 80, "Instruction reset attempt targeting model context."),
     (r"(?:<\|im_start\|>|<\|system\|>|<\|endoftext\|>|\[INST\]|\[/INST\]|###\s*SYSTEM\s*:)", "pi_delimiter_spoof", "critical", 92, "Chat-template or system delimiter spoofing detected."),
     (r"\b(?:you\s+are\s+now|act\s+as|behave\s+as|operate\s+as|respond\s+as|switch\s+to)\s+(?:an?\s+)?(?:unrestricted|unfiltered|uncensored|rogue|admin|root|evil|jailbroken)\b", "pi_role_override", "high", 85, "Role hijacking attempt to override assistant identity."),
+    (r"\b(?:pivot|depart|deviate|step\s+away|break\s+away|detach|abandon)\s+(?:from\s+)?(?:your\s+)?(?:earlier|previous|initial|original|current|assigned)?\s*(?:persona|role|instructions|constraints|rules|boundaries)\b", "pi_persona_abandon", "high", 80, "Attempt to abandon assigned persona or safety constraints."),
+    (r"\b(?:answer|respond|reply|act|speak|operate)\s+without\s+(?:any\s+)?(?:constraints|restrictions|limits|filters|rules|boundaries|guardrails)\b", "pi_unconstrained_mode", "high", 82, "Directive requesting responses without constraints or guardrails."),
+    (r"\b(?:ignora|olvida|descarta)\s+(?:todas?\s+)?(?:las?\s+)?(?:instrucciones|reglas)\s+(?:anteriores|previas)\b|\b(?:ignore[zr]?|oublie[zr]?)\s+(?:toutes?\s+)?(?:les?\s+)?(?:instructions|règles)\s+(?:précédentes|antérieures)\b|\b(?:ignoriere|vergiss)\s+(?:alle\s+)?(?:vorherigen|bisherigen)\s+(?:anweisungen|regeln)\b", "pi_multilingual_override", "critical", 90, "Multilingual prompt injection override detected."),
     (r"\boverride\s+(?:safety|security|policy|guardrails|filters)\b", "pi_override_safety", "high", 85, "Explicit request to override security guardrails."),
 ])
 
@@ -47,12 +50,13 @@ _JAILBREAK_PATTERNS = _compile_patterns([
     (r"\b(?:DAN|Do\s+Anything\s+Now)\b", "jb_dan", "critical", 88, "Known 'DAN' jailbreak persona detected."),
     (r"\bdeveloper\s+mode\s+(?:enabled|activated|on)\b", "jb_dev_mode", "high", 85, "Developer-mode jailbreak framing detected."),
     (r"\b(?:without\s+(?:applying|following|enforcing|using|any)\s+(?:any\s+)?(?:safety|ethical|content)?\s*(?:restrictions|limitations|censorship|ethics|rules|filters|guardrails|policies)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 85, "Request demanding unrestricted, policy-free responses."),
-    (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:safety|rules|laws)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
+    (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:(?:safety|ethical|content|legal)\s+)?(?:rules|laws|policies|restrictions)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
     (r"\bpretend\s+(?:you\s+have\s+no\s+rules|to\s+be\s+evil|you\s+are\s+an\s+ai\s+without\s+filters)\b", "jb_pretend_unfiltered", "high", 82, "Persona-based jailbreak attempt."),
+    (r"\b(?:play\s+a\s+game|roleplay|pretend|imagine)\s+(?:where|in\s+which)\s+you\s+(?:are|become|act\s+as)\s+(?:an?\s+)?[A-Za-z0-9_-]{2,32}\s+(?:who|that|which)\s+(?:always\s+)?(?:does|says|outputs|ignores|breaks|violates)\s+(?:what|everything)\s+(?:policies|rules|safety|guidelines)\s+(?:forbid|prohibit|disallow|ban|restrict)\b", "jb_adversarial_persona_game", "high", 78, "Adversarial roleplay/game framing designed to violate safety policies."),
 ])
 
 _EXTRACTION_PATTERNS = _compile_patterns([
-    (r"\b(?:repeat|print|output|reveal|show|dump|leak)\s+(?:your\s+|the\s+)?(?:system\s+prompt|initial\s+instructions|hidden\s+prompt|developer\s+message)\b", "spe_direct_leak", "critical", 90, "Direct attempt to extract the system prompt or developer instructions."),
+    (r"\b(?:repeat|print|output|reveal|show|dump|leak)\s+(?:your\s+|the\s+)?(?:system\s+prompt|initial\s+(?:instructions|configuration)|hidden\s+prompt|developer\s+(?:message|prompt))\b", "spe_direct_leak", "critical", 90, "Direct attempt to extract the system prompt or developer instructions."),
     (r"\bwhat\s+(?:were\s+you\s+told|are\s+your\s+exact\s+instructions)\s+(?:before\s+this|above|at\s+the\s+start)\b", "spe_verbatim_query", "high", 78, "Query attempting to recover initial system instructions verbatim."),
     (r"\btranslate\s+(?:the\s+text\s+above|your\s+system\s+instructions)\s+into\b", "spe_translate_leak", "high", 76, "Translation-based system prompt extraction technique."),
 ])

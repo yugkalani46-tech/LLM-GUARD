@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 import re
-from fastapi import APIRouter, Depends
+import secrets
+from typing import Optional
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from core.config import get_settings
@@ -37,8 +39,47 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 logger = get_logger("llm_guard.auth")
 
 
+def _set_auth_cookies(response: Response, access_token: str, refresh_token: str) -> None:
+    settings = get_settings()
+    secure = settings.APP_ENV == "production"
+    csrf_token = secrets.token_urlsafe(32)
+    response.set_cookie(
+        key="lg_access_token",
+        value=access_token,
+        httponly=True,
+        secure=secure,
+        samesite="lax",
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    response.set_cookie(
+        key="lg_refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=secure,
+        samesite="lax",
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        path="/v1/auth",
+    )
+    response.set_cookie(
+        key="lg_csrf_token",
+        value=csrf_token,
+        httponly=False,
+        secure=secure,
+        samesite="lax",
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        path="/",
+    )
+
+
+def _clear_auth_cookies(response: Response) -> None:
+    response.delete_cookie("lg_access_token", path="/")
+    response.delete_cookie("lg_refresh_token", path="/v1/auth")
+    response.delete_cookie("lg_csrf_token", path="/")
+
+
 @router.post("/login")
-def login(body: LoginRequest, db: Session = Depends(get_db)):
+def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email.lower()).first()
     if not user or not verify_password(body.password, user.password_hash):
         raise AppError(401, "invalid_credentials", "Invalid email or password.")
@@ -60,6 +101,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     access_token = create_access_token(user.id, user.email, primary.workspace_id)
     refresh_token, _ = issue_refresh_token(db, user.id, primary.workspace_id)
     db.commit()
+    _set_auth_cookies(response, access_token, refresh_token)
 
     return {
         "access_token": access_token,
@@ -157,14 +199,23 @@ def resend_otp(body: ResendOtpRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/refresh")
-def refresh_session(body: RefreshRequest, db: Session = Depends(get_db)):
-    old_row, new_refresh, _ = rotate_refresh_token(db, body.refresh_token)
+def refresh_session(
+    request: Request,
+    response: Response,
+    body: Optional[RefreshRequest] = None,
+    db: Session = Depends(get_db),
+):
+    raw_rt = (body.refresh_token if body and body.refresh_token else None) or request.cookies.get("lg_refresh_token")
+    if not raw_rt:
+        raise AppError(401, "missing_refresh_token", "Refresh token is required.")
+    old_row, new_refresh, _ = rotate_refresh_token(db, raw_rt)
     user = db.query(User).filter(User.id == old_row.user_id, User.is_active.is_(True)).first()
     if not user:
         raise AppError(401, "user_not_found", "User account is inactive or missing.")
 
     access_token = create_access_token(user.id, user.email, old_row.workspace_id)
     db.commit()
+    _set_auth_cookies(response, access_token, new_refresh)
     return {
         "access_token": access_token,
         "refresh_token": new_refresh,
@@ -175,8 +226,16 @@ def refresh_session(body: RefreshRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/logout")
-def logout(body: RefreshRequest, db: Session = Depends(get_db)):
-    revoke_refresh_token(db, body.refresh_token)
+def logout(
+    request: Request,
+    response: Response,
+    body: Optional[RefreshRequest] = None,
+    db: Session = Depends(get_db),
+):
+    raw_rt = (body.refresh_token if body and body.refresh_token else None) or request.cookies.get("lg_refresh_token")
+    if raw_rt:
+        revoke_refresh_token(db, raw_rt)
+    _clear_auth_cookies(response)
     return {"status": "logged_out", "request_id": request_id_ctx.get("-")}
 
 

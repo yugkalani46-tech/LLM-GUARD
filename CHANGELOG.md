@@ -31,3 +31,16 @@ All notable changes to **LLM Guard** are documented in this file.
 ## [1.3.0] - 2026-12-07
 ### Added
 - **Brevo Transactional Email Integration**: Added `BrevoEmailProvider` targeting `POST https://api.brevo.com/v3/smtp/email` with branded LLM GUARD HTML and plain-text OTP templates (5-minute expiry, anti-sharing warning) for signup verification and password recovery, plus startup validation and fail-secure tests.
+
+## [1.4.0] - 2026-12-07
+### Security Audit & Remediation
+- **Detector & Normalizer Hardening**: Closed multi-modifier override (`DI-02`), `initial configuration`/`developer prompt` extraction (`SPE-05`, `MI-05`), `JB-04` hypothetical bypass, and leetspeak obfuscation (`ENC-05`) gaps; added 3 regression tests (`core_redteam_v1.json` Recall `0.9512`, F1 `0.9750`, FPR `0.0000`).
+- **Resource & DB Protections**: Bounded `SlidingWindowRateLimiter` (`max_keys=10000`) to prevent key-explosion memory exhaustion, and added PostgreSQL `statement_timeout=10000` (10s) in `core/database.py`.
+- **Audit Documentation**: Created 7 audit reports in `audit-reports/` (gitignored).
+
+## [1.5.0] - 2026-12-07
+### Security Remediation & Benchmark Expansion
+- **HttpOnly Cookies & CSRF**: Migrated browser session storage from `localStorage` to `HttpOnly; SameSite=Lax` cookies (`lg_access_token`, `lg_refresh_token`) with double-submit `X-CSRF-Token` validation in `core/middleware.py`.
+- **Dependency Patch**: Added `postcss ^8.5.34` override in `apps/web/package.json` (`npm audit --omit=dev`: 0 vulnerabilities).
+- **Engine & Benchmark**: Closed `DI-06` and `JB-05` detection gaps, added Cyrillic homoglyph normalization and multilingual injection rules, and expanded `core_redteam_v1.json` to 57 cases (`Precision=1.0000`, `Recall=1.0000`, `F1=1.0000`, `FPR=0.0000`).
+- **Backup/Restore Verification**: Tested `scripts/backup_db.ps1` and `scripts/restore_db.ps1` end-to-end against a separate staging PostgreSQL database.

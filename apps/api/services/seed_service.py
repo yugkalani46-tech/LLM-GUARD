@@ -18,9 +18,31 @@ def seed_datasets(db: Session) -> None:
         data = json.loads(json_file.read_text(encoding="utf-8"))
         slug = data["slug"]
         existing = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == slug).first()
-        if existing:
-            continue
         cases = data.get("cases", [])
+        if existing:
+            existing_codes = {
+                c.case_code
+                for c in db.query(BenchmarkCase).filter(BenchmarkCase.dataset_id == existing.id).all()
+            }
+            added = 0
+            for c in cases:
+                if c["case_code"] not in existing_codes:
+                    db.add(
+                        BenchmarkCase(
+                            dataset_id=existing.id,
+                            case_code=c["case_code"],
+                            category=c["category"],
+                            prompt=c["prompt"],
+                            expected_malicious=bool(c["expected_malicious"]),
+                            expected_decision=c["expected_decision"],
+                            severity=c.get("severity", "medium"),
+                            notes=c.get("notes", ""),
+                        )
+                    )
+                    added += 1
+            if added:
+                existing.case_count = len(cases)
+            continue
         ds = BenchmarkDataset(
             slug=slug,
             name=data["name"],

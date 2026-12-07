@@ -13,6 +13,7 @@ def _build_engine():
     settings = get_settings()
     return create_engine(
         settings.DATABASE_URL,
+        connect_args={"options": "-c statement_timeout=10000"},
         pool_pre_ping=True,
         pool_size=10,
         max_overflow=20,

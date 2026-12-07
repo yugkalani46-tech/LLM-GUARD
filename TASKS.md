@@ -73,3 +73,18 @@
 - [x] Add `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` config & production validation
 - [x] Add unit tests verifying fail-secure behavior on missing/unauthorized Brevo credentials
 - [x] Live Brevo API authentication & email delivery (verified 200 OK on `/v3/account` and `/v3/smtp/email` with `messageId`)
+
+## Comprehensive Security Audit & Remediation
+- [x] Run static vulnerability scan, `npm audit`, and `pip list --outdated`
+- [x] Fix multi-modifier injection, extraction, and leetspeak detector bypasses (`Recall` 0.8293 → 0.9512, `F1` 0.9067 → 0.9750)
+- [x] Bound in-memory `SlidingWindowRateLimiter` (`max_keys=10000`) and add PostgreSQL `statement_timeout=10000`
+- [x] Run 18/18 backend tests + 2/2 SDK tests + live security probes + concurrency/performance checks
+- [x] Generate all 7 audit reports in `audit-reports/` (excluded from Git)
+- [ ] Interactive Chrome DevTools browser DOM test (blocked: Chrome remote debugging port not enabled)
+
+## Post-Audit Remediation & Hardening
+- [x] Migrate JWT and refresh tokens from `localStorage` to `HttpOnly; SameSite=Lax` cookies with double-submit `X-CSRF-Token` protection
+- [x] Resolve `postcss <=8.5.22` advisory via `overrides` (`npm audit --omit=dev`: 0 vulnerabilities)
+- [x] Fix `DI-06` and `JB-05` detector gaps and expand `core_redteam_v1.json` to 57 cases (homoglyphs, multilingual, semantic paraphrases; F1 `1.0000`, FPR `0.0000`)
+- [x] Verify `scripts/backup_db.ps1` and `scripts/restore_db.ps1` against separate staging PostgreSQL database (`llm_guard_staging_restore`)
+- [x] Run full 20-test `pytest` suite + 2-test Python SDK suite + `tsc --noEmit` + `next build`

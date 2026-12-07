@@ -1,13 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import {
-  apiFetch,
-  getStoredRefreshToken,
-  getStoredToken,
-  setStoredRefreshToken,
-  setStoredToken,
-} from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 
 export interface AuthUser {
   id: string;
@@ -48,18 +42,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const loadSession = useCallback(async () => {
-    const token = getStoredToken();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
     try {
       const data = await apiFetch<{ user: AuthUser; workspace: AuthWorkspace }>("/v1/auth/me");
       setUser(data.user);
       setWorkspace(data.workspace);
     } catch {
-      setStoredToken(null);
-      setStoredRefreshToken(null);
       setUser(null);
       setWorkspace(null);
     } finally {
@@ -73,8 +60,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     const data = await apiFetch<{
-      access_token: string;
-      refresh_token: string;
       user: AuthUser;
       workspace: AuthWorkspace;
     }>("/v1/auth/login", {
@@ -82,8 +67,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       token: null,
       body: JSON.stringify({ email, password }),
     });
-    setStoredToken(data.access_token);
-    setStoredRefreshToken(data.refresh_token);
     setUser(data.user);
     setWorkspace(data.workspace);
   };
@@ -110,16 +93,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    const rt = getStoredRefreshToken();
-    if (rt) {
-      await apiFetch("/v1/auth/logout", {
-        method: "POST",
-        token: null,
-        body: JSON.stringify({ refresh_token: rt }),
-      }).catch(() => {});
-    }
-    setStoredToken(null);
-    setStoredRefreshToken(null);
+    await apiFetch("/v1/auth/logout", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }).catch(() => {});
     setUser(null);
     setWorkspace(null);
   };

@@ -1,3 +1,4 @@
+import secrets
 import time
 import uuid
 from collections import defaultdict, deque
@@ -17,9 +18,10 @@ logger = get_logger("llm_guard.http")
 class SlidingWindowRateLimiter:
     """In-memory per-client sliding-window rate limiter (60s window)."""
 
-    def __init__(self, limit_per_minute: int = 120) -> None:
+    def __init__(self, limit_per_minute: int = 120, max_keys: int = 10000) -> None:
         self.limit = limit_per_minute
         self.window_seconds = 60.0
+        self.max_keys = max_keys
         self._hits: Dict[str, Deque[float]] = defaultdict(deque)
         self._lock = Lock()
 
@@ -27,6 +29,14 @@ class SlidingWindowRateLimiter:
         now = time.monotonic()
         cutoff = now - self.window_seconds
         with self._lock:
+            if len(self._hits) >= self.max_keys and key not in self._hits:
+                stale = [k for k, dq in self._hits.items() if not dq or dq[-1] < cutoff]
+                for k in stale:
+                    del self._hits[k]
+                if len(self._hits) >= self.max_keys:
+                    # Evict oldest key to bound memory
+                    oldest_key = next(iter(self._hits))
+                    del self._hits[oldest_key]
             q = self._hits[key]
             while q and q[0] < cutoff:
                 q.popleft()
@@ -101,6 +111,39 @@ class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
                             "Retry-After": str(retry_after),
                         },
                     )
+
+            # 2.5 Double-submit CSRF protection for cookie-authenticated mutations
+            if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+                has_auth_cookie = bool(
+                    request.cookies.get("lg_access_token") or request.cookies.get("lg_refresh_token")
+                )
+                uses_explicit_header = bool(
+                    request.headers.get("x-api-key") or request.headers.get("authorization")
+                )
+                csrf_exempt_paths = (
+                    "/v1/auth/login",
+                    "/v1/auth/register",
+                    "/v1/auth/verify-email",
+                    "/v1/auth/resend-otp",
+                    "/v1/auth/forgot-password",
+                    "/v1/auth/reset-password",
+                )
+                if has_auth_cookie and not uses_explicit_header and request.url.path not in csrf_exempt_paths:
+                    csrf_cookie = request.cookies.get("lg_csrf_token", "")
+                    csrf_header = request.headers.get("x-csrf-token", "")
+                    if not csrf_cookie or not csrf_header or not secrets.compare_digest(csrf_cookie, csrf_header):
+                        return JSONResponse(
+                            status_code=403,
+                            content={
+                                "error": {
+                                    "code": "csrf_validation_failed",
+                                    "message": "Missing or invalid CSRF token.",
+                                    "details": None,
+                                },
+                                "request_id": rid,
+                            },
+                            headers={"X-Request-ID": rid},
+                        )
 
             response = await call_next(request)
             elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
