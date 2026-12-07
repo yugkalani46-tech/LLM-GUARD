@@ -272,6 +272,7 @@ export default function SettingsPage() {
             <form onSubmit={handleCreateKey} className="flex flex-wrap gap-2">
               <input
                 type="text"
+                aria-label="New API key name"
                 required
                 value={newKeyName}
                 onChange={(e) => setNewKeyName(e.target.value)}
@@ -347,6 +348,7 @@ export default function SettingsPage() {
             <form onSubmit={handleCreateProvider} className="grid gap-2.5 sm:grid-cols-5 text-xs">
               <input
                 type="text"
+                aria-label="Provider label"
                 required
                 value={provName}
                 onChange={(e) => setProvName(e.target.value)}
@@ -354,6 +356,7 @@ export default function SettingsPage() {
                 className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5"
               />
               <select
+                aria-label="Provider type"
                 value={provType}
                 onChange={(e) => setProvType(e.target.value as ProviderRow["provider_type"])}
                 className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5"
@@ -365,6 +368,7 @@ export default function SettingsPage() {
               </select>
               <input
                 type="text"
+                aria-label="Provider default model"
                 required
                 value={provModel}
                 onChange={(e) => setProvModel(e.target.value)}
@@ -373,6 +377,7 @@ export default function SettingsPage() {
               />
               <input
                 type="password"
+                aria-label="Provider API key"
                 required
                 value={provKey}
                 onChange={(e) => setProvKey(e.target.value)}
@@ -388,6 +393,7 @@ export default function SettingsPage() {
               {provType === "openai_compatible" && (
                 <input
                   type="url"
+                  aria-label="OpenAI-compatible base URL"
                   required
                   value={provBaseUrl}
                   onChange={(e) => setProvBaseUrl(e.target.value)}
@@ -437,8 +443,9 @@ export default function SettingsPage() {
           <h2 className="text-sm font-semibold text-slate-100">Workspace & Security Preferences</h2>
           <div className="grid gap-4 sm:grid-cols-3 text-xs">
             <div>
-              <label className="block text-slate-400 mb-1">Workspace Name</label>
+              <label htmlFor="ws-name" className="block text-slate-400 mb-1">Workspace Name</label>
               <input
+                id="ws-name"
                 type="text"
                 disabled={!hasPermission("workspace:write")}
                 value={ws.name}
@@ -447,8 +454,9 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Default Fail Mode</label>
+              <label htmlFor="ws-fail-mode" className="block text-slate-400 mb-1">Default Fail Mode</label>
               <select
+                id="ws-fail-mode"
                 disabled={!hasPermission("workspace:write")}
                 value={ws.fail_mode}
                 onChange={(e) => setWs({ ...ws, fail_mode: e.target.value as "closed" | "open" })}
@@ -459,8 +467,9 @@ export default function SettingsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Log Retention (Days)</label>
+              <label htmlFor="ws-retention" className="block text-slate-400 mb-1">Log Retention (Days)</label>
               <input
+                id="ws-retention"
                 type="number"
                 min={1}
                 max={365}

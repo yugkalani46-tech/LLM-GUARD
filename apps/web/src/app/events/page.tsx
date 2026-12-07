@@ -89,6 +89,15 @@ export default function EventsPage() {
     }
   }, [authLoading, user, loadEvents, loadReviews]);
 
+  useEffect(() => {
+    if (!selectedEvent) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedEvent(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedEvent]);
+
   const openDetail = async (id: string) => {
     try {
       const detail = await apiFetch<EventDetail>(`/v1/events/${id}`);
@@ -169,6 +178,7 @@ export default function EventsPage() {
               <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Search security events"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search request ID, category, or redacted excerpt..."

@@ -198,8 +198,9 @@ export default function PoliciesPage() {
           <div className="lg:col-span-2 rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
             <div className="grid gap-3 sm:grid-cols-4">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Enforcement</label>
+                <label htmlFor="policy-enforcement-mode" className="block text-[11px] text-slate-400 mb-1">Enforcement</label>
                 <select
+                  id="policy-enforcement-mode"
                   disabled={!canWrite}
                   value={draftVersion.enforcement_mode}
                   onChange={(e) =>
@@ -212,8 +213,9 @@ export default function PoliciesPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Fail Mode</label>
+                <label htmlFor="policy-fail-mode" className="block text-[11px] text-slate-400 mb-1">Fail Mode</label>
                 <select
+                  id="policy-fail-mode"
                   disabled={!canWrite}
                   value={draftVersion.fail_mode}
                   onChange={(e) =>
@@ -226,8 +228,9 @@ export default function PoliciesPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Block Threshold</label>
+                <label htmlFor="policy-block-threshold" className="block text-[11px] text-slate-400 mb-1">Block Threshold</label>
                 <input
+                  id="policy-block-threshold"
                   type="number"
                   min={0}
                   max={100}
@@ -238,8 +241,9 @@ export default function PoliciesPage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Review Threshold</label>
+                <label htmlFor="policy-review-threshold" className="block text-[11px] text-slate-400 mb-1">Review Threshold</label>
                 <input
+                  id="policy-review-threshold"
                   type="number"
                   min={0}
                   max={100}
@@ -268,6 +272,7 @@ export default function PoliciesPage() {
                       <td className="py-2.5 pr-2">
                         <input
                           type="checkbox"
+                          aria-label={`Enable ${rule.name}`}
                           disabled={!canWrite}
                           checked={rule.is_enabled}
                           onChange={(e) => {
@@ -287,6 +292,7 @@ export default function PoliciesPage() {
                       <td className="py-2.5 pr-2">
                         {canWrite ? (
                           <select
+                            aria-label={`Action for ${rule.name}`}
                             value={rule.action}
                             onChange={(e) => {
                               const copy = [...draftVersion.rules];
@@ -307,6 +313,7 @@ export default function PoliciesPage() {
                       <td className="py-2.5 pr-2">
                         <input
                           type="number"
+                          aria-label={`Threshold for ${rule.name}`}
                           min={0}
                           max={100}
                           disabled={!canWrite}
@@ -329,6 +336,7 @@ export default function PoliciesPage() {
               <div className="flex flex-wrap items-center gap-3 border-t border-[#1F2630] pt-4">
                 <input
                   type="text"
+                  aria-label="Policy version change summary"
                   value={changeSummary}
                   onChange={(e) => setChangeSummary(e.target.value)}
                   placeholder="Change summary..."

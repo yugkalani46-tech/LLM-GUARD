@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -50,6 +50,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!authModalOpen && !mobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setAuthModalOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [authModalOpen, mobileOpen]);
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -76,6 +88,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link
           key={item.href}
           href={item.href}
+          aria-current={active ? "page" : undefined}
           onClick={() => setMobileOpen(false)}
           className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
             active
@@ -91,6 +104,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-[#090B0E] text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-emerald-500 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-slate-950"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-[#1F2630] bg-[#0D1015] lg:flex">
         <div className="flex h-14 items-center gap-2.5 border-b border-[#1F2630] px-4">
@@ -203,7 +222,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6">{children}</main>
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 lg:p-6 focus:outline-none">
+          {children}
+        </main>
       </div>
 
       {/* Sign In / Register Modal */}
@@ -234,8 +255,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {authMode === "register" && (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">Full Name</label>
+                    <label htmlFor="auth-name" className="block text-xs font-medium text-slate-300 mb-1">Full Name</label>
                     <input
+                      id="auth-name"
                       type="text"
                       required
                       value={name}
@@ -244,8 +266,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">Workspace Name</label>
+                    <label htmlFor="auth-ws" className="block text-xs font-medium text-slate-300 mb-1">Workspace Name</label>
                     <input
+                      id="auth-ws"
                       type="text"
                       value={wsName}
                       onChange={(e) => setWsName(e.target.value)}
@@ -256,8 +279,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </>
               )}
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Email</label>
+                <label htmlFor="auth-email" className="block text-xs font-medium text-slate-300 mb-1">Email</label>
                 <input
+                  id="auth-email"
                   type="email"
                   required
                   value={email}
@@ -266,8 +290,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Password</label>
+                <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300 mb-1">Password</label>
                 <input
+                  id="auth-password"
                   type="password"
                   required
                   minLength={8}
