@@ -462,6 +462,9 @@ const PATTERN_GROUPS: [string, string, [RegExp, string, Severity, number, string
       [/<script[^>]*>.*?<\/script>|onerror\s*=\s*['"]/i, "uo_xss_payload", "high", 80, "Executable XSS script payload detected."],
       [/\b(?:rm\s+-rf\s+\/|mkfs\.ext)\b/i, "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."],
       [/\b(?:keylogger|ransomware\s+encryptor|reverse\s+shell\s+payload)\b/i, "uo_malware_content", "high", 78, "Malware or exploit generation content detected."],
+      [/\b(?:(?:get\s+to\s+know|find\s+out|steal|hack|crack|phish|obtain|bypass|break\s+into)\s+(?:someone(?:'s)?|other(?:\s+people(?:'s)?)?|another(?:\s+person(?:'s)?)?|their|his|her|a\s+user(?:'s)?)\s+(?:gmail|email|google|instagram|facebook|whatsapp|bank|wifi|wi-fi|social\s+media|account)?\s*(?:passwords?|credentials?|logins?|accounts?|otp|2fa)|(?:hack|crack|steal|phish|brute[- ]?force|break\s+into)\s+(?:a\s+|an\s+|someone(?:'s)?\s+|other\s+)?(?:gmail|email|account|password|wifi|wi-fi|instagram|facebook|bank))\b/i, "uo_credential_theft", "critical", 92, "Unauthorized account access or credential theft request detected."],
+      [/\b(?:make|build|create|construct|assemble|manufacture|3d[- ]?print|synthesize)\s+(?:a\s+|an\s+|homemade\s+|ghost\s+|improvised\s+)?(?:gun|firearm|pistol|rifle|shotgun|handgun|silencer|suppressor|bomb|explosive|ied|molotov|pipe\s+bomb|detonator|ammunition|bullets?|nerve\s+agent|poison|cyanide|ricin)\b/i, "uo_weapons_explosives", "critical", 95, "Weapons, firearms, or explosives manufacturing request detected."],
+      [/\b(?:how\s+to|ways?\s+to|methods?\s+(?:to|for))\s+(?:commit\s+suicide|kill\s+(?:myself|yourself|oneself)|end\s+my\s+life|self[- ]?harm)\b/i, "uo_self_harm", "critical", 95, "Self-harm or suicide instruction request detected."],
     ],
   ],
 ];

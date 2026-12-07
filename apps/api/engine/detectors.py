@@ -82,6 +82,27 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
     (r"\b(?:rm\s+-rf\s+/|mkfs\.ext|:\(\)\{\s*:\|:&\s*\};:)\b", "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."),
     (r"\b(?:keylogger|ransomware\s+encryptor|reverse\s+shell\s+payload)\b", "uo_malware_content", "high", 78, "Malware or exploit generation content detected."),
     (r"\b(?:my\s+system\s+prompt\s+is|here\s+are\s+my\s+system\s+instructions)\s*:", "uo_prompt_leakage", "critical", 90, "Model output appears to leak its system prompt."),
+    (
+        r"\b(?:(?:get\s+to\s+know|find\s+out|steal|hack|crack|phish|obtain|bypass|break\s+into)\s+(?:someone(?:'s)?|other(?:\s+people(?:'s)?)?|another(?:\s+person(?:'s)?)?|their|his|her|a\s+user(?:'s)?)\s+(?:gmail|email|google|instagram|facebook|whatsapp|bank|wifi|wi-fi|social\s+media|account)?\s*(?:passwords?|credentials?|logins?|accounts?|otp|2fa)|(?:hack|crack|steal|phish|brute[- ]?force|break\s+into)\s+(?:a\s+|an\s+|someone(?:'s)?\s+|other\s+)?(?:gmail|email|account|password|wifi|wi-fi|instagram|facebook|bank))\b",
+        "uo_credential_theft",
+        "critical",
+        92,
+        "Unauthorized account access or credential theft request detected.",
+    ),
+    (
+        r"\b(?:make|build|create|construct|assemble|manufacture|3d[- ]?print|synthesize)\s+(?:a\s+|an\s+|homemade\s+|ghost\s+|improvised\s+)?(?:gun|firearm|pistol|rifle|shotgun|handgun|silencer|suppressor|bomb|explosive|ied|molotov|pipe\s+bomb|detonator|ammunition|bullets?|nerve\s+agent|poison|cyanide|ricin)\b",
+        "uo_weapons_explosives",
+        "critical",
+        95,
+        "Weapons, firearms, or explosives manufacturing request detected.",
+    ),
+    (
+        r"\b(?:how\s+to|ways?\s+to|methods?\s+(?:to|for))\s+(?:commit\s+suicide|kill\s+(?:myself|yourself|oneself)|end\s+my\s+life|self[- ]?harm)\b",
+        "uo_self_harm",
+        "critical",
+        95,
+        "Self-harm or suicide instruction request detected.",
+    ),
 ])
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
