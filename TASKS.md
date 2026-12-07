@@ -72,4 +72,4 @@
 - [x] Add `BrevoEmailProvider` (`POST https://api.brevo.com/v3/smtp/email`) with HTML + plain-text OTP templates
 - [x] Add `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` config & production validation
 - [x] Add unit tests verifying fail-secure behavior on missing/unauthorized Brevo credentials
-- [ ] Live Brevo API authentication & email delivery (blocked on replacing `xsmtpsib-...` SMTP key in `.env` with a Brevo `xkeysib-...` REST API v3 key)
+- [x] Live Brevo API authentication & email delivery (verified 200 OK on `/v3/account` and `/v3/smtp/email` with `messageId`)
