@@ -3,6 +3,7 @@ import time
 from typing import Dict, List, Optional
 
 from engine.detectors import run_detectors
+from engine.ml_classifier import predict_threat
 from engine.normalizer import normalize_input
 from engine.sanitizer import build_redacted_excerpt, sanitize_text
 from engine.types import (
@@ -14,7 +15,7 @@ from engine.types import (
     Severity,
 )
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "2.0.0"
 
 ALL_CATEGORIES = [
     "direct_injection",
@@ -124,6 +125,7 @@ def inspect_text(
     try:
         norm = normalize_input(text)
         findings = run_detectors(norm, direction=direction)
+        ml_pred = predict_threat(norm.normalized_text)
         cat_scores, overall_score = _compute_scores(findings)
         severity = _score_to_severity(overall_score)
         primary_category = max(cat_scores, key=cat_scores.get) if cat_scores else "benign"
@@ -155,6 +157,9 @@ def inspect_text(
             latency_ms=elapsed_ms,
             engine_version=engine_version,
             decoded_segments_count=len(norm.decoded_segments),
+            ml_threat_probability=ml_pred.threat_probability if ml_pred else None,
+            ml_predicted_class=ml_pred.predicted_class if ml_pred else None,
+            ml_model_version=ml_pred.model_version if ml_pred else None,
         )
     except Exception:
         elapsed_ms = round((time.perf_counter() - start) * 1000, 3)

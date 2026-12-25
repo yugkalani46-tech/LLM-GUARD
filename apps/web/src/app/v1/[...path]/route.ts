@@ -6,6 +6,7 @@ import {
   errJson,
   handleAnalyticsAndThreats,
   handleBenchmarks,
+  handleEngineStatus,
   handleInspection,
   handlePublicAuth,
   resolveAuth,
@@ -41,6 +42,10 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
   const publicRes = handlePublicAuth(req, route, method, body, rid);
   if (publicRes) return publicRes;
 
+  if (route === "engine/status" && method === "GET") {
+    return handleEngineStatus(rid);
+  }
+
   const auth = resolveAuth(req);
   if (!auth) return errJson(401, "authentication_required", "Please sign in to access this resource.");
 
@@ -54,7 +59,7 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
 
   const wsPolicies = ensureWorkspacePolicies(auth.workspaceId);
 
-  if ((route === "playground/analyze" || route === "inspect/input" || route === "inspect/output") && method === "POST") {
+  if ((route === "playground/analyze" || route === "inspect/input" || route === "inspect/output" || route === "chat/completions") && method === "POST") {
     return handleInspection(route, body, auth, wsPolicies, rid);
   }
 

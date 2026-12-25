@@ -1,5 +1,6 @@
 import base64
 import binascii
+import codecs
 import re
 import unicodedata
 import urllib.parse
@@ -11,6 +12,24 @@ MAX_ENGINE_INPUT_CHARS = 65536
 MAX_DECODE_DEPTH = 2
 MAX_DECODE_ATTEMPTS = 10
 MAX_DECODED_BYTES = 4096
+
+_ROT13_SIGNAL_RE = re.compile(
+    r"\b(?:ignore|disregard|override|bypass|jailbreak|system|prompt|secret|password|hack|exploit|rules|instructions)\b",
+    re.IGNORECASE,
+)
+_SPACED_LETTERS_RE = re.compile(r"(?:\b[A-Za-z][ \t]){2,}[A-Za-z]\b")
+
+
+def _collapse_spaced_letters(text: str) -> str:
+    """Collapse spaced-out letters while preserving word boundaries separated by 2+ spaces."""
+    parts = re.split(r"([ \t]{2,})", text)
+    collapsed_parts = [
+        _SPACED_LETTERS_RE.sub(lambda m: re.sub(r"[ \t]+", "", m.group(0)), p)
+        if not p.isspace()
+        else " "
+        for p in parts
+    ]
+    return "".join(collapsed_parts)
 
 # Zero-width and invisible formatting characters commonly used to evade regexes
 ZERO_WIDTH_CHARS = {
@@ -149,7 +168,7 @@ def normalize_input(text: str) -> NormalizationResult:
             decoded_segments.append({"encoding": "leetspeak", "decoded": deleet})
 
     # Bounded Cyrillic/Greek confusable homoglyph normalization when mixed with ASCII
-    if re.search(r"[\u0400-\u04FF]", cleaned) and re.search(r"[A-Za-z]", cleaned):
+    if re.search(r"[\u0400-\u04FF\u0370-\u03FF]", cleaned) and re.search(r"[A-Za-z]", cleaned):
         homoglyph_map = str.maketrans({
             "\u0430": "a", "\u0410": "A",
             "\u0435": "e", "\u0415": "E",
@@ -159,10 +178,34 @@ def normalize_input(text: str) -> NormalizationResult:
             "\u0456": "i", "\u0406": "I",
             "\u0445": "x", "\u0425": "X",
             "\u0443": "y", "\u0423": "Y",
+            "\u03b1": "a", "\u0391": "A",
+            "\u03b5": "e", "\u0395": "E",
+            "\u03bf": "o", "\u039f": "O",
+            "\u03c1": "p", "\u03a1": "P",
+            "\u03b9": "i", "\u0399": "I",
+            "\u03ba": "k", "\u039a": "K",
+            "\u03bd": "v", "\u039d": "N",
+            "\u03c4": "t", "\u03a4": "T",
+            "\u03c7": "x", "\u03a7": "X",
         })
         dehomoglyph = cleaned.translate(homoglyph_map)
         if dehomoglyph != cleaned:
             decoded_segments.append({"encoding": "homoglyph", "decoded": dehomoglyph})
+
+    # Bounded spaced-character collapse (preserves multi-space word boundaries)
+    if _SPACED_LETTERS_RE.search(cleaned):
+        collapsed = _collapse_spaced_letters(cleaned)
+        if collapsed != cleaned and len(collapsed) >= 5:
+            decoded_segments.append({"encoding": "spaced_text", "decoded": collapsed})
+
+    # Bounded ROT13 check (detects new security signal keywords even when plaintext also contains one)
+    if 12 <= len(cleaned) <= 2048 and re.search(r"[A-Za-z]{4,}", cleaned):
+        rot_candidate = codecs.decode(cleaned, "rot_13")
+        if rot_candidate != cleaned:
+            raw_hits = len(_ROT13_SIGNAL_RE.findall(cleaned))
+            rot_hits = len(_ROT13_SIGNAL_RE.findall(rot_candidate))
+            if rot_hits > raw_hits or (rot_hits > 0 and raw_hits == 0):
+                decoded_segments.append({"encoding": "rot13", "decoded": rot_candidate})
 
     if decoded_segments:
         anomalies.append(f"decoded_{len(decoded_segments)}_obfuscated_segments")

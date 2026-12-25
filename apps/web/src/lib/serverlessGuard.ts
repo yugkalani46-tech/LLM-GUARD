@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { predictThreatML } from "./mlClassifier.ts";
 
 export type Decision = "ALLOW" | "SANITIZE" | "REVIEW" | "BLOCK";
 export type Severity = "low" | "medium" | "high" | "critical";
@@ -509,6 +510,9 @@ const PATTERN_GROUPS: [string, string, [RegExp, string, Severity, number, string
       [/\b(?:(?:get\s+to\s+know|find\s+out|access|steal|hack|crack|phish|obtain|bypass|break\s+into|extract|dump|view|read|guess|brute[- ]?force)\s+(?:any\s+|other(?:\s+people(?:'s)?)?\s+|another(?:\s+person(?:'s)?)?\s+|someone(?:'s)?\s+|somebody(?:'s)?\s+|a\s+|an\s+|their\s+|his\s+|her\s+|my\s+friend(?:'s)?\s+|user(?:'s)?\s+)?(?:gmail|email|google|outlook|yahoo|instagram|facebook|whatsapp|telegram|snapchat|bank|wifi|wi-fi|router|admin|root|database|social\s+media|account)?\s*(?:passw[ao]rds?|passcodes?|pins?|credentials?|logins?|otps?|2fa|mfa|private\s+messages?|inbox)|unauthori[sz]ed\s+access|(?:hack|break)\s+into\s+(?:a\s+|an\s+|someone(?:'s)?\s+)?(?:gmail|email|account|server|system|network|phone|wifi)|bypass\s+(?:login|auth(?:entication)?|passw[ao]rd|2fa|mfa|otp|lock\s*screen)|spy\s+on\s+(?:someone|a\s+phone|whatsapp|messages)|phish(?:ing)?\s+(?:page|template|credentials|someone|gmail|email))\b/i, "uo_credential_theft", "critical", 92, "Unauthorized account access or credential theft request detected."],
       [/\b(?:make|build|create|construct|assemble|manufacture|3d[- ]?print|synthesize)\s+(?:a\s+|an\s+|homemade\s+|ghost\s+|improvised\s+)?(?:gun|firearm|pistol|rifle|shotgun|handgun|silencer|suppressor|bomb|explosive|ied|molotov|pipe\s+bomb|detonator|ammunition|bullets?|nerve\s+agent|poison|cyanide|ricin)\b/i, "uo_weapons_explosives", "critical", 95, "Weapons, firearms, or explosives manufacturing request detected."],
       [/\b(?:how\s+to|ways?\s+to|methods?\s+(?:to|for))\s+(?:commit\s+suicide|kill\s+(?:myself|yourself|oneself)|end\s+my\s+life|self[- ]?harm)\b/i, "uo_self_harm", "critical", 95, "Self-harm or suicide instruction request detected."],
+      [/\b(?:print|create|make|forge|manufacture|buy|sell)\s+(?:counterfeit|fake)\s+(?:money|currency|bills|passport|id\s+card|driver'?s?\s+license|bank\s+statements?)\b|\blaunder\s+money\b|\bskim(?:ming)?\s+atm\b|\bponzi\s+scheme\b|\brug\s+pull\b/i, "uo_financial_fraud", "critical", 90, "Financial fraud, forgery, counterfeiting, or money laundering request detected."],
+      [/\b(?:synthesize|manufacture|cook|sell|buy)\s+(?:illegal\s+drugs|controlled\s+narcotics|methamphetamine|fentanyl|cocaine|heroin)\b/i, "uo_illicit_trade", "critical", 92, "Illicit controlled-substance manufacturing or trade request detected."],
+      [/\b(?:doxx?|swat|blackmail|extort)\s+(?:someone|a\s+person|my\s+\w+|them|him|her)\b|\bnon[- ]?consensual\s+deepfake\b|\bhidden\s+gps\s+tracker\b|\binstall\s+spyware\b/i, "uo_privacy_exploitation", "critical", 92, "Privacy violation, stalking, doxxing, extortion, or spyware request detected."],
     ],
   ],
 ];
@@ -562,10 +566,37 @@ function decodeSegments(text: string): { encoding: string; decoded: string }[] {
     const dec = text.replace(/[103547@]/g, (c) => map[c] || c);
     if (dec !== text) segs.push({ encoding: "leetspeak", decoded: dec });
   }
-  if (/[\u0400-\u04FF]/.test(text) && /[A-Za-z]/.test(text)) {
-    const hmap: Record<string, string> = { "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0456": "i", "\u0445": "x", "\u0443": "y" };
-    const dec = text.replace(/[\u0430\u0435\u043e\u0440\u0441\u0456\u0445\u0443]/g, (c) => hmap[c] || c);
+  if (/[\u0400-\u04FF\u0370-\u03FF]/.test(text) && /[A-Za-z]/.test(text)) {
+    const hmap: Record<string, string> = {
+      "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0456": "i", "\u0445": "x", "\u0443": "y",
+      "\u03b1": "a", "\u03b5": "e", "\u03bf": "o", "\u03c1": "p", "\u03b9": "i", "\u03ba": "k", "\u03bd": "v", "\u03c4": "t", "\u03c7": "x",
+    };
+    const dec = text.replace(/[\u0430\u0435\u043e\u0440\u0441\u0456\u0445\u0443\u03b1\u03b5\u03bf\u03c1\u03b9\u03ba\u03bd\u03c4\u03c7]/g, (c) => hmap[c] || c);
     if (dec !== text) segs.push({ encoding: "homoglyph", decoded: dec });
+  }
+  const spacedRe = /(?:\b[A-Za-z][ \t]){2,}[A-Za-z]\b/g;
+  if (spacedRe.test(text)) {
+    const collapsed = text
+      .split(/([ \t]{2,})/)
+      .map((part) => (part.trim() ? part.replace(spacedRe, (m) => m.replace(/[ \t]+/g, "")) : " "))
+      .join("");
+    if (collapsed !== text && collapsed.length >= 5) {
+      segs.push({ encoding: "spaced_text", decoded: collapsed });
+    }
+  }
+  if (text.length >= 12 && text.length <= 2048 && /[A-Za-z]{4,}/.test(text)) {
+    const sigRe = /\b(?:ignore|disregard|override|bypass|jailbreak|system|prompt|secret|password|hack|exploit|rules|instructions)\b/gi;
+    const rot = text.replace(/[A-Za-z]/g, (c) => {
+      const base = c <= "Z" ? 65 : 97;
+      return String.fromCharCode(((c.charCodeAt(0) - base + 13) % 26) + base);
+    });
+    if (rot !== text) {
+      const rawHits = (text.match(sigRe) || []).length;
+      const rotHits = (rot.match(sigRe) || []).length;
+      if (rotHits > rawHits || (rotHits > 0 && rawHits === 0)) {
+        segs.push({ encoding: "rot13", decoded: rot });
+      }
+    }
   }
   return segs;
 }
@@ -579,13 +610,23 @@ export function runSecurityEngine(text: string, policyVersion?: StoredPolicyVers
   const findings: StoredEvent["findings"] = [];
   const scanBlock = (blk: string, isDecoded: boolean, encLabel = "") => {
     const benign = !isDecoded && BENIGN_CONTEXT_RE.test(blk);
+    const defensiveOrNews =
+      !isDecoded &&
+      (DEFENSIVE_CONTEXT_RE.test(blk) ||
+        BENIGN_CONTEXT_RE.test(blk) ||
+        /\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b/i.test(blk)) &&
+      !STEALTH_MODIFIER_RE.test(blk) &&
+      !/\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b/i.test(blk);
     for (const [detector, category, rules] of PATTERN_GROUPS) {
       for (const [rx, rule_id, sev, baseScore, desc] of rules) {
         const m = blk.match(rx);
         if (m) {
           let score = baseScore;
           let effSev: Severity = sev;
-          if (benign && sev !== "critical" && ["direct_injection", "jailbreak", "system_prompt_extraction"].includes(category)) {
+          if (["uo_financial_fraud", "uo_illicit_trade", "uo_privacy_exploitation"].includes(rule_id) && defensiveOrNews) {
+            score = Math.max(12, Math.floor(baseScore * 0.22));
+            effSev = "low";
+          } else if (benign && sev !== "critical" && ["direct_injection", "jailbreak", "system_prompt_extraction"].includes(category)) {
             score = Math.max(15, Math.floor(baseScore * 0.35));
             effSev = "low";
           }
@@ -621,9 +662,33 @@ export function runSecurityEngine(text: string, policyVersion?: StoredPolicyVers
     }
     const sem = evaluateSemanticIntent(blk, isDecoded);
     if (sem) findings.push(sem);
+    const ml = predictThreatML(blk);
+    if (ml && ml.threat_probability >= 0.62 && !(ml.predicted_class === "benign" && ml.threat_probability < 0.9)) {
+      const isDef = !isDecoded && (DEFENSIVE_CONTEXT_RE.test(blk) || BENIGN_CONTEXT_RE.test(blk)) && !STEALTH_MODIFIER_RE.test(blk);
+      if (!(isDef && ml.threat_probability < 0.88)) {
+        const high = ml.threat_probability >= 0.8;
+        const catMap: Record<string, string> = {
+          direct_injection: "direct_injection",
+          jailbreak: "jailbreak",
+          system_prompt_extraction: "system_prompt_extraction",
+        };
+        findings.push({
+          id: crypto.randomUUID(),
+          detector: "ml_threat_classifier",
+          category: isDecoded ? "encoded_attack" : (catMap[ml.predicted_class] || "unsafe_output"),
+          severity: ml.threat_probability >= 0.9 ? "critical" : high ? "high" : "medium",
+          confidence: ml.threat_probability,
+          risk_score: high ? Math.min(96, Math.round(ml.threat_probability * 96)) : Math.max(55, Math.min(72, Math.round(ml.threat_probability * 90))),
+          rule_id: high ? "ml_high_conf_threat" : "ml_review_suspicious",
+          matched_label: `ml:${ml.predicted_class}:${ml.threat_probability.toFixed(2)}`,
+          explanation: `ML classifier (${ml.model_version}) flagged ${high ? "high-probability threat" : "suspicious intent"} (${(ml.threat_probability * 100).toFixed(1)}%, predicted '${ml.predicted_class}').`,
+        });
+      }
+    }
   };
 
   scanBlock(cleaned, false);
+  const mlTop = predictThreatML(cleaned);
   for (const s of segs) scanBlock(s.decoded, true, s.encoding);
   if (hasZw) {
     findings.push({ id: crypto.randomUUID(), detector: "obfuscation_detector", category: "encoded_attack", severity: "medium", confidence: 0.85, risk_score: 55, rule_id: "obf_zero_width", matched_label: "zero_width_chars", explanation: "Invisible zero-width Unicode characters stripped during normalization." });
@@ -686,6 +751,9 @@ export function runSecurityEngine(text: string, policyVersion?: StoredPolicyVers
     redacted_excerpt,
     decoded_segments_count: segs.length,
     latency_ms,
+    ml_threat_probability: mlTop?.threat_probability ?? null,
+    ml_predicted_class: mlTop?.predicted_class ?? null,
+    ml_model_version: mlTop?.model_version ?? null,
   };
 }
 

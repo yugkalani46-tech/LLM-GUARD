@@ -179,7 +179,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <Activity className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-              <span className="hidden sm:inline font-mono">ENGINE v1.0.0</span>
+              <span className="hidden sm:inline font-mono">ENGINE v2.0.0</span>
               {workspace && (
                 <>
                   <span className="text-slate-600">/</span>
@@ -210,14 +210,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
-              >
-                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Sign In</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer"
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Sign In</span>
+                </Link>
+              </div>
             )}
           </div>
         </header>

@@ -16,6 +16,8 @@ def seed_datasets(db: Session) -> None:
         return
     for json_file in sorted(ds_dir.glob("*.json")):
         data = json.loads(json_file.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or "slug" not in data or "cases" not in data:
+            continue
         slug = data["slug"]
         existing = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == slug).first()
         cases = data.get("cases", [])

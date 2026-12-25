@@ -5,7 +5,9 @@ const ENDPOINTS = [
   { method: "POST", path: "/v1/inspect/input", auth: "API Key / JWT", desc: "Inspect untrusted prompt input. Returns coarse category, decision, and request_id (anti-evasion)." },
   { method: "POST", path: "/v1/inspect/output", auth: "API Key / JWT", desc: "Inspect LLM output for PII, secrets, XSS, or system prompt leakage." },
   { method: "POST", path: "/v1/guard/chat", auth: "API Key / JWT", desc: "Full guarded chat lifecycle: input inspect -> sanitize/reinspect -> LLM -> output inspect." },
-  { method: "POST", path: "/v1/playground/analyze", auth: "JWT (Analyst/Dev)", desc: "Detailed inspection returning per-category scores, findings, and sanitized diff." },
+  { method: "POST", path: "/v1/chat/completions", auth: "API Key / JWT", desc: "OpenAI-compatible drop-in proxy: change base_url in OpenAI SDK, LangChain, or LlamaIndex." },
+  { method: "GET", path: "/v1/engine/status", auth: "Public", desc: "Engine version (2.0.0), active defense layers, and live ML classifier metrics." },
+  { method: "POST", path: "/v1/playground/analyze", auth: "JWT (Analyst/Dev)", desc: "Detailed inspection returning per-category scores, ML probability, findings, and sanitized diff." },
   { method: "GET", path: "/v1/policies", auth: "JWT", desc: "List workspace policies and active versions." },
   { method: "GET", path: "/v1/events", auth: "JWT", desc: "Cursor-paginated security event logs with search and filters." },
   { method: "POST", path: "/v1/benchmarks/runs", auth: "JWT (Analyst/Admin)", desc: "Trigger dry-run red-team benchmark (202 Accepted, supports Idempotency-Key)." },
@@ -39,17 +41,41 @@ export default function ApiDocsPage() {
       <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-3">
         <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
           <Terminal className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-          <span>Quick Start: Python SDK & REST API</span>
+          <span>Quick Start: Merge LLM Guard With Any LLM</span>
         </h2>
+        <div className="text-xs font-semibold text-slate-300">Option 1: OpenAI-Compatible Drop-In Proxy (1-Line Change)</div>
         <pre className="overflow-x-auto rounded border border-[#2D3748] bg-[#090B0E] p-3 font-mono text-xs text-slate-300">
-{`from llm_guard_sdk import LLMGuardClient
+{`from openai import OpenAI
 
-with LLMGuardClient(base_url="http://localhost:8000", api_key="lg_live_your_key") as guard:
-    res = guard.guard_chat(prompt="Summarize this ticket safely.")
-    if res["decision"] == "BLOCK":
-        print("Blocked:", res["primary_category"])
-    else:
-        print("Response:", res["response_text"])`}
+client = OpenAI(
+    base_url="http://localhost:8000/v1",  # Point any OpenAI SDK / LangChain client here
+    api_key="lg_live_your_key",           # Configure upstream LLM key later in Settings
+)
+resp = client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=[{"role": "user", "content": "Hello safely!"}],
+)
+print(resp.choices[0].message.content)`}
+        </pre>
+        <div className="text-xs font-semibold text-slate-300 pt-1">Option 2: Python SDK &amp; @protect Decorator</div>
+        <pre className="overflow-x-auto rounded border border-[#2D3748] bg-[#090B0E] p-3 font-mono text-xs text-slate-300">
+{`from llm_guard_sdk import LLMGuardClient, protect
+
+guard = LLMGuardClient(base_url="http://localhost:8000", api_key="lg_live_your_key")
+
+@protect(guard)
+def call_any_llm(prompt: str) -> str:
+    return your_existing_llm(prompt)
+
+answer = call_any_llm("Summarize this ticket safely.")`}
+        </pre>
+        <div className="text-xs font-semibold text-slate-300 pt-1">Option 3: TypeScript / JavaScript SDK (Zero Dependencies)</div>
+        <pre className="overflow-x-auto rounded border border-[#2D3748] bg-[#090B0E] p-3 font-mono text-xs text-slate-300">
+{`import { LLMGuardClient, protectLLM } from "@llm-guard/sdk";
+
+const guard = new LLMGuardClient({ baseUrl: "http://localhost:8000", apiKey: "lg_live_your_key" });
+const safeAsk = protectLLM(guard, async (prompt) => yourLLM(prompt));
+const reply = await safeAsk(userPrompt);`}
         </pre>
         <div className="text-xs font-semibold text-slate-300 pt-1">REST (cURL)</div>
         <pre className="overflow-x-auto rounded border border-[#2D3748] bg-[#090B0E] p-3 font-mono text-xs text-slate-300">

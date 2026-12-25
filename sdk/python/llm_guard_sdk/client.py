@@ -122,6 +122,35 @@ class LLMGuardClient:
         _raise_for_envelope(resp)
         return resp.json()
 
+    def engine_status(self) -> Dict[str, Any]:
+        """Return active security engine version, layers, and ML model metrics."""
+        resp = self._client.get("/v1/engine/status")
+        _raise_for_envelope(resp)
+        return resp.json()
+
+    def chat_completions(
+        self,
+        messages: list[Dict[str, str]],
+        model: Optional[str] = None,
+        policy_id: Optional[str] = None,
+        provider_credential_id: Optional[str] = None,
+        block_status_mode: str = "refusal_message",
+    ) -> Dict[str, Any]:
+        """Call the OpenAI-compatible drop-in firewall proxy (/v1/chat/completions)."""
+        payload: Dict[str, Any] = {
+            "messages": messages,
+            "block_status_mode": block_status_mode,
+        }
+        if model:
+            payload["model"] = model
+        if policy_id:
+            payload["policy_id"] = policy_id
+        if provider_credential_id:
+            payload["provider_credential_id"] = provider_credential_id
+        resp = self._client.post("/v1/chat/completions", json=payload)
+        _raise_for_envelope(resp)
+        return resp.json()
+
 
 class AsyncLLMGuardClient:
     """Asynchronous client for the LLM Guard /v1 API."""

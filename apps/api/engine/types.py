@@ -83,3 +83,6 @@ class InspectionResult:
     latency_ms: float
     engine_version: str
     decoded_segments_count: int = 0
+    ml_threat_probability: Optional[float] = None
+    ml_predicted_class: Optional[str] = None
+    ml_model_version: Optional[str] = None

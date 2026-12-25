@@ -1,4 +1,11 @@
 from llm_guard_sdk.client import AsyncLLMGuardClient, LLMGuardClient, LLMGuardError
+from llm_guard_sdk.wrappers import GuardedLLMWrapper, LLMBlockedError, protect
 
-__all__ = ["AsyncLLMGuardClient", "LLMGuardClient", "LLMGuardError"]
-__version__ = "1.0.0"
+__all__ = [
+    "AsyncLLMGuardClient",
+    "GuardedLLMWrapper",
+    "LLMBlockedError",
+    "LLMGuardClient",
+    "LLMGuardError",
+    "protect",
+]

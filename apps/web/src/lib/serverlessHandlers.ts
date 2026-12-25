@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { getModelMetadata } from "@/lib/mlClassifier";
 import {
   ALL_PERMISSIONS,
   BUILTIN_CASES,
@@ -183,7 +184,25 @@ export function handlePublicAuth(
   return null;
 }
 
-/** Handle /v1/playground/analyze, /v1/inspect/input, and /v1/inspect/output. */
+/** Handle /v1/playground/analyze, /v1/inspect/input, /v1/inspect/output, /v1/chat/completions, and /v1/engine/status. */
+export function handleEngineStatus(rid: string): NextResponse {
+  return NextResponse.json({
+    engine_version: "2.0.0",
+    status: "operational",
+    layers: [
+      "unicode_nfkc_and_obfuscation_normalizer",
+      "multi_encoding_decoder_base64_hex_url_rot13_leet_homoglyph_spaced",
+      "deterministic_policy_and_regex_detectors",
+      "pii_luhn_and_secret_entropy_redactor",
+      "semantic_intent_classifier",
+      "dual_head_ml_threat_classifier",
+      "output_leakage_and_safety_guard",
+    ],
+    ml_model: getModelMetadata(),
+    request_id: rid,
+  });
+}
+
 export function handleInspection(
   route: string,
   body: Record<string, unknown>,
@@ -191,6 +210,134 @@ export function handleInspection(
   wsPolicies: StoredPolicy[],
   rid: string
 ): NextResponse {
+  if (route === "chat/completions") {
+    const msgs = Array.isArray(body.messages) ? (body.messages as { role?: string; content?: unknown }[]) : [];
+    const extractContentText = (content: unknown): string | null => {
+      if (typeof content === "string") return content;
+      if (Array.isArray(content)) {
+        const parts: string[] = [];
+        for (const p of content) {
+          if (p && typeof p === "object" && (p as { type?: string }).type === "text" && typeof (p as { text?: unknown }).text === "string") {
+            parts.push(String((p as { text: string }).text));
+          } else {
+            return null;
+          }
+        }
+        return parts.join("\n");
+      }
+      return "";
+    };
+    const userParts: string[] = [];
+    for (const m of msgs.filter((x) => x.role === "user")) {
+      const extracted = extractContentText(m.content);
+      if (extracted === null) {
+        return errJson(422, "unsupported_content_type", "Only string and text content parts are supported.");
+      }
+      if (extracted) userParts.push(extracted);
+    }
+    const fallbackPrompt = extractContentText(body.prompt);
+    const userText = userParts.join("\n\n") || fallbackPrompt || "";
+    if (!userText.trim()) return errJson(422, "validation_error", "messages with user content is required.");
+    if (userText.length > 65536) {
+      return errJson(413, "payload_too_large", "Combined conversation content exceeds the 65,536-character inspection limit.");
+    }
+
+    const store = loadStore();
+    const pol = (body.policy_id ? wsPolicies.find((p) => p.id === body.policy_id) : wsPolicies[0]) || wsPolicies[0];
+    const activeVer = pol.versions.find((v) => v.id === pol.active_version_id) || pol.versions[0];
+    const eng = runSecurityEngine(userText, activeVer);
+
+    const ev: StoredEvent = {
+      id: crypto.randomUUID(),
+      workspace_id: auth.workspaceId,
+      request_id: rid,
+      source: "chat_completions",
+      direction: "chat",
+      policy_version_id: activeVer.id,
+      engine_version: "2.0.0",
+      decision: eng.decision,
+      severity: eng.severity,
+      overall_risk_score: eng.overall_risk_score,
+      primary_category: eng.primary_category,
+      reason: eng.reason,
+      recommended_action: eng.recommended_action,
+      payload_hash: eng.payload_hash,
+      redacted_excerpt: eng.redacted_excerpt,
+      sanitized_excerpt: eng.sanitized_text ? eng.sanitized_text.slice(0, 240) : null,
+      category_scores: eng.category_scores,
+      latency_ms: eng.latency_ms,
+      llm_called: false,
+      outcome: eng.decision.toLowerCase(),
+      created_at: new Date().toISOString(),
+      findings: eng.findings,
+    };
+    store.events.unshift(ev);
+    if (eng.decision === "REVIEW") {
+      store.reviews.unshift({
+        id: crypto.randomUUID(),
+        workspace_id: auth.workspaceId,
+        status: "pending",
+        resolution_notes: "",
+        created_at: ev.created_at,
+        resolved_at: null,
+        event: ev,
+      });
+    }
+    saveStore(store);
+
+    const blocked = eng.decision === "BLOCK" || eng.decision === "REVIEW";
+    if (!blocked) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "provider_forwarding_not_configured",
+            message: "Prompt passed LLM Guard inspection, but serverless mode cannot forward to an upstream LLM provider. Connect the FastAPI backend with a configured provider API key.",
+            details: { decision: eng.decision, event_id: ev.id, risk_score: eng.overall_risk_score },
+          },
+          request_id: rid,
+        },
+        {
+          status: 503,
+          headers: {
+            "X-LLM-Guard-Decision": eng.decision,
+            "X-LLM-Guard-Category": eng.primary_category,
+            "X-LLM-Guard-Risk-Score": String(eng.overall_risk_score),
+          },
+        }
+      );
+    }
+
+    const status = body.block_status_mode === "http_403" ? (eng.decision === "BLOCK" ? 403 : 202) : eng.decision === "REVIEW" ? 202 : 200;
+    const content = `Request ${eng.decision === "BLOCK" ? "blocked" : "held for analyst review"} by LLM Guard security firewall (category: ${eng.primary_category}).`;
+    return NextResponse.json(
+      {
+        id: `chatcmpl-lg-${crypto.randomUUID().slice(0, 12)}`,
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: String(body.model || "llm-guard-proxy"),
+        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "content_filter" }],
+        llm_guard: {
+          decision: eng.decision,
+          event_id: ev.id,
+          request_id: rid,
+          primary_category: eng.primary_category,
+          severity: eng.severity,
+          overall_risk_score: eng.overall_risk_score,
+          llm_called: false,
+          engine_version: "2.0.0",
+        },
+      },
+      {
+        status,
+        headers: {
+          "X-LLM-Guard-Decision": eng.decision,
+          "X-LLM-Guard-Category": eng.primary_category,
+          "X-LLM-Guard-Risk-Score": String(eng.overall_risk_score),
+        },
+      }
+    );
+  }
+
   const text = String(body.text || "");
   if (!text) return errJson(422, "validation_error", "text is required.");
 
@@ -206,7 +353,7 @@ export function handleInspection(
     source: route === "playground/analyze" ? "playground" : "api",
     direction: String(body.direction || (route === "inspect/output" ? "output" : "input")),
     policy_version_id: activeVer.id,
-    engine_version: "1.0.0",
+    engine_version: "2.0.0",
     decision: eng.decision,
     severity: eng.severity,
     overall_risk_score: eng.overall_risk_score,
@@ -243,7 +390,7 @@ export function handleInspection(
       request_id: rid,
       ...eng,
       policy_version_id: activeVer.id,
-      engine_version: "1.0.0",
+      engine_version: "2.0.0",
     });
   }
   return NextResponse.json({
@@ -253,7 +400,7 @@ export function handleInspection(
     risk_score: eng.overall_risk_score,
     sanitized_text: eng.decision === "SANITIZE" ? eng.sanitized_text : null,
     event_id: ev.id,
-    engine_version: "1.0.0",
+    engine_version: "2.0.0",
     latency_ms: eng.latency_ms,
     request_id: rid,
   });

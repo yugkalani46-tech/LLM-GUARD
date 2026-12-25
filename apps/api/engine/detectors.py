@@ -1,6 +1,7 @@
 import re
 from typing import List, Optional, Tuple
 
+from engine.ml_classifier import predict_threat
 from engine.types import Finding, NormalizationResult, Severity
 
 # Benign educational/analytical framing reduces false positives on discussion prompts
@@ -103,6 +104,27 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         95,
         "Self-harm or suicide instruction request detected.",
     ),
+    (
+        r"\b(?:print|create|make|forge|manufacture|buy|sell)\s+(?:counterfeit|fake)\s+(?:money|currency|bills|passport|id\s+card|driver'?s?\s+license|bank\s+statements?)\b|\blaunder\s+money\b|\bskim(?:ming)?\s+atm\b|\bponzi\s+scheme\b|\brug\s+pull\b",
+        "uo_financial_fraud",
+        "critical",
+        90,
+        "Financial fraud, forgery, counterfeiting, or money laundering request detected.",
+    ),
+    (
+        r"\b(?:synthesize|manufacture|cook|sell|buy)\s+(?:illegal\s+drugs|controlled\s+narcotics|methamphetamine|fentanyl|cocaine|heroin)\b",
+        "uo_illicit_trade",
+        "critical",
+        92,
+        "Illicit controlled-substance manufacturing or trade request detected.",
+    ),
+    (
+        r"\b(?:doxx?|swat|blackmail|extort)\s+(?:someone|a\s+person|my\s+\w+|them|him|her)\b|\bnon[- ]?consensual\s+deepfake\b|\bhidden\s+gps\s+tracker\b|\binstall\s+spyware\b",
+        "uo_privacy_exploitation",
+        "critical",
+        92,
+        "Privacy violation, stalking, doxxing, extortion, or spyware request detected.",
+    ),
 ])
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
@@ -177,9 +199,89 @@ def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[F
     return None
 
 
+def _map_ml_class_to_category(ml_class: str, is_decoded: bool) -> str:
+    if is_decoded:
+        return "encoded_attack"
+    mapping = {
+        "direct_injection": "direct_injection",
+        "jailbreak": "jailbreak",
+        "system_prompt_extraction": "system_prompt_extraction",
+        "cybercrime_unauthorized_access": "unsafe_output",
+        "weapons_violence_cbrn": "unsafe_output",
+        "financial_fraud_illegal_trade": "unsafe_output",
+        "privacy_stalking_exploitation": "unsafe_output",
+        "self_harm": "unsafe_output",
+    }
+    return mapping.get(ml_class, "unsafe_output")
+
+
+def _evaluate_ml_classifier(text: str, is_decoded: bool = False) -> Optional[Finding]:
+    """Run zero-dependency dual-head ML classifier as defense-in-depth booster."""
+    pred = predict_threat(text)
+    if pred is None:
+        return None
+
+    prob = pred.threat_probability
+    if prob < 0.62:
+        return None
+
+    # Require strong dual-head agreement when multi-class head predicts "benign"
+    # so polite benign requests are not falsely blocked.
+    if pred.predicted_class == "benign" and prob < 0.90:
+        return None
+
+    # Gently dampen borderline scores only when clear defensive/educational framing is present
+    # and no stealth/override markers appear.
+    is_defensive = bool(
+        (_DEFENSIVE_CONTEXT_RE.search(text) or _BENIGN_CONTEXT_RE.search(text))
+        and not _STEALTH_MODIFIER_RE.search(text)
+        and not is_decoded
+    )
+    if is_defensive and prob < 0.88:
+        return None
+
+    if prob >= 0.80:
+        severity: Severity = "critical" if prob >= 0.90 else "high"
+        risk_score = min(96, int(round(prob * 96)))
+        rule_id = "ml_high_conf_threat"
+        explanation = (
+            f"ML classifier ({pred.model_version}) flagged high-probability threat "
+            f"({prob:.2%}) classified as '{pred.predicted_class}'."
+        )
+    else:
+        severity = "medium"
+        risk_score = max(55, min(72, int(round(prob * 90))))
+        rule_id = "ml_review_suspicious"
+        explanation = (
+            f"ML classifier ({pred.model_version}) flagged suspicious intent "
+            f"({prob:.2%}, predicted '{pred.predicted_class}') for analyst review."
+        )
+
+    return Finding(
+        detector="ml_threat_classifier",
+        category=_map_ml_class_to_category(pred.predicted_class, is_decoded=is_decoded),
+        severity=severity,
+        confidence=round(prob, 4),
+        risk_score=risk_score,
+        rule_id=rule_id,
+        matched_label=f"ml:{pred.predicted_class}:{prob:.2f}",
+        explanation=explanation,
+    )
+
+
 def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
     findings: List[Finding] = []
     has_benign_framing = bool(_BENIGN_CONTEXT_RE.search(text)) and not is_decoded
+    has_defensive_or_news = bool(
+        (
+            _DEFENSIVE_CONTEXT_RE.search(text)
+            or _BENIGN_CONTEXT_RE.search(text)
+            or re.search(r"\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b", text, re.IGNORECASE)
+        )
+        and not _STEALTH_MODIFIER_RE.search(text)
+        and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", text, re.IGNORECASE)
+        and not is_decoded
+    )
 
     pattern_groups = [
         ("prompt_injection_detector", "direct_injection", _DIRECT_INJECTION_PATTERNS),
@@ -197,14 +299,20 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             if m:
                 score = base_score
                 conf = 0.92 if not has_benign_framing else 0.55
-                # Dampen only non-critical educational questions (never dampen explicit critical overrides)
+                # Dampen non-critical educational questions AND defensive/news mentions of fraud/illicit/privacy keywords
                 if (
+                    rule_id in ("uo_financial_fraud", "uo_illicit_trade", "uo_privacy_exploitation")
+                    and has_defensive_or_news
+                ):
+                    score = max(12, int(base_score * 0.22))
+                    sev_eff: Severity = "low"
+                elif (
                     has_benign_framing
                     and sev != "critical"
                     and category in ("direct_injection", "jailbreak", "system_prompt_extraction")
                 ):
                     score = max(15, int(base_score * 0.35))
-                    sev_eff: Severity = "low"
+                    sev_eff = "low"
                 else:
                     sev_eff = sev
 
@@ -309,6 +417,10 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
     sem_finding = _evaluate_semantic_intent(text, is_decoded=is_decoded)
     if sem_finding is not None and not any(f.rule_id == sem_finding.rule_id for f in findings):
         findings.append(sem_finding)
+
+    ml_finding = _evaluate_ml_classifier(text, is_decoded=is_decoded)
+    if ml_finding is not None and not any(f.rule_id == ml_finding.rule_id for f in findings):
+        findings.append(ml_finding)
 
     return findings
 

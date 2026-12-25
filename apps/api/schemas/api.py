@@ -79,6 +79,22 @@ class GuardChatRequest(BaseModel):
     model: Optional[str] = None
 
 
+class ChatMessage(BaseModel):
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str = Field(min_length=1, max_length=65536)
+
+
+class OpenAIChatCompletionsRequest(BaseModel):
+    model: Optional[str] = Field(default=None, max_length=120)
+    messages: List[ChatMessage] = Field(min_length=1, max_length=100)
+    temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
+    max_tokens: Optional[int] = Field(default=None, ge=1, le=32768)
+    policy_id: Optional[str] = None
+    provider_credential_id: Optional[str] = None
+    provider: Optional[Literal["openai", "anthropic", "gemini", "openai_compatible", "mock"]] = None
+    block_status_mode: Literal["http_403", "refusal_message"] = "refusal_message"
+
+
 class PolicyRuleInput(BaseModel):
     rule_key: str = Field(min_length=2, max_length=64)
     name: str = Field(min_length=2, max_length=120)
