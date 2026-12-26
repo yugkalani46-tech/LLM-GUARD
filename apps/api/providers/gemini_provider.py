@@ -34,11 +34,18 @@ class GeminiProvider(LLMProvider):
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[Any] = None,
     ) -> LLMResponse:
+        if tools or tool_choice is not None:
+            raise AppError(
+                400,
+                "tools_not_supported_for_provider",
+                "Tool definitions and tool_choice are currently supported only on OpenAI-compatible providers.",
+            )
+
         safe_base = validate_external_url(self.base_url, resolve_dns=True)
         chosen_model = model or self.default_model
 
         contents: List[Dict[str, Any]] = []
-        extracted_sys: List[str] = [system_prompt] if system_prompt else []
+        extracted_sys: List[str] = []
         if messages:
             for m in messages:
                 role = m.get("role", "user")
@@ -48,6 +55,10 @@ class GeminiProvider(LLMProvider):
                 elif isinstance(content, str) and content:
                     gem_role = "model" if role == "assistant" else "user"
                     contents.append({"role": gem_role, "parts": [{"text": content}]})
+            if not extracted_sys and system_prompt:
+                extracted_sys.append(system_prompt)
+        elif system_prompt:
+            extracted_sys.append(system_prompt)
         if not contents:
             contents = [{"role": "user", "parts": [{"text": prompt}]}]
 

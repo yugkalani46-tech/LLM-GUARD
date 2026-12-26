@@ -55,11 +55,10 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
     if (hasCookieSession && !hasApiKey) {
       const csrfCookie = req.cookies.get("lg_csrf_token")?.value || "";
       const csrfHeader = req.headers.get("x-csrf-token") || "";
-      const sameLen = csrfCookie.length > 0 && csrfCookie.length === csrfHeader.length;
-      if (
-        !sameLen ||
-        !crypto.timingSafeEqual(Buffer.from(csrfCookie), Buffer.from(csrfHeader))
-      ) {
+      const cookieBuf = Buffer.from(csrfCookie, "utf-8");
+      const headerBuf = Buffer.from(csrfHeader, "utf-8");
+      const sameLen = cookieBuf.length > 0 && cookieBuf.length === headerBuf.length;
+      if (!sameLen || !crypto.timingSafeEqual(cookieBuf, headerBuf)) {
         return errJson(403, "csrf_validation_failed", "Missing or invalid CSRF token.");
       }
     }
@@ -95,10 +94,12 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
   if (route === "events" && method === "GET") {
     const dec = req.nextUrl.searchParams.get("decision");
     const sev = req.nextUrl.searchParams.get("severity");
+    const dir = req.nextUrl.searchParams.get("direction");
     const search = (req.nextUrl.searchParams.get("search") || "").toLowerCase();
     let items = wsEvents;
     if (dec) items = items.filter((e) => e.decision === dec.toUpperCase());
     if (sev) items = items.filter((e) => e.severity === sev.toLowerCase());
+    if (dir) items = items.filter((e) => e.direction === dir.toLowerCase());
     if (search) {
       items = items.filter(
         (e) =>
@@ -183,8 +184,11 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
     return NextResponse.json({ items: store.apiKeys.filter((k) => k.workspace_id === auth.workspaceId), request_id: rid });
   }
   if (route === "api-keys" && method === "POST") {
+    if (body.scopes !== undefined && (!Array.isArray(body.scopes) || !body.scopes.every((s: unknown) => typeof s === "string"))) {
+      return errJson(422, "invalid_scope", "API key scopes must be an array of strings.");
+    }
     const rawScopes: string[] = Array.isArray(body.scopes)
-      ? body.scopes.map((s: unknown) => String(s).trim()).filter(Boolean)
+      ? body.scopes.map((s: string) => s.trim()).filter(Boolean)
       : ["inspect:run"];
     const invalid = rawScopes.filter((s) => !ALL_PERMISSIONS.includes(s));
     if (rawScopes.length === 0 || invalid.length > 0) {

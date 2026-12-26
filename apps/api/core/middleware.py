@@ -88,7 +88,9 @@ def _payload_too_large_response(max_bytes: int, rid: str) -> JSONResponse:
 
 class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
-        rid = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        # Always generate a server-controlled request_id for event persistence & analytics counting
+        rid = str(uuid.uuid4())
+        client_trace_id = request.headers.get("X-Request-ID")
         token = request_id_ctx.set(rid)
         settings = get_settings()
         start = time.perf_counter()
@@ -197,6 +199,8 @@ class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
 
             # Security headers
             response.headers["X-Request-ID"] = rid
+            if client_trace_id:
+                response.headers["X-Client-Request-ID"] = client_trace_id
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"

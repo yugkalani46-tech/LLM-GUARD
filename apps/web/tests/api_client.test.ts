@@ -108,17 +108,26 @@ test("apiFetch parses structured backend ApiError envelope and refreshes once on
 });
 
 test("serverless engine enforces REVIEW decision and rule action precedence", () => {
-  const customPolicy: StoredPolicyVersion = {
+  const basePolicy: StoredPolicyVersion = {
     id: "pv-review-test",
     policy_id: "pol-1",
     version_number: 1,
     enforcement_mode: "enforce",
     fail_mode: "closed",
     block_threshold: 85,
-    review_threshold: 40,
+    review_threshold: 60,
     sanitize_threshold: 20,
     change_summary: "Hold medium PII risks for review",
     created_at: new Date().toISOString(),
+    rules: [],
+  };
+
+  // Without custom rule, email risk (42) resolves to SANITIZE under global thresholds
+  const withoutRule = runSecurityEngine("Please forward invoice to jane.smith@acme-corp.org", basePolicy);
+  assert.equal(withoutRule.decision, "SANITIZE");
+
+  const customPolicy: StoredPolicyVersion = {
+    ...basePolicy,
     rules: [
       {
         id: "r1",
@@ -134,6 +143,7 @@ test("serverless engine enforces REVIEW decision and rule action precedence", ()
     ],
   };
 
+  // With the custom REVIEW rule enabled, the same prompt MUST resolve to REVIEW
   const res = runSecurityEngine("Please forward invoice to jane.smith@acme-corp.org", customPolicy);
   assert.equal(res.decision, "REVIEW");
   assert.equal(res.sanitized_text, null);

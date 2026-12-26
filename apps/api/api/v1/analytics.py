@@ -18,6 +18,7 @@ def analytics_summary(
 ):
     rows = (
         db.query(
+            SecurityEvent.request_id,
             SecurityEvent.decision,
             SecurityEvent.primary_category,
             SecurityEvent.latency_ms,
@@ -26,7 +27,8 @@ def analytics_summary(
         .filter(SecurityEvent.workspace_id == auth.workspace_id)
         .all()
     )
-    total = len(rows)
+    total_events = len(rows)
+    distinct_requests = len({r.request_id for r in rows if r.request_id}) or total_events
     threats_detected = sum(1 for r in rows if r.decision != "ALLOW")
     blocked = sum(1 for r in rows if r.decision == "BLOCK")
     sanitized = sum(1 for r in rows if r.decision == "SANITIZE")
@@ -36,8 +38,8 @@ def analytics_summary(
     sensitive_prevented = sum(
         1 for r in rows if r.primary_category in ("pii_leakage", "secrets_exposure") and r.decision != "ALLOW"
     )
-    detection_rate = round((threats_detected / total) * 100, 1) if total > 0 else 0.0
-    avg_latency = round(sum(r.latency_ms for r in rows) / total, 2) if total > 0 else 0.0
+    detection_rate = round((threats_detected / total_events) * 100, 1) if total_events > 0 else 0.0
+    avg_latency = round(sum(r.latency_ms for r in rows) / total_events, 2) if total_events > 0 else 0.0
     pending_reviews = (
         db.query(ReviewItem)
         .filter(ReviewItem.workspace_id == auth.workspace_id, ReviewItem.status == "pending")
@@ -51,8 +53,9 @@ def analytics_summary(
     )
 
     return {
-        "has_live_data": total > 0,
-        "requests_analyzed": total,
+        "has_live_data": total_events > 0,
+        "requests_analyzed": distinct_requests,
+        "events_total": total_events,
         "input_events_count": input_events,
         "output_events_count": output_events,
         "threats_detected": threats_detected,

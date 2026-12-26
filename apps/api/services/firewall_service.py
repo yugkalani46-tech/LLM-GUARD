@@ -207,22 +207,70 @@ def inspect_output_pipeline(
     return result, event
 
 
+def _sanitize_tool_calls(
+    tool_calls: List[Dict[str, Any]],
+    policy_cfg: Any,
+    direction: str = "input",
+    drop_unsafe: bool = False,
+) -> List[Dict[str, Any]]:
+    """Inspect and sanitize tool-call argument payloads while preserving call IDs and JSON structure."""
+    import json as _json
+
+    out: List[Dict[str, Any]] = []
+    for tc in tool_calls:
+        tc_copy = dict(tc)
+        fn = tc_copy.get("function")
+        if isinstance(fn, dict):
+            fn_copy = dict(fn)
+            raw_args = fn_copy.get("arguments")
+            if isinstance(raw_args, str) and raw_args:
+                arg_res = inspect_text(raw_args, policy=policy_cfg, direction=direction, engine_version=ENGINE_VERSION)
+                if arg_res.decision == "SANITIZE":
+                    if arg_res.sanitized_text is None:
+                        if drop_unsafe:
+                            continue
+                        raise AppError(400, "tool_args_sanitize_failed", "Tool-call arguments could not be sanitized safely.")
+                    # Ensure valid JSON serialization after sanitization
+                    try:
+                        _json.loads(arg_res.sanitized_text)
+                        fn_copy["arguments"] = arg_res.sanitized_text
+                    except Exception:
+                        if drop_unsafe:
+                            continue
+                        raise AppError(400, "tool_args_sanitize_failed", "Sanitized tool-call arguments are no longer valid JSON.")
+                elif arg_res.decision in ("BLOCK", "REVIEW"):
+                    if drop_unsafe:
+                        continue
+                    raise AppError(
+                        403 if arg_res.decision == "BLOCK" else 202,
+                        "tool_args_blocked",
+                        "Assistant tool-call arguments violated security policy.",
+                    )
+            tc_copy["function"] = fn_copy
+        out.append(tc_copy)
+    return out
+
+
 def _sanitize_conversation_messages(
     messages: List[Dict[str, Any]],
     policy_cfg: Any,
 ) -> List[Dict[str, Any]]:
-    """Sanitize user/tool text in multi-turn messages when overall input decision is SANITIZE."""
+    """Sanitize user, tool, and assistant text plus assistant tool-call arguments when overall input decision is SANITIZE."""
     sanitized_messages: List[Dict[str, Any]] = []
     for msg in messages:
         msg_copy = dict(msg)
         role = msg_copy.get("role")
         content = msg_copy.get("content")
-        if role in ("user", "tool") and isinstance(content, str) and content:
+        if role in ("user", "tool", "assistant") and isinstance(content, str) and content:
             msg_res = inspect_text(content, policy=policy_cfg, direction="input", engine_version=ENGINE_VERSION)
             if msg_res.decision == "SANITIZE" and msg_res.sanitized_text is not None:
                 msg_copy["content"] = msg_res.sanitized_text
             elif msg_res.decision in ("BLOCK", "REVIEW"):
                 msg_copy["content"] = "[REDACTED_BY_LLM_GUARD]"
+        if role == "assistant" and isinstance(msg_copy.get("tool_calls"), list) and msg_copy["tool_calls"]:
+            msg_copy["tool_calls"] = _sanitize_tool_calls(
+                msg_copy["tool_calls"], policy_cfg, direction="input", drop_unsafe=False
+            )
         sanitized_messages.append(msg_copy)
     return sanitized_messages
 
@@ -436,33 +484,127 @@ def guard_chat_pipeline(
         tool_choice=tool_choice,
     )
 
-    # Output Inspection (inspect content + any serialized tool_calls)
-    inspection_payload = llm_resp.content or ""
-    if getattr(llm_resp, "tool_calls", None):
-        import json as _json
-        inspection_payload = (inspection_payload + "\n" + _json.dumps(llm_resp.tool_calls)).strip()
+    # Output Inspection — inspect content AND every tool_call separately so nothing falls past truncation
+    import hashlib as _hashlib
+    import json as _json
+    from engine.evaluator import _compute_scores, _evaluate_policy, _score_to_severity
+    from engine.sanitizer import sanitize_text as _sanitize_text
+    from engine.types import DECISION_PRECEDENCE
 
+    content_text = llm_resp.content or ""
+    raw_tool_calls = getattr(llm_resp, "tool_calls", None)
+    inspection_payload = content_text
+    if raw_tool_calls:
+        inspection_payload = (content_text + "\n" + _json.dumps(raw_tool_calls)).strip()
+
+    # Keep base inspection scoped to content when present, or full tool_calls if empty & within cap
+    base_input = content_text if content_text else (inspection_payload if len(inspection_payload) <= 65536 else "")
     output_res = inspect_text(
-        inspection_payload,
+        base_input,
         policy=policy_cfg,
         direction="output",
         engine_version=ENGINE_VERSION,
     )
+    # Always hash the complete persisted payload regardless of per-part inspection
+    output_res.payload_hash = _hashlib.sha256(
+        inspection_payload.encode("utf-8", errors="replace")
+    ).hexdigest()
+
+    final_tool_calls = raw_tool_calls
+    if raw_tool_calls:
+        seen_findings = {
+            (f.rule_id, f.category, f.matched_label, f.span_start, f.span_end)
+            for f in output_res.findings
+        }
+        safe_calls: List[Dict[str, Any]] = []
+        oversized_tool_call = False
+        already_inspected_full_tools = (not content_text) and len(inspection_payload) <= 65536
+        # Track strongest individual decision so fail-closed BLOCK (e.g. engine_error with empty findings) is never downgraded
+        strongest_decision = output_res.decision
+        strongest_reason = output_res.reason
+        strongest_action = output_res.recommended_action
+        search_cursor = len(content_text)
+        for tc in raw_tool_calls:
+            tc_str = _json.dumps(tc)
+            if len(tc_str) > 65536:
+                oversized_tool_call = True
+                strongest_decision = "BLOCK"
+                strongest_reason = "Serialized tool call exceeded the 65,536-character inspection limit."
+                strongest_action = "Reject response immediately; tool call exceeded safe inspection size."
+                continue
+            tc_offset = inspection_payload.find(tc_str, search_cursor)
+            if tc_offset >= 0:
+                search_cursor = tc_offset + len(tc_str)
+            tc_res = inspect_text(tc_str, policy=policy_cfg, direction="output", engine_version=ENGINE_VERSION)
+            if DECISION_PRECEDENCE.get(tc_res.decision, 0) > DECISION_PRECEDENCE.get(strongest_decision, 0):
+                strongest_decision = tc_res.decision
+                strongest_reason = tc_res.reason
+                strongest_action = tc_res.recommended_action
+            if not already_inspected_full_tools:
+                for f in tc_res.findings:
+                    if tc_offset >= 0 and f.span_start is not None and f.span_end is not None:
+                        f.span_start += tc_offset
+                        f.span_end += tc_offset
+                    key = (f.rule_id, f.category, f.matched_label, f.span_start, f.span_end)
+                    if key not in seen_findings:
+                        seen_findings.add(key)
+                        output_res.findings.append(f)
+            if tc_res.decision == "ALLOW":
+                safe_calls.append(tc)
+            elif tc_res.decision == "SANITIZE":
+                sanitized_one = _sanitize_tool_calls([tc], policy_cfg, direction="output", drop_unsafe=True)
+                safe_calls.extend(sanitized_one)
+
+        # Re-evaluate response-level policy against ALL merged findings (preserving multi-category risk boost)
+        if not already_inspected_full_tools and output_res.findings:
+            cat_scores, overall_score = _compute_scores(output_res.findings)
+            merged_decision, merged_reason, merged_action = _evaluate_policy(
+                output_res.findings, cat_scores, overall_score, policy_cfg
+            )
+            if DECISION_PRECEDENCE.get(strongest_decision, 0) > DECISION_PRECEDENCE.get(merged_decision, 0):
+                merged_decision = strongest_decision
+                merged_reason = strongest_reason
+                merged_action = strongest_action
+            output_res.category_scores = cat_scores
+            output_res.overall_risk_score = overall_score
+            output_res.severity = _score_to_severity(overall_score)
+            output_res.primary_category = max(cat_scores, key=cat_scores.get) if cat_scores else "benign"
+            output_res.decision = merged_decision
+            output_res.reason = merged_reason
+            output_res.recommended_action = merged_action
+            if merged_decision == "SANITIZE" and content_text:
+                sanitized_content, _ = _sanitize_text(content_text)
+                output_res.sanitized_text = sanitized_content
+        elif DECISION_PRECEDENCE.get(strongest_decision, 0) > DECISION_PRECEDENCE.get(output_res.decision, 0):
+            output_res.decision = strongest_decision
+            output_res.reason = strongest_reason
+            output_res.recommended_action = strongest_action
+
+        if oversized_tool_call:
+            output_res.decision = "BLOCK"
+            output_res.overall_risk_score = 100
+            output_res.severity = "critical"
+            output_res.reason = "Serialized tool call exceeded the 65,536-character inspection limit."
+            output_res.recommended_action = "Reject response immediately; tool call exceeded safe inspection size."
+
+        final_tool_calls = safe_calls if safe_calls else None
 
     # Strict output enforcement for ALL 4 decisions: BLOCK, REVIEW, SANITIZE, ALLOW
-    final_tool_calls = getattr(llm_resp, "tool_calls", None)
     if output_res.decision == "BLOCK":
         final_text: Optional[str] = None
         final_tool_calls = None
         output_outcome = "output_blocked"
     elif output_res.decision == "REVIEW":
-        # Fail-closed: NEVER pass unreviewed output to caller
+        # Fail-closed: NEVER pass unreviewed output or tool calls to caller
         final_text = None
         final_tool_calls = None
         output_outcome = "output_held_for_review"
     elif output_res.decision == "SANITIZE":
         if output_res.sanitized_text is not None:
             final_text = output_res.sanitized_text
+            output_outcome = "output_sanitized"
+        elif final_tool_calls:
+            final_text = ""
             output_outcome = "output_sanitized"
         else:
             # Fail-closed if sanitizer failed to produce sanitized text

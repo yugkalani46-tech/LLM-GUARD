@@ -79,7 +79,7 @@ export default function BenchmarkPage() {
   const [onlyFailures, setOnlyFailures] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [compareRunId, setCompareRunId] = useState<string>("");
-  const [compareDeltas, setCompareDeltas] = useState<Record<string, number> | null>(null);
+  const [compareDeltas, setCompareDeltas] = useState<Record<string, number | null> | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -154,7 +154,7 @@ export default function BenchmarkPage() {
       return;
     }
     try {
-      const res = await apiFetch<{ deltas: Record<string, number> }>(
+      const res = await apiFetch<{ deltas: Record<string, number | null> }>(
         `/v1/benchmarks/compare?base_run_id=${targetId}&target_run_id=${activeRun.id}`
       );
       setCompareDeltas(res.deltas);
@@ -387,12 +387,18 @@ export default function BenchmarkPage() {
 
             {compareDeltas && (
               <div className="flex flex-wrap gap-3 font-mono text-xs">
-                {Object.entries(compareDeltas).map(([k, v]) => (
-                  <span key={k} className={v >= 0 ? "text-emerald-400" : "text-red-400"}>
-                    {k}: {v >= 0 ? "+" : ""}
-                    {(v * 100).toFixed(1)}%
-                  </span>
-                ))}
+                {Object.entries(compareDeltas).map(([k, v]) =>
+                  v === null ? (
+                    <span key={k} className="text-slate-500">
+                      {k}: — (unavailable)
+                    </span>
+                  ) : (
+                    <span key={k} className={v >= 0 ? "text-emerald-400" : "text-red-400"}>
+                      {k}: {v >= 0 ? "+" : ""}
+                      {(v * 100).toFixed(1)}%
+                    </span>
+                  )
+                )}
               </div>
             )}
           </div>

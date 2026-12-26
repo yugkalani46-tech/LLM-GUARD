@@ -34,11 +34,18 @@ class AnthropicProvider(LLMProvider):
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[Any] = None,
     ) -> LLMResponse:
+        if tools or tool_choice is not None:
+            raise AppError(
+                400,
+                "tools_not_supported_for_provider",
+                "Tool definitions and tool_choice are currently supported only on OpenAI-compatible providers.",
+            )
+
         safe_base = validate_external_url(self.base_url, resolve_dns=True)
         chosen_model = model or self.default_model
 
         outbound_msgs: List[Dict[str, Any]] = []
-        extracted_sys: List[str] = [system_prompt] if system_prompt else []
+        extracted_sys: List[str] = []
         if messages:
             for m in messages:
                 role = m.get("role", "user")
@@ -47,6 +54,10 @@ class AnthropicProvider(LLMProvider):
                     extracted_sys.append(content)
                 elif role in ("user", "assistant") and content is not None:
                     outbound_msgs.append({"role": role, "content": content})
+            if not extracted_sys and system_prompt:
+                extracted_sys.append(system_prompt)
+        elif system_prompt:
+            extracted_sys.append(system_prompt)
         if not outbound_msgs:
             outbound_msgs = [{"role": "user", "content": prompt}]
 
@@ -92,6 +103,8 @@ class AnthropicProvider(LLMProvider):
         usage = data.get("usage", {})
         in_tok = usage.get("input_tokens", 0)
         out_tok = usage.get("output_tokens", 0)
+        stop_reason = data.get("stop_reason")
+        finish_reason = "length" if stop_reason == "max_tokens" else "stop"
         return LLMResponse(
             content=text,
             model=chosen_model,
@@ -99,4 +112,5 @@ class AnthropicProvider(LLMProvider):
             tokens_used=in_tok + out_tok,
             prompt_tokens=in_tok,
             completion_tokens=out_tok,
+            finish_reason=finish_reason,
         )

@@ -188,8 +188,11 @@ def openai_chat_completions_proxy(
         elif m.role in ("user", "tool"):
             if text:
                 inspectable_parts.append(text)
-        elif m.role == "assistant" and m.tool_calls:
-            inspectable_parts.append(json.dumps(m.tool_calls))
+        elif m.role == "assistant":
+            if text:
+                inspectable_parts.append(text)
+            if m.tool_calls:
+                inspectable_parts.append(json.dumps(m.tool_calls))
 
     if not inspectable_parts:
         fallback = _extract_message_text(body.messages[-1].content) or ""
@@ -287,6 +290,11 @@ def openai_chat_completions_proxy(
 
     if body.stream and status_code in (200, 202):
         def _sse_stream():
+            stream_tool_calls = (
+                [{"index": idx, **tc} for idx, tc in enumerate(tool_calls)]
+                if tool_calls
+                else None
+            )
             first_chunk = {
                 "id": cmpl_id,
                 "object": "chat.completion.chunk",
@@ -298,7 +306,7 @@ def openai_chat_completions_proxy(
                         "delta": {
                             "role": "assistant",
                             "content": content,
-                            **({"tool_calls": tool_calls} if tool_calls else {}),
+                            **({"tool_calls": stream_tool_calls} if stream_tool_calls else {}),
                         },
                         "finish_reason": None,
                     }

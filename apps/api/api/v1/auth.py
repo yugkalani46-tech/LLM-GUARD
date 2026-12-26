@@ -262,15 +262,20 @@ def logout(
 @router.post("/forgot-password")
 def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email.lower()).first()
-    # Password reset is strictly separated from unverified email verification
+    # Password reset is strictly separated from unverified email verification.
+    # Suppress cooldown errors publicly so responses do not reveal account existence.
     if user and user.is_active and user.email_verified:
-        otp = issue_otp_token(db, user.id, "password_reset")
         try:
+            otp = issue_otp_token(db, user.id, "password_reset")
             deliver_otp(user.email, otp, "password_reset")
+            db.commit()
+        except AppError as exc:
+            db.rollback()
+            if exc.code != "otp_cooldown":
+                raise
         except Exception:
             db.rollback()
             raise
-        db.commit()
 
     return {
         "message": "If a verified account exists for that email, a 6-digit recovery OTP has been sent.",
@@ -280,7 +285,11 @@ def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
 
 @router.post("/reset-password")
 def reset_password(body: ResetPasswordRequest, response: Response, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == body.email.lower()).first()
+    settings = get_settings()
+    user_q = db.query(User).filter(User.email == body.email.lower())
+    if not settings.is_sqlite:
+        user_q = user_q.with_for_update()
+    user = user_q.first()
     if not user or not user.is_active or not user.email_verified:
         raise AppError(400, "invalid_otp", "Invalid or expired recovery code.")
     verify_otp_token(db, user.id, "password_reset", body.otp)

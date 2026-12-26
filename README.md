@@ -83,7 +83,9 @@ For development or production email verification (`EMAIL_PROVIDER=brevo`, `resen
 3. Click **Sign In → Create workspace account** and submit your name, email, and password.
 4. Retrieve the cryptographically random 6-digit OTP sent to your inbox and submit it on the **Verify Email OTP** screen (`POST /v1/auth/verify-email`) to activate your account before signing in.
 
-> **Security Note:** Hardcoded or bypass OTP fallbacks (`ENABLE_DEV_OTP` / `DEV_OTP_CODE`) are permanently removed. OTPs are stored strictly as HMAC-SHA256 hashes, expire in **5 minutes**, enforce a **5-attempt** lockout and a **60-second** resend cooldown, and prevent reuse. Unverified accounts cannot sign in (`403 email_not_verified`). Production deployments (`APP_ENV=production`) refuse to start without a 32+ char `JWT_SECRET`, a valid Fernet `CREDENTIAL_ENCRYPTION_KEY`, and a configured email provider (`brevo`, `resend`, or `smtp`), and require `ALLOW_MOCK_PROVIDER=false`.
+> **Security Note:** Hardcoded or bypass OTP fallbacks (`ENABLE_DEV_OTP` / `DEV_OTP_CODE`) are permanently removed. OTPs are stored strictly as HMAC-SHA256 hashes, expire in **5 minutes** (or `OTP_EXPIRY_SECONDS`), enforce a **5-attempt** lockout and a **60-second** resend cooldown, and prevent reuse. Unverified accounts cannot sign in (`403 email_not_verified`). Production deployments (`APP_ENV=production`) refuse to start without a 32+ char `JWT_SECRET`, a valid Fernet `CREDENTIAL_ENCRYPTION_KEY`, and a configured email provider (`brevo`, `resend`, or `smtp`), and require `ALLOW_MOCK_PROVIDER=false`.
+>
+> **Upgrade Note (`CREDENTIAL_ENCRYPTION_KEY`):** Existing installations must retain their previous explicit `CREDENTIAL_ENCRYPTION_KEY` — or, if the installation previously derived the key from `JWT_SECRET`, export and preserve that exact URL-safe base64 SHA-256 derivation (`base64.urlsafe_b64encode(hashlib.sha256(JWT_SECRET.encode("utf-8")).digest()).decode("ascii")`). Generating a brand-new key is only for fresh installations or deployments that re-encrypt stored provider credentials; otherwise decryption raises `credential_decrypt_failed`.
 
 ---
 

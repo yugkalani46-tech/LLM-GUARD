@@ -227,10 +227,15 @@ def validate_external_url(url: str, resolve_dns: bool = False) -> str:
         raise AppError(400, "ssrf_blocked", "Loopback, local, or metadata hostnames are not permitted.")
 
     try:
+        explicit_port = parsed.port
+    except ValueError as exc:
+        raise AppError(400, "invalid_provider_url", "Provider URL contains an invalid port.") from exc
+
+    try:
         _assert_public_ip(host)
     except ValueError:
         try:
-            port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+            port = explicit_port or (443 if parsed.scheme.lower() == "https" else 80)
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
             if not infos and resolve_dns:
                 raise AppError(400, "ssrf_dns_failed", "Provider hostname did not resolve to any address.")
@@ -326,6 +331,14 @@ def generate_otp_code() -> str:
 
 def issue_otp_token(db: Session, user_id: str, purpose: str) -> str:
     settings = get_settings()
+
+    # Serialize OTP issuance per user via owner-row lock (covers first issuance too on PostgreSQL)
+    owner_q = db.query(User).filter(User.id == user_id)
+    if not settings.is_sqlite:
+        owner_q = owner_q.with_for_update()
+    owner_q.first()
+
+    # Capture timestamp AFTER acquiring lock so lock waits never skew cooldown or expiry
     now = datetime.now(timezone.utc)
 
     # 1. Enforce resend cooldown across the most recent OTP issued for this user+purpose
@@ -376,8 +389,11 @@ def issue_otp_token(db: Session, user_id: str, purpose: str) -> str:
 
 
 def verify_otp_token(db: Session, user_id: str, purpose: str, otp_input: str) -> VerificationToken:
-    now = datetime.now(timezone.utc)
-    row = (
+    settings = get_settings()
+    # Match lock order with issue_otp_token and reset_password: always lock User before VerificationToken
+    if not settings.is_sqlite:
+        db.query(User).filter(User.id == user_id).with_for_update().first()
+    row_q = (
         db.query(VerificationToken)
         .filter(
             VerificationToken.user_id == user_id,
@@ -385,27 +401,57 @@ def verify_otp_token(db: Session, user_id: str, purpose: str, otp_input: str) ->
             VerificationToken.used_at.is_(None),
         )
         .order_by(VerificationToken.created_at.desc())
-        .first()
     )
+    if not settings.is_sqlite:
+        row_q = row_q.with_for_update()
+    row = row_q.first()
+    # Capture timestamp AFTER both blocking reads so expiry check cannot use a stale pre-lock clock
+    now = datetime.now(timezone.utc)
     if not row:
         raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
 
     exp = row.expires_at.replace(tzinfo=timezone.utc) if row.expires_at.tzinfo is None else row.expires_at
     if exp < now:
-        row.used_at = now
+        db.execute(
+            update(VerificationToken)
+            .where(VerificationToken.id == row.id, VerificationToken.used_at.is_(None))
+            .values(used_at=now)
+        )
         db.commit()
         raise AppError(400, "expired_otp", "Verification code has expired. Please request a new one.")
 
     if row.attempts >= row.max_attempts:
-        row.used_at = now
+        db.execute(
+            update(VerificationToken)
+            .where(VerificationToken.id == row.id, VerificationToken.used_at.is_(None))
+            .values(used_at=now)
+        )
         db.commit()
         raise AppError(429, "otp_max_attempts", "Maximum verification attempts exceeded. Please request a new code.")
 
     expected_hash = _hash_otp(row.id, user_id, purpose, otp_input.strip())
     if not hmac.compare_digest(row.token_hash, expected_hash):
-        row.attempts += 1
+        # Atomic attempt increment under Read Committed isolation
+        inc = db.execute(
+            update(VerificationToken)
+            .where(
+                VerificationToken.id == row.id,
+                VerificationToken.used_at.is_(None),
+                VerificationToken.attempts < VerificationToken.max_attempts,
+            )
+            .values(attempts=VerificationToken.attempts + 1)
+        )
+        if inc.rowcount != 1:
+            db.rollback()
+            raise AppError(429, "otp_max_attempts", "Maximum verification attempts exceeded. Please request a new code.")
+        db.flush()
+        db.refresh(row)
         if row.attempts >= row.max_attempts:
-            row.used_at = now
+            db.execute(
+                update(VerificationToken)
+                .where(VerificationToken.id == row.id, VerificationToken.used_at.is_(None))
+                .values(used_at=now)
+            )
             db.commit()
             raise AppError(
                 429,
@@ -415,7 +461,19 @@ def verify_otp_token(db: Session, user_id: str, purpose: str, otp_input: str) ->
         db.commit()
         raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
 
-    row.used_at = now
+    # Atomic single-use consumption (prevents concurrent replay)
+    consumed = db.execute(
+        update(VerificationToken)
+        .where(
+            VerificationToken.id == row.id,
+            VerificationToken.used_at.is_(None),
+            VerificationToken.attempts < VerificationToken.max_attempts,
+        )
+        .values(used_at=now)
+    )
+    if consumed.rowcount != 1:
+        db.rollback()
+        raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
     db.flush()
     return row
 

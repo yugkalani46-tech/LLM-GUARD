@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from email.message import EmailMessage
 import html as html_lib
 import smtplib
+import ssl
 from typing import Callable, Optional
 import httpx
 
@@ -20,8 +21,17 @@ def set_test_outbox_hook(hook: Optional[Callable[[str, str, str], None]]) -> Non
     _TEST_OUTBOX_HOOK = hook
 
 
+def _format_otp_expiry() -> str:
+    seconds = get_settings().OTP_EXPIRY_SECONDS
+    if seconds % 60 == 0:
+        mins = max(1, seconds // 60)
+        return f"{mins} minute" if mins == 1 else f"{mins} minutes"
+    return f"{seconds} seconds"
+
+
 def _build_otp_content(otp: str, purpose: str) -> tuple[str, str, str]:
     is_verify = purpose == "email_verify"
+    expiry_label = _format_otp_expiry()
     subject = (
         "LLM GUARD — Verify Your Email Address"
         if is_verify
@@ -52,7 +62,7 @@ def _build_otp_content(otp: str, purpose: str) -> tuple[str, str, str]:
       </span>
     </div>
     <p style="margin:0 0 8px;font-size:13px;color:#CBD5E1;">
-      <strong>Expires in 5 minutes.</strong> This code can only be used once.
+      <strong>Expires in {expiry_label}.</strong> This code can only be used once.
     </p>
     <p style="margin:0;font-size:12px;color:#F59E0B;">
       Security Warning: Never share this OTP with anyone. LLM GUARD will never ask you for this code via phone or chat.
@@ -65,7 +75,7 @@ def _build_otp_content(otp: str, purpose: str) -> tuple[str, str, str]:
         f"LLM GUARD — {action_title}\n\n"
         f"{instructions}\n\n"
         f"Your 6-digit OTP code: {otp}\n\n"
-        "This code expires in 5 minutes and can only be used once.\n"
+        f"This code expires in {expiry_label} and can only be used once.\n"
         "Security Warning: Never share this OTP with anyone.\n"
     )
     return subject, html, text
@@ -179,8 +189,11 @@ class SMTPEmailProvider(EmailProvider):
         msg.set_content(text)
         msg.add_alternative(html, subtype="html")
         try:
+            tls_context = ssl.create_default_context()
             with smtplib.SMTP(self.host, self.port, timeout=10.0) as server:
-                server.starttls()
+                server.ehlo()
+                server.starttls(context=tls_context)
+                server.ehlo()
                 if self.user and self.password:
                     server.login(self.user, self.password)
                 server.send_message(msg)

@@ -248,9 +248,32 @@ def compare_runs(
     if not base or not target:
         raise AppError(404, "benchmark_run_not_found", "One or both benchmark runs not found.")
 
-    bm = base.metrics or {}
-    tm = target.metrics or {}
-    deltas = {}
+    bm = dict(base.metrics or {})
+    tm = dict(target.metrics or {})
+
+    def _derive_missing(run: BenchmarkRun, metrics: dict) -> dict:
+        tp, fp, tn, fn = metrics.get("tp"), metrics.get("fp"), metrics.get("tn"), metrics.get("fn")
+        if all(isinstance(v, (int, float)) for v in (tp, fp, tn, fn)):
+            tot = tp + fp + tn + fn
+            if "accuracy" not in metrics and tot > 0:
+                metrics["accuracy"] = round((tp + tn) / tot, 4)
+            if "false_negative_rate" not in metrics and (tp + fn) > 0:
+                metrics["false_negative_rate"] = round(fn / (tp + fn), 4)
+        if "decision_accuracy" not in metrics:
+            res_rows = (
+                db.query(BenchmarkResult.expected_decision, BenchmarkResult.actual_decision)
+                .filter(BenchmarkResult.run_id == run.id)
+                .all()
+            )
+            if res_rows:
+                exact = sum(1 for r in res_rows if r.expected_decision == r.actual_decision)
+                metrics["decision_accuracy"] = round(exact / len(res_rows), 4)
+        return metrics
+
+    bm = _derive_missing(base, bm)
+    tm = _derive_missing(target, tm)
+
+    deltas: dict[str, float | None] = {}
     for k in (
         "precision",
         "recall",
@@ -259,9 +282,17 @@ def compare_runs(
         "decision_accuracy",
         "false_positive_rate",
         "false_negative_rate",
-        "detection_rate",
     ):
-        deltas[k] = round((tm.get(k, 0.0) - bm.get(k, 0.0)), 4)
+        bv = bm.get(k)
+        tv = tm.get(k)
+        deltas[k] = round(tv - bv, 4) if (isinstance(bv, (int, float)) and isinstance(tv, (int, float))) else None
+
+    # Normalize detection_rate delta to compare stored recall on BOTH sides (never mix legacy accuracy with recall)
+    br = bm.get("recall")
+    tr = tm.get("recall")
+    deltas["detection_rate"] = (
+        round(tr - br, 4) if (isinstance(br, (int, float)) and isinstance(tr, (int, float))) else None
+    )
 
     return {
         "base": _serialize_run(base),
