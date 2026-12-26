@@ -489,7 +489,6 @@ def guard_chat_pipeline(
     import json as _json
     from engine.evaluator import _compute_scores, _evaluate_policy, _score_to_severity
     from engine.sanitizer import sanitize_text as _sanitize_text
-    from engine.types import DECISION_PRECEDENCE
 
     content_text = llm_resp.content or ""
     raw_tool_calls = getattr(llm_resp, "tool_calls", None)
