@@ -13,12 +13,13 @@ import {
   EyeOff,
   KeyRound,
   Lock,
+  MailCheck,
   ShieldCheck,
   Sparkles,
   Terminal,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 
 interface EngineStatus {
   engine_version: string;
@@ -53,16 +54,21 @@ function scorePassword(pw: string): { score: number; label: string; color: strin
   return { score: 5, label: "Very strong", color: "bg-emerald-400" };
 }
 
+type AuthMode = "login" | "register" | "verify_otp" | "forgot";
+
 export default function LoginPage() {
   const router = useRouter();
-  const { user, login, register } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const { user, login, register, verifyEmail, resendOtp, forgotPassword, resetPassword } = useAuth();
+  const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [forgotOtpSent, setForgotOtpSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
 
@@ -83,16 +89,66 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     try {
       if (mode === "login") {
         await login(email.trim(), password);
-      } else {
-        await register(email.trim(), name.trim(), password, workspaceName.trim() || undefined);
+        router.push("/dashboard");
+      } else if (mode === "register") {
+        const res = await register(email.trim(), name.trim(), password, workspaceName.trim() || undefined);
+        if (res.requiresVerification) {
+          setEmail(res.email);
+          setOtpCode("");
+          setNotice(res.message);
+          setMode("verify_otp");
+        } else {
+          router.push("/dashboard");
+        }
+      } else if (mode === "verify_otp") {
+        const msg = await verifyEmail(email.trim(), otpCode.trim());
+        setOtpCode("");
+        setNotice(msg);
+        setMode("login");
+      } else if (mode === "forgot") {
+        if (!forgotOtpSent) {
+          const msg = await forgotPassword(email.trim());
+          setForgotOtpSent(true);
+          setOtpCode("");
+          setPassword("");
+          setNotice(msg);
+        } else {
+          await resetPassword(email.trim(), otpCode.trim(), password);
+          setForgotOtpSent(false);
+          setOtpCode("");
+          setPassword("");
+          setNotice("Password reset successful. Sign in with your new password.");
+          setMode("login");
+        }
       }
-      router.push("/dashboard");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Authentication failed. Please check your credentials.");
+      if (err instanceof ApiError && err.code === "email_not_verified") {
+        setError(err.message);
+        setMode("verify_otp");
+      } else {
+        setError(err instanceof Error ? err.message : "Authentication failed. Please check your credentials.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!email.trim()) return;
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      const purpose = mode === "forgot" ? "password_reset" : "email_verify";
+      const msg = await resendOtp(email.trim(), purpose);
+      setNotice(msg);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to resend verification code.");
     } finally {
       setSubmitting(false);
     }
@@ -102,7 +158,6 @@ export default function LoginPage() {
 
   return (
     <div className="relative mx-auto flex min-h-[calc(100vh-7rem)] max-w-6xl items-center justify-center py-6">
-      {/* Subtle architectural grid backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 opacity-30"
@@ -114,7 +169,7 @@ export default function LoginPage() {
       />
 
       <div className="grid w-full overflow-hidden rounded-2xl border border-[#1F2630] bg-[#0D1015]/95 shadow-2xl shadow-black/50 backdrop-blur-md lg:grid-cols-12">
-        {/* Left panel: Cybersecurity Command Posture */}
+        {/* Left panel */}
         <section className="relative flex flex-col justify-between border-b border-[#1F2630] bg-gradient-to-br from-[#0D1412] via-[#0A0E12] to-[#090B0E] p-8 lg:col-span-6 lg:border-b-0 lg:border-r lg:p-10">
           <div className="space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-300">
@@ -147,7 +202,6 @@ export default function LoginPage() {
               </p>
             </div>
 
-            {/* Live ML Metrics Strip */}
             <div className="grid grid-cols-3 gap-3">
               <div className="rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
                 <div className="text-[11px] font-mono uppercase text-slate-400">CV ROC-AUC</div>
@@ -169,7 +223,6 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* Capabilities checklist */}
             <ul className="space-y-2.5 text-xs text-slate-300">
               <li className="flex items-start gap-2.5">
                 <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
@@ -188,7 +241,7 @@ export default function LoginPage() {
               <li className="flex items-start gap-2.5">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
                 <span>
-                  Argon2id password hashing, HttpOnly SameSite cookies, CSRF protection, and fail-closed defaults
+                  Argon2id password hashing, Brevo OTP verification, HttpOnly SameSite cookies, CSRF protection, and fail-closed defaults
                 </span>
               </li>
             </ul>
@@ -197,69 +250,81 @@ export default function LoginPage() {
           <div className="mt-8 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-xs text-slate-300">
             <div className="flex items-center gap-2 font-medium text-emerald-300">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Development Mode Ready — No API Key Required</span>
+              <span>Verified Workspace Onboarding</span>
             </div>
             <p className="mt-1 text-slate-400">
-              Create your local workspace account to test the Firewall Playground, Red-Team Benchmark,
-              and Policies immediately. Attach OpenAI, Anthropic, or Gemini API keys anytime later in{" "}
+              New accounts require 6-digit email OTP verification before access tokens are issued. Attach OpenAI, Anthropic, or Gemini credentials in{" "}
               <span className="font-medium text-slate-200">Settings</span>.
             </p>
           </div>
         </section>
 
-        {/* Right panel: Sign In / Create Account Form */}
+        {/* Right panel */}
         <section className="flex flex-col justify-center p-8 lg:col-span-6 lg:p-10">
           <div className="mx-auto w-full max-w-md space-y-6">
             <div>
               <h2 className="text-xl font-semibold text-slate-50">
-                {mode === "login" ? "Welcome back" : "Create your workspace"}
+                {mode === "login"
+                  ? "Welcome back"
+                  : mode === "register"
+                  ? "Create your workspace"
+                  : mode === "verify_otp"
+                  ? "Verify your email"
+                  : "Reset your password"}
               </h2>
               <p className="mt-1 text-xs text-slate-400">
                 {mode === "login"
-                  ? "Sign in with your LLM Guard credentials to open your security console."
-                  : "Set up an isolated workspace with a default zero-trust firewall policy."}
+                  ? "Sign in with your verified LLM Guard credentials."
+                  : mode === "register"
+                  ? "Set up an isolated workspace with email OTP verification."
+                  : mode === "verify_otp"
+                  ? "Enter the 6-digit verification code sent to your email (expires in 5 minutes)."
+                  : "Enter your verified email to receive a 6-digit password recovery code."}
               </p>
             </div>
 
-            {/* Accessible mode switcher */}
-            <div
-              role="tablist"
-              aria-label="Authentication mode"
-              className="grid grid-cols-2 rounded-lg border border-[#1F2630] bg-[#090B0E] p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "login"}
-                onClick={() => {
-                  setMode("login");
-                  setError(null);
-                }}
-                className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  mode === "login"
-                    ? "bg-emerald-500 text-slate-950 shadow-sm"
-                    : "text-slate-400 hover:text-slate-100"
-                }`}
+            {(mode === "login" || mode === "register") && (
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-2 rounded-lg border border-[#1F2630] bg-[#090B0E] p-1"
               >
-                Sign In
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === "register"}
-                onClick={() => {
-                  setMode("register");
-                  setError(null);
-                }}
-                className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  mode === "register"
-                    ? "bg-emerald-500 text-slate-950 shadow-sm"
-                    : "text-slate-400 hover:text-slate-100"
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "login"}
+                  onClick={() => {
+                    setMode("login");
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    mode === "login"
+                      ? "bg-emerald-500 text-slate-950 shadow-sm"
+                      : "text-slate-400 hover:text-slate-100"
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "register"}
+                  onClick={() => {
+                    setMode("register");
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    mode === "register"
+                      ? "bg-emerald-500 text-slate-950 shadow-sm"
+                      : "text-slate-400 hover:text-slate-100"
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+            )}
 
             {error && (
               <div
@@ -268,6 +333,16 @@ export default function LoginPage() {
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
                 <span>{error}</span>
+              </div>
+            )}
+
+            {notice && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200"
+              >
+                <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                <span>{notice}</span>
               </div>
             )}
 
@@ -323,50 +398,72 @@ export default function LoginPage() {
                 />
               </div>
 
-              <div>
-                <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-slate-300">
-                  Password
-                </label>
-                <div className="relative">
+              {(mode === "verify_otp" || (mode === "forgot" && forgotOtpSent)) && (
+                <div>
+                  <label htmlFor="auth-otp" className="mb-1.5 block text-xs font-medium text-slate-300">
+                    6-Digit OTP Code
+                  </label>
                   <input
-                    id="auth-password"
-                    type={showPassword ? "text" : "password"}
+                    id="auth-otp"
+                    type="text"
                     required
-                    minLength={mode === "register" ? 8 : 6}
-                    autoComplete={mode === "login" ? "current-password" : "new-password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"}
-                    className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 pr-11 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="000000"
+                    className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 font-mono text-base tracking-[0.35em] text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-400 hover:bg-[#161B22] hover:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
                 </div>
+              )}
 
-                {mode === "register" && password && (
-                  <div className="mt-2 space-y-1" aria-live="polite">
-                    <div className="flex gap-1">
-                      {[1, 2, 3, 4, 5].map((lvl) => (
-                        <div
-                          key={lvl}
-                          className={`h-1 flex-1 rounded-full transition-colors ${
-                            lvl <= pwStrength.score ? pwStrength.color : "bg-[#1F2630]"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      Password strength: <span className="font-medium text-slate-200">{pwStrength.label}</span>
-                    </div>
+              {(mode === "login" || mode === "register" || (mode === "forgot" && forgotOtpSent)) && (
+                <div>
+                  <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-slate-300">
+                    {mode === "forgot" ? "New Password" : "Password"}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="auth-password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={mode === "login" ? 6 : 8}
+                      autoComplete={mode === "login" ? "current-password" : "new-password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={mode === "login" ? "Enter your password" : "At least 8 characters"}
+                      className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 pr-11 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-400 hover:bg-[#161B22] hover:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
-                )}
-              </div>
+
+                  {(mode === "register" || (mode === "forgot" && forgotOtpSent)) && password && (
+                    <div className="mt-2 space-y-1" aria-live="polite">
+                      <div className="flex gap-1">
+                        {[1, 2, 3, 4, 5].map((lvl) => (
+                          <div
+                            key={lvl}
+                            className={`h-1 flex-1 rounded-full transition-colors ${
+                              lvl <= pwStrength.score ? pwStrength.color : "bg-[#1F2630]"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        Password strength: <span className="font-medium text-slate-200">{pwStrength.label}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -376,23 +473,81 @@ export default function LoginPage() {
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {submitting
-                    ? "Authenticating..."
+                    ? "Processing..."
                     : mode === "login"
                     ? "Sign In to Console"
-                    : "Create Workspace & Enter"}
+                    : mode === "register"
+                    ? "Create Account & Send OTP"
+                    : mode === "verify_otp"
+                    ? "Verify Email OTP"
+                    : forgotOtpSent
+                    ? "Reset Password"
+                    : "Send Recovery OTP"}
                 </span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
+
+              {mode === "verify_otp" && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleResendOtp}
+                  className="w-full rounded-lg border border-[#2D3748] bg-[#161B22] py-2 text-xs font-medium text-slate-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                >
+                  Resend 6-Digit OTP
+                </button>
+              )}
             </form>
 
-            <div className="flex items-center justify-between border-t border-[#1F2630] pt-4 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1F2630] pt-4 text-xs text-slate-400">
+              {mode === "login" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("forgot");
+                      setForgotOtpSent(false);
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="text-slate-400 hover:text-slate-200 hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("verify_otp");
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    Verify OTP code
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setForgotOtpSent(false);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Back to Sign In
+                </button>
+              )}
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                <span>Session protected by HttpOnly + CSRF</span>
+                <span>HttpOnly + CSRF</span>
+                <span className="text-slate-600">·</span>
+                <Link href="/docs-api" className="font-medium text-emerald-400 hover:text-emerald-300">
+                  API Docs
+                </Link>
               </div>
-              <Link href="/docs-api" className="font-medium text-emerald-400 hover:text-emerald-300">
-                API Docs
-              </Link>
             </div>
           </div>
         </section>

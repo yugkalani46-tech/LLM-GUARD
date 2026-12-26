@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from core.database import get_db
 from core.errors import AppError
 from core.logging import request_id_ctx
 from core.security import (
+    ALL_VALID_SCOPES,
     AuthContext,
     encrypt_secret,
     generate_api_key,
@@ -13,7 +14,16 @@ from core.security import (
     require_permission,
     validate_external_url,
 )
-from models.entities import ApiKey, AuditLog, Membership, ProviderCredential, RefreshToken, SecurityEvent, User, VerificationToken, Workspace
+from models.entities import (
+    ApiKey,
+    AuditLog,
+    Membership,
+    ProviderCredential,
+    RefreshToken,
+    SecurityEvent,
+    User,
+    Workspace,
+)
 from schemas.api import (
     CreateApiKeyRequest,
     CreateProviderCredentialRequest,
@@ -62,6 +72,20 @@ def create_api_key(
     auth: AuthContext = Depends(require_permission("apikeys:write")),
     db: Session = Depends(get_db),
 ):
+    requested_scopes = [s.strip() for s in body.scopes if s and s.strip()]
+    if not requested_scopes:
+        raise AppError(422, "invalid_scope", "At least one valid API key scope is required.")
+    invalid_scopes = [s for s in requested_scopes if s not in ALL_VALID_SCOPES]
+    if invalid_scopes:
+        raise AppError(422, "invalid_scope", f"Unsupported API key scopes: {invalid_scopes}")
+    disallowed = [s for s in requested_scopes if not auth.has_permission(s)]
+    if disallowed:
+        raise AppError(
+            403,
+            "scope_escalation_denied",
+            f"Cannot grant API key scopes exceeding caller permissions: {disallowed}",
+        )
+
     raw_key, prefix, key_hash = generate_api_key()
     expires_at = (
         datetime.now(timezone.utc) + timedelta(days=body.expires_in_days)
@@ -74,14 +98,14 @@ def create_api_key(
         name=body.name.strip(),
         key_prefix=prefix,
         key_hash=key_hash,
-        scopes=body.scopes,
+        scopes=sorted(set(requested_scopes)),
         expires_at=expires_at,
     )
     db.add(api_key)
     record_audit(
         db, auth.workspace_id, auth.user_id, auth.user_email or "api_key",
         "apikey.created", "api_key", api_key.id,
-        {"name": api_key.name, "key_prefix": prefix},
+        {"name": api_key.name, "key_prefix": prefix, "scopes": api_key.scopes},
     )
     db.commit()
     db.refresh(api_key)
@@ -180,7 +204,12 @@ def list_members(
     auth: AuthContext = Depends(require_permission("members:read")),
     db: Session = Depends(get_db),
 ):
-    mems = db.query(Membership).filter(Membership.workspace_id == auth.workspace_id).all()
+    mems = (
+        db.query(Membership)
+        .options(joinedload(Membership.user))
+        .filter(Membership.workspace_id == auth.workspace_id)
+        .all()
+    )
     items = []
     for m in mems:
         u = m.user
@@ -209,6 +238,7 @@ def add_member(
             name=body.name.strip(),
             password_hash=hash_password(body.password),
             is_active=True,
+            email_verified=False,
         )
         db.add(user)
         db.flush()
@@ -254,6 +284,17 @@ def update_member_role(
     )
     if not mem:
         raise AppError(404, "member_not_found", "Workspace member not found.")
+    if (body.role == "owner" or mem.role == "owner") and auth.role != "owner":
+        raise AppError(403, "forbidden", "Only a workspace owner can assign or modify the owner role.")
+    if mem.role == "owner" and body.role != "owner":
+        owner_count = (
+            db.query(Membership)
+            .filter(Membership.workspace_id == auth.workspace_id, Membership.role == "owner")
+            .count()
+        )
+        if owner_count <= 1:
+            raise AppError(400, "last_owner", "Cannot demote the last workspace owner.")
+
     mem.role = body.role
     record_audit(
         db, auth.workspace_id, auth.user_id, auth.user_email or "api_key",
@@ -279,15 +320,15 @@ def list_audit_logs(
     return {
         "items": [
             {
-                "id": l.id,
-                "actor_email": l.actor_email,
-                "action": l.action,
-                "resource_type": l.resource_type,
-                "resource_id": l.resource_id,
-                "details": l.details,
-                "created_at": l.created_at.isoformat(),
+                "id": entry.id,
+                "actor_email": entry.actor_email,
+                "action": entry.action,
+                "resource_type": entry.resource_type,
+                "resource_id": entry.resource_id,
+                "details": entry.details,
+                "created_at": entry.created_at.isoformat(),
             }
-            for l in logs
+            for entry in logs
         ],
         "request_id": request_id_ctx.get("-"),
     }

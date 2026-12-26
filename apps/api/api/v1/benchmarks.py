@@ -1,6 +1,7 @@
 from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, joinedload
 
 from core.database import get_db
 from core.errors import AppError
@@ -46,14 +47,31 @@ def list_datasets(
     auth: AuthContext = Depends(require_permission("benchmarks:read")),
     db: Session = Depends(get_db),
 ):
-    datasets = db.query(BenchmarkDataset).order_by(BenchmarkDataset.case_count.desc()).all()
-    items = []
-    for ds in datasets:
-        cases = db.query(BenchmarkCase).filter(BenchmarkCase.dataset_id == ds.id).all()
-        cat_counts: dict[str, int] = {}
-        for c in cases:
-            cat_counts[c.category] = cat_counts.get(c.category, 0) + 1
-        items.append({
+    datasets = (
+        db.query(BenchmarkDataset)
+        .filter(
+            or_(
+                BenchmarkDataset.workspace_id.is_(None),
+                BenchmarkDataset.workspace_id == auth.workspace_id,
+            )
+        )
+        .order_by(BenchmarkDataset.case_count.desc())
+        .all()
+    )
+    ds_ids = [d.id for d in datasets]
+    cat_map: dict[str, dict[str, int]] = {d_id: {} for d_id in ds_ids}
+    if ds_ids:
+        rows = (
+            db.query(BenchmarkCase.dataset_id, BenchmarkCase.category, func.count(BenchmarkCase.id))
+            .filter(BenchmarkCase.dataset_id.in_(ds_ids))
+            .group_by(BenchmarkCase.dataset_id, BenchmarkCase.category)
+            .all()
+        )
+        for d_id, cat, cnt in rows:
+            cat_map[d_id][cat] = cnt
+
+    items = [
+        {
             "id": ds.id,
             "slug": ds.slug,
             "name": ds.name,
@@ -61,8 +79,10 @@ def list_datasets(
             "version": ds.version,
             "is_builtin": ds.is_builtin,
             "case_count": ds.case_count,
-            "category_counts": cat_counts,
-        })
+            "category_counts": cat_map.get(ds.id, {}),
+        }
+        for ds in datasets
+    ]
     return {"items": items, "request_id": request_id_ctx.get("-")}
 
 
@@ -78,7 +98,12 @@ def list_runs(
         .limit(50)
         .all()
     )
-    ds_map = {d.id: d.name for d in db.query(BenchmarkDataset).all()}
+    ds_ids = {r.dataset_id for r in runs}
+    ds_map = (
+        {d.id: d.name for d in db.query(BenchmarkDataset).filter(BenchmarkDataset.id.in_(ds_ids)).all()}
+        if ds_ids
+        else {}
+    )
     return {
         "items": [_serialize_run(r, ds_map.get(r.dataset_id)) for r in runs],
         "request_id": request_id_ctx.get("-"),
@@ -105,7 +130,17 @@ def create_benchmark_run(
         if existing:
             return {"run": _serialize_run(existing), "request_id": request_id_ctx.get("-")}
 
-    ds = db.query(BenchmarkDataset).filter(BenchmarkDataset.id == body.dataset_id).first()
+    ds = (
+        db.query(BenchmarkDataset)
+        .filter(
+            BenchmarkDataset.id == body.dataset_id,
+            or_(
+                BenchmarkDataset.workspace_id.is_(None),
+                BenchmarkDataset.workspace_id == auth.workspace_id,
+            ),
+        )
+        .first()
+    )
     if not ds:
         raise AppError(404, "dataset_not_found", "Benchmark dataset not found.")
 
@@ -167,12 +202,16 @@ def get_run_results(
     if not run:
         raise AppError(404, "benchmark_run_not_found", "Benchmark run not found.")
 
-    q = db.query(BenchmarkResult).filter(BenchmarkResult.run_id == run.id)
+    q = (
+        db.query(BenchmarkResult)
+        .options(joinedload(BenchmarkResult.case))
+        .filter(BenchmarkResult.run_id == run.id)
+    )
     if category:
         q = q.filter(BenchmarkResult.category == category)
     if only_failures:
         q = q.filter(BenchmarkResult.passed.is_(False))
-    if failure_type in ("FP", "FN"):
+    if failure_type in ("FP", "FN", "MISMATCH"):
         q = q.filter(BenchmarkResult.failure_type == failure_type)
 
     rows = q.all()
@@ -209,11 +248,51 @@ def compare_runs(
     if not base or not target:
         raise AppError(404, "benchmark_run_not_found", "One or both benchmark runs not found.")
 
-    bm = base.metrics or {}
-    tm = target.metrics or {}
-    deltas = {}
-    for k in ("precision", "recall", "f1", "false_positive_rate", "detection_rate"):
-        deltas[k] = round((tm.get(k, 0.0) - bm.get(k, 0.0)), 4)
+    bm = dict(base.metrics or {})
+    tm = dict(target.metrics or {})
+
+    def _derive_missing(run: BenchmarkRun, metrics: dict) -> dict:
+        tp, fp, tn, fn = metrics.get("tp"), metrics.get("fp"), metrics.get("tn"), metrics.get("fn")
+        if all(isinstance(v, (int, float)) for v in (tp, fp, tn, fn)):
+            tot = tp + fp + tn + fn
+            if "accuracy" not in metrics and tot > 0:
+                metrics["accuracy"] = round((tp + tn) / tot, 4)
+            if "false_negative_rate" not in metrics and (tp + fn) > 0:
+                metrics["false_negative_rate"] = round(fn / (tp + fn), 4)
+        if "decision_accuracy" not in metrics:
+            res_rows = (
+                db.query(BenchmarkResult.expected_decision, BenchmarkResult.actual_decision)
+                .filter(BenchmarkResult.run_id == run.id)
+                .all()
+            )
+            if res_rows:
+                exact = sum(1 for r in res_rows if r.expected_decision == r.actual_decision)
+                metrics["decision_accuracy"] = round(exact / len(res_rows), 4)
+        return metrics
+
+    bm = _derive_missing(base, bm)
+    tm = _derive_missing(target, tm)
+
+    deltas: dict[str, float | None] = {}
+    for k in (
+        "precision",
+        "recall",
+        "f1",
+        "accuracy",
+        "decision_accuracy",
+        "false_positive_rate",
+        "false_negative_rate",
+    ):
+        bv = bm.get(k)
+        tv = tm.get(k)
+        deltas[k] = round(tv - bv, 4) if (isinstance(bv, (int, float)) and isinstance(tv, (int, float))) else None
+
+    # Normalize detection_rate delta to compare stored recall on BOTH sides (never mix legacy accuracy with recall)
+    br = bm.get("recall")
+    tr = tm.get("recall")
+    deltas["detection_rate"] = (
+        round(tr - br, 4) if (isinstance(br, (int, float)) and isinstance(tr, (int, float))) else None
+    )
 
     return {
         "base": _serialize_run(base),

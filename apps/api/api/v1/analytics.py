@@ -16,17 +16,30 @@ def analytics_summary(
     auth: AuthContext = Depends(require_permission("dashboard:read")),
     db: Session = Depends(get_db),
 ):
-    events = db.query(SecurityEvent).filter(SecurityEvent.workspace_id == auth.workspace_id).all()
-    total = len(events)
-    threats_detected = sum(1 for e in events if e.decision != "ALLOW")
-    blocked = sum(1 for e in events if e.decision == "BLOCK")
-    sanitized = sum(1 for e in events if e.decision == "SANITIZE")
-    reviewed = sum(1 for e in events if e.decision == "REVIEW")
-    sensitive_prevented = sum(
-        1 for e in events if e.primary_category in ("pii_leakage", "secrets_exposure") and e.decision != "ALLOW"
+    rows = (
+        db.query(
+            SecurityEvent.request_id,
+            SecurityEvent.decision,
+            SecurityEvent.primary_category,
+            SecurityEvent.latency_ms,
+            SecurityEvent.direction,
+        )
+        .filter(SecurityEvent.workspace_id == auth.workspace_id)
+        .all()
     )
-    detection_rate = round((threats_detected / total) * 100, 1) if total > 0 else 0.0
-    avg_latency = round(sum(e.latency_ms for e in events) / total, 2) if total > 0 else 0.0
+    total_events = len(rows)
+    distinct_requests = len({r.request_id for r in rows if r.request_id}) or total_events
+    threats_detected = sum(1 for r in rows if r.decision != "ALLOW")
+    blocked = sum(1 for r in rows if r.decision == "BLOCK")
+    sanitized = sum(1 for r in rows if r.decision == "SANITIZE")
+    reviewed = sum(1 for r in rows if r.decision == "REVIEW")
+    input_events = sum(1 for r in rows if r.direction == "input")
+    output_events = sum(1 for r in rows if r.direction == "output")
+    sensitive_prevented = sum(
+        1 for r in rows if r.primary_category in ("pii_leakage", "secrets_exposure") and r.decision != "ALLOW"
+    )
+    detection_rate = round((threats_detected / total_events) * 100, 1) if total_events > 0 else 0.0
+    avg_latency = round(sum(r.latency_ms for r in rows) / total_events, 2) if total_events > 0 else 0.0
     pending_reviews = (
         db.query(ReviewItem)
         .filter(ReviewItem.workspace_id == auth.workspace_id, ReviewItem.status == "pending")
@@ -40,8 +53,11 @@ def analytics_summary(
     )
 
     return {
-        "has_live_data": total > 0,
-        "requests_analyzed": total,
+        "has_live_data": total_events > 0,
+        "requests_analyzed": distinct_requests,
+        "events_total": total_events,
+        "input_events_count": input_events,
+        "output_events_count": output_events,
         "threats_detected": threats_detected,
         "blocked_count": blocked,
         "sanitized_count": sanitized,
@@ -68,18 +84,18 @@ def analytics_timeseries(
     db: Session = Depends(get_db),
 ):
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    events = (
-        db.query(SecurityEvent)
+    rows = (
+        db.query(SecurityEvent.created_at, SecurityEvent.decision)
         .filter(SecurityEvent.workspace_id == auth.workspace_id, SecurityEvent.created_at >= cutoff)
         .all()
     )
     buckets: dict[str, dict[str, int]] = defaultdict(
         lambda: {"total": 0, "ALLOW": 0, "BLOCK": 0, "SANITIZE": 0, "REVIEW": 0}
     )
-    for e in events:
-        day_key = e.created_at.strftime("%Y-%m-%d")
+    for created_at, decision in rows:
+        day_key = created_at.strftime("%Y-%m-%d")
         buckets[day_key]["total"] += 1
-        buckets[day_key][e.decision] = buckets[day_key].get(e.decision, 0) + 1
+        buckets[day_key][decision] = buckets[day_key].get(decision, 0) + 1
 
     series = [{"date": k, **v} for k, v in sorted(buckets.items())]
     return {"series": series, "request_id": request_id_ctx.get("-")}
@@ -90,10 +106,14 @@ def analytics_distributions(
     auth: AuthContext = Depends(require_permission("dashboard:read")),
     db: Session = Depends(get_db),
 ):
-    events = db.query(SecurityEvent).filter(SecurityEvent.workspace_id == auth.workspace_id).all()
-    cat_counts = Counter(e.primary_category for e in events if e.primary_category != "benign")
-    sev_counts = Counter(e.severity for e in events)
-    dec_counts = Counter(e.decision for e in events)
+    rows = (
+        db.query(SecurityEvent.primary_category, SecurityEvent.severity, SecurityEvent.decision)
+        .filter(SecurityEvent.workspace_id == auth.workspace_id)
+        .all()
+    )
+    cat_counts = Counter(r.primary_category for r in rows if r.primary_category != "benign")
+    sev_counts = Counter(r.severity for r in rows)
+    dec_counts = Counter(r.decision for r in rows)
 
     return {
         "categories": [{"name": k, "count": v} for k, v in cat_counts.most_common()],
@@ -121,11 +141,15 @@ def threat_categories(
     auth: AuthContext = Depends(require_permission("threats:read")),
     db: Session = Depends(get_db),
 ):
-    events = db.query(SecurityEvent).filter(SecurityEvent.workspace_id == auth.workspace_id).all()
-    counts = Counter(e.primary_category for e in events)
+    rows = (
+        db.query(SecurityEvent.primary_category, SecurityEvent.overall_risk_score)
+        .filter(SecurityEvent.workspace_id == auth.workspace_id)
+        .all()
+    )
+    counts = Counter(r.primary_category for r in rows)
     avg_risk: dict[str, list[int]] = defaultdict(list)
-    for e in events:
-        avg_risk[e.primary_category].append(e.overall_risk_score)
+    for cat, score in rows:
+        avg_risk[cat].append(score)
 
     items = []
     for key, (label, default_sev, desc) in CATEGORY_DESCRIPTIONS.items():
@@ -147,7 +171,14 @@ def threat_patterns(
     db: Session = Depends(get_db),
 ):
     findings = (
-        db.query(EventFinding)
+        db.query(
+            EventFinding.rule_id,
+            EventFinding.detector,
+            EventFinding.category,
+            EventFinding.severity,
+            EventFinding.risk_score,
+            EventFinding.explanation,
+        )
         .join(SecurityEvent, SecurityEvent.id == EventFinding.security_event_id)
         .filter(SecurityEvent.workspace_id == auth.workspace_id)
         .all()
@@ -183,16 +214,16 @@ def threat_trends(
     auth: AuthContext = Depends(require_permission("threats:read")),
     db: Session = Depends(get_db),
 ):
-    events = (
-        db.query(SecurityEvent)
+    rows = (
+        db.query(SecurityEvent.created_at, SecurityEvent.primary_category)
         .filter(SecurityEvent.workspace_id == auth.workspace_id, SecurityEvent.decision != "ALLOW")
         .order_by(SecurityEvent.created_at.asc())
         .all()
     )
     buckets: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for e in events:
-        day = e.created_at.strftime("%Y-%m-%d")
-        buckets[day][e.primary_category] += 1
+    for created_at, primary_category in rows:
+        day = created_at.strftime("%Y-%m-%d")
+        buckets[day][primary_category] += 1
 
     series = [{"date": day, "categories": dict(cats)} for day, cats in sorted(buckets.items())]
     return {"series": series, "request_id": request_id_ctx.get("-")}

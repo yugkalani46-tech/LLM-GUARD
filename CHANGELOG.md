@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.0] - 2026-12-26
+
+### Fixed & Hardened
+- **CI frontend build (`apps/web/src/app/layout.tsx`)**: removed `next/font/google` runtime loader failure (`TypeError` in CI) in favor of the local CSS font stack.
+- **Serverless fail-closed security (`apps/web/src/lib/serverlessGuard.ts`, `apps/web/src/app/v1/[...path]/route.ts`)**: removed hardcoded session-secret fallback; production mode requires `JWT_SECRET` (32+ chars) and `BACKEND_INTERNAL_URL` unless `ALLOW_EPHEMERAL_DEV_STORE=true` is explicitly opted in.
+- **SSRF & CGNAT protection (`apps/api/core/security.py`)**: explicitly rejected RFC 6598 CGNAT (`100.64.0.0/10`), returned immediately after unwrapping IPv4-mapped IPv6 addresses, and added regression tests for public IPv4, CGNAT, mixed public/private DNS, invalid ports, and NXDOMAIN failures.
+- **PostgreSQL CI migration job (`.github/workflows/ci.yml`)**: added a `backend-postgres` service job running `alembic upgrade head` against PostgreSQL 16.
+- **CodeRabbit PR #1 fixes**: atomic OTP verification/issuance locking, post-lock timestamp reads, verified SMTP `STARTTLS` SSL context, assistant/tool-call sanitization & span translation, fail-closed merged output decisions, separate server-controlled request counting, nullable benchmark deltas UI, and `CREDENTIAL_ENCRYPTION_KEY` upgrade note.
+
 All notable changes to **LLM Guard** are documented in this file.
 
 ## [1.0.0] - 2026-12-07
@@ -44,6 +53,22 @@ All notable changes to **LLM Guard** are documented in this file.
 - **Dependency Patch**: Added `postcss ^8.5.34` override in `apps/web/package.json` (`npm audit --omit=dev`: 0 vulnerabilities).
 - **Engine & Benchmark**: Closed `DI-06` and `JB-05` detection gaps, added Cyrillic homoglyph normalization and multilingual injection rules, and expanded `core_redteam_v1.json` to 57 cases (`Precision=1.0000`, `Recall=1.0000`, `F1=1.0000`, `FPR=0.0000`).
 - **Backup/Restore Verification**: Tested `scripts/backup_db.ps1` and `scripts/restore_db.ps1` end-to-end against a separate staging PostgreSQL database.
+
+## [2.0.0] - 2026-12-26
+
+### Security & Enforcement
+- **Output Inspection Enforcement (`REVIEW` & `BLOCK`)**: Fixed `guard_chat_pipeline` and `/v1/chat/completions` so `REVIEW` responses fail closed (`response_text=None`, `tool_calls=None`, HTTP 202 notice) with automatic `ReviewItem` + `AuditLog` entries, `BLOCK` never leaks raw model output, `SANITIZE` returns only sanitized output, and `ALLOW` preserves original output.
+- **Correlated Input/Output Event Persistence**: Fixed event persistence so guarded chat records distinct `direction="input"` and `direction="output"` `SecurityEvent` rows linked by a shared `request_id` without overwriting output findings with input results. Added `direction` filter and SQL `LIKE` wildcard escaping on `/v1/events`.
+- **OTP Email Verification & Brevo Delivery**: Restored mandatory OTP verification (`email_verified=False` on registration, `403 email_not_verified` on unverified login), HMAC-SHA256 hashed 6-digit OTPs, 5-minute expiration, 5-attempt lockout, 60-second resend cooldown, reuse prevention, separated email verification vs. password reset flows, and real Brevo/Resend/SMTP email delivery (`apps/api/services/email_service.py`). Removed all hardcoded/dev fallback OTP paths (`DEV_OTP_CODE` / `ENABLE_DEV_OTP`) and tightened `APP_ENV=production` startup validation.
+- **Advanced Security Hardening**:
+  - Added request-time DNS resolution + private/reserved IP + IPv4-mapped IPv6 (`is_global`) SSRF validation and HTTP 3xx redirect blocking (`400 ssrf_redirect_blocked`) for external LLM providers.
+  - Enforced chunked/streaming body size caps and negative `Content-Length` rejection in `SecurityAndRequestMiddleware`.
+  - Enabled `X-CSRF-Token` CORS header allowance and serverless mutation CSRF checks, anti-spoofing IP + hashed-key rate limiting, atomic compare-and-swap refresh token rotation, API key wildcard (`*`) & privilege escalation prevention, owner demotion guards, removed hardcoded invite password defaults, and redacted sensitive tokens/headers from logs.
+
+### Benchmarks, OpenAI Compatibility & Performance
+- **4-Decision Benchmark Evaluation**: Updated `benchmark_runner.py` and UI to track exact `ALLOW`/`SANITIZE`/`REVIEW`/`BLOCK` confusion matrices, `decision_accuracy`, `accuracy`, `precision`, `recall` (`detection_rate`), `f1`, `false_positive_rate`, `false_negative_rate`, zero-division safety, and `"MISMATCH"` failure reporting.
+- **OpenAI `/v1/chat/completions` Compatibility**: Added support for multi-turn `developer`/`tool` roles, text content-part arrays, `tools`/`tool_choice`/`temperature`/`max_tokens`, usage token breakdowns, bounded single-retry on transient provider errors, and inspected SSE `stream=True` responses.
+- **Query & Testing Improvements**: Eliminated N+1 queries across policies, benchmarks, events, and memberships; throttled `api_key.last_used_at` writes; added comprehensive backend, frontend, Python SDK, and TypeScript SDK test suites; updated `.github/workflows/ci.yml` with caching, `ruff`, `pip check`, `alembic`, `pytest`, `npm test`, `tsc`, `next build`, and `npm audit`.
 
 ## [1.6.0] - 2026-12-07
 ### Changed

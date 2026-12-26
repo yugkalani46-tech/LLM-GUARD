@@ -74,6 +74,15 @@
 - [x] Add unit tests verifying fail-secure behavior on missing/unauthorized Brevo credentials
 - [x] Live Brevo API authentication & email delivery (verified 200 OK on `/v3/account` and `/v3/smtp/email` with `messageId`)
 
+## Final Hardening & Merge-Ready Validation (Branch: `fix/comprehensive-security-remediation`)
+- [x] **Completed and verified**: Removed hardcoded serverless fallback secret (`serverlessGuard.ts`) and added fail-closed `503` when `BACKEND_INTERNAL_URL` is missing in production (`route.ts`)
+- [x] **Completed and verified**: Fixed CI `frontend` build crash by replacing `next/font/google` with local system font stack (`layout.tsx`)
+- [x] **Completed and verified**: Added explicit RFC 6598 CGNAT (`100.64.0.0/10`) SSRF rejection and regression tests (`security.py`, `test_final_hardening.py`)
+- [x] **Completed and verified**: Resolved all CodeRabbit PR #1 security/concurrency/review findings (OTP row locking & post-lock clock reads, SMTP TLS context, assistant/tool-call sanitization & span translation, fail-closed merged output decisions, distinct server-controlled request counting, nullable benchmark deltas)
+- [x] **Completed and verified**: Added `backend-postgres` PostgreSQL 16 migration validation job in `.github/workflows/ci.yml`
+- [ ] **Implemented, pending CI verification**: Full PostgreSQL 16 concurrency integration suite (`backend-postgres` validates migrations; live concurrent PG locking tests require external/CI PostgreSQL execution)
+- [ ] **Blocked by external configuration**: Live OpenAI / Anthropic / Gemini / Brevo API end-to-end tests require real provider credentials
+
 ## Comprehensive Security Audit & Remediation
 - [x] Run static vulnerability scan, `npm audit`, and `pip list --outdated`
 - [x] Fix multi-modifier injection, extraction, and leetspeak detector bypasses (`Recall` 0.8293 → 0.9512, `F1` 0.9067 → 0.9750)
@@ -88,3 +97,18 @@
 - [x] Fix `DI-06` and `JB-05` detector gaps and expand `core_redteam_v1.json` to 57 cases (homoglyphs, multilingual, semantic paraphrases; F1 `1.0000`, FPR `0.0000`)
 - [x] Verify `scripts/backup_db.ps1` and `scripts/restore_db.ps1` against separate staging PostgreSQL database (`llm_guard_staging_restore`)
 - [x] Run full 20-test `pytest` suite + 2-test Python SDK suite + `tsc --noEmit` + `next build`
+
+
+---
+
+## Comprehensive Security & Engineering Remediation (v2.0.0)
+
+- [x] **Phase 1 — Output Security Enforcement**: Enforce `BLOCK`, fail-closed `REVIEW` (HTTP 202 + `ReviewItem` + `AuditLog`), `SANITIZE`, and `ALLOW` consistently across `guard_chat_pipeline` and `/v1/chat/completions`.
+- [x] **Phase 2 — Correlated Security Event Persistence**: Persist distinct `direction="input"` and `direction="output"` `SecurityEvent` rows linked by `request_id` with accurate categories, severity, risk scores, explanations, and `/v1/events?direction=...` filtering.
+- [x] **Phase 3 — Email OTP Verification & Auth Lifecycle**: Restore unverified registration (`email_verified=False`), HMAC-hashed 6-digit OTPs, 5-min expiry, 5-attempt lockout, 60s cooldown, single-use enforcement, separated password reset, unverified login blocking, and Brevo/Resend/SMTP delivery (zero hardcoded OTPs or fake fallbacks).
+- [x] **Phase 4 — Benchmark Accuracy & 4x4 Confusion Matrix**: Evaluate all 4 decisions (`ALLOW`, `SANITIZE`, `REVIEW`, `BLOCK`), add `decision_accuracy`, `accuracy`, `precision`, `recall` (`detection_rate`), `f1`, `false_positive_rate`, `false_negative_rate`, and zero-division guards.
+- [x] **Phase 5 — Automated Testing**: Rewrite `apps/api/tests/test_api.py` and add unit/SDK tests in `test_otp.py`, `test_security_unit.py`, `apps/web/tests/api_client.test.ts`, `sdk/python/tests/test_sdk.py`, and `sdk/typescript/tests/sdk.test.ts`.
+- [x] **Phase 6 — CI/CD Hardening**: Update `.github/workflows/ci.yml` with dependency caching, `pip check`, `ruff` lint, `alembic upgrade head`, backend + SDK `pytest`, `npm audit`, frontend `npm test`, `tsc`, `next build`, and TypeScript SDK tests.
+- [x] **Phase 7 — OpenAI Compatibility**: Support multi-turn `developer`/`tool` roles, content parts, `tools`/`tool_choice`/`temperature`/`max_tokens`, `usage`, inspected SSE `stream=True`, and proper HTTP 200/202/403/413/422/502/504 semantics.
+- [x] **Phase 8 — Advanced Security Hardening**: DNS-rebinding & IPv4-mapped IPv6 SSRF checks, redirect blocking, chunked body size cap, CSRF CORS header + serverless CSRF validation, atomic CAS refresh token rotation, API key scope escalation checks, owner guard, LIKE escaping, and log redaction.
+- [x] **Phase 9 — Performance & Reliability**: Eliminate N+1 queries, add column projections in analytics, throttle `api_key.last_used_at` writes, and add provider timeouts + bounded transient retry.

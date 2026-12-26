@@ -39,15 +39,17 @@ const SECONDARY_NAV = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, workspace, login, register, logout, loading } = useAuth();
+  const { user, workspace, login, register, verifyEmail, logout, loading } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [wsName, setWsName] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -65,14 +67,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setAuthNotice(null);
     setSubmitting(true);
     try {
       if (authMode === "login") {
         await login(email, password);
+        setAuthModalOpen(false);
+      } else if (authMode === "register") {
+        const res = await register(email, name, password, wsName);
+        if (res.requiresVerification) {
+          setAuthMode("verify_otp");
+          setAuthNotice(res.message);
+        } else {
+          setAuthModalOpen(false);
+        }
       } else {
-        await register(email, name, password, wsName);
+        const msg = await verifyEmail(email, otpCode);
+        setAuthMode("login");
+        setOtpCode("");
+        setAuthNotice(msg);
       }
-      setAuthModalOpen(false);
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed");
     } finally {
@@ -234,7 +248,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="w-full max-w-md rounded-lg border border-[#1F2630] bg-[#10141A] p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 id="auth-modal-title" className="text-base font-semibold text-slate-100">
-                {authMode === "login" ? "Sign in to LLM Guard" : "Create Workspace Account"}
+                {authMode === "login"
+                  ? "Sign in to LLM Guard"
+                  : authMode === "register"
+                  ? "Create Workspace Account"
+                  : "Verify Email OTP"}
               </h2>
               <button
                 type="button"
@@ -249,6 +267,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {authError && (
               <div className="mb-4 rounded border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300" role="alert">
                 {authError}
+              </div>
+            )}
+            {authNotice && (
+              <div className="mb-4 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-300" role="status">
+                {authNotice}
               </div>
             )}
 
@@ -290,28 +313,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
                 />
               </div>
-              <div>
-                <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300 mb-1">Password</label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
-                />
-              </div>
+              {authMode === "verify_otp" ? (
+                <div>
+                  <label htmlFor="auth-otp" className="block text-xs font-medium text-slate-300 mb-1">6-Digit OTP</label>
+                  <input
+                    id="auth-otp"
+                    type="text"
+                    required
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 font-mono tracking-widest"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300 mb-1">Password</label>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    required
+                    minLength={authMode === "register" ? 8 : 6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
+                  />
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={submitting}
                 className="w-full rounded-md bg-emerald-500 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
               >
                 {submitting
-                  ? "Authenticating..."
+                  ? "Processing..."
                   : authMode === "login"
                   ? "Sign In"
-                  : "Create Account"}
+                  : authMode === "register"
+                  ? "Create Account & Send OTP"
+                  : "Verify Email OTP"}
               </button>
             </form>
 
@@ -322,6 +364,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => {
                     setAuthMode("register");
                     setAuthError(null);
+                    setAuthNotice(null);
                   }}
                   className="text-emerald-400 hover:underline cursor-pointer"
                 >
@@ -333,6 +376,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => {
                     setAuthMode("login");
                     setAuthError(null);
+                    setAuthNotice(null);
                   }}
                   className="text-emerald-400 hover:underline cursor-pointer"
                 >
