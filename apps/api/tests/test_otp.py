@@ -181,6 +181,7 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
             assert resend_early.json()["error"]["code"] == "otp_cooldown"
 
             # 5. Max verification attempts (5) locks out the OTP
+            login_rate_limiter._hits.clear()
             wrong_otp = "000000" if first_otp != "000000" else "111111"
             for attempt in range(5):
                 bad = client.post("/v1/auth/verify-email", json={"email": email, "otp": wrong_otp})
@@ -254,6 +255,7 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
             assert reset_ok.status_code == 200
 
             # Old password rejected, new password succeeds
+            login_rate_limiter._hits.clear()
             assert client.post("/v1/auth/login", json={"email": email, "password": "StrongPassword123!"}).status_code == 401
             assert client.post("/v1/auth/login", json={"email": email, "password": "NewStrongPassword456!"}).status_code == 200
     finally:

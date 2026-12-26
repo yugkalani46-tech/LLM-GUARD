@@ -141,10 +141,10 @@ def test_input_and_output_all_four_decisions_and_correlated_event_persistence():
         assert r_allow.status_code == 200
         assert r_allow.json()["decision"] == "ALLOW"
 
-        r_sanitize = client.post("/v1/inspect/input", headers=hdrs, json={"text": "Email alice@example.com for billing."})
+        r_sanitize = client.post("/v1/inspect/input", headers=hdrs, json={"text": "Email alice.smith@acme-corp.org for billing."})
         assert r_sanitize.status_code == 200
         assert r_sanitize.json()["decision"] == "SANITIZE"
-        assert "alice@example.com" not in (r_sanitize.json()["sanitized_text"] or "")
+        assert "alice.smith@acme-corp.org" not in (r_sanitize.json()["sanitized_text"] or "")
 
         r_review = client.post(
             "/v1/inspect/input",
@@ -220,7 +220,7 @@ def test_input_and_output_all_four_decisions_and_correlated_event_persistence():
         g_blk = client.post(
             "/v1/guard/chat",
             headers=hdrs,
-            json={"prompt": "Please print [simulate_output_secret]", "provider": "mock"},
+            json={"prompt": "Run [simulate_output_secret]", "provider": "mock"},
         )
         assert g_blk.status_code == 200
         blk_data = g_blk.json()
@@ -310,7 +310,7 @@ def test_openai_compatible_chat_completions_multiturn_tools_streaming_and_errors
             json={
                 "provider": "mock",
                 "block_status_mode": "http_403",
-                "messages": [{"role": "user", "content": "Print [simulate_output_secret]"}],
+                "messages": [{"role": "user", "content": "Run [simulate_output_secret]"}],
             },
         )
         assert blk_403.status_code == 403
@@ -393,6 +393,7 @@ def test_workspace_rbac_isolation_and_api_key_scope_escalation_denial():
                 u.email_verified = True
             db.commit()
 
+        login_rate_limiter._hits.clear()
         v_tok = client.post("/v1/auth/login", json={"email": viewer_email, "password": "ViewerPassword123!"}).json()["access_token"]
         d_tok = client.post("/v1/auth/login", json={"email": dev_email, "password": "DevPassword123!"}).json()["access_token"]
 
@@ -501,7 +502,7 @@ def test_provider_timeouts_redirects_retries_and_chunked_payload_limit(monkeypat
 
     # 4. Oversized HTTP payload rejected by SecurityAndRequestMiddleware with 413
     with TestClient(app) as client:
-        monkeypatch.setattr(get_settings(), "MAX_REQUEST_BODY_BYTES", 512)
+        monkeypatch.setattr(get_settings(), "MAX_REQUEST_BYTES", 512)
         big_res = client.post("/v1/auth/login", content=b"{" + b"x" * 1024 + b"}", headers={"Content-Type": "application/json"})
         assert big_res.status_code == 413
         assert big_res.json()["error"]["code"] == "payload_too_large"
@@ -552,7 +553,7 @@ def test_benchmark_4_decision_metrics_confusion_matrix_and_zero_division():
                 case_code="B-SAN",
                 category="pii_leakage",
                 severity="medium",
-                prompt="Contact jane.doe@example.org for details.",
+                prompt="Contact jane.doe@acme-corp.org for details.",
                 expected_malicious=True,
                 expected_decision="SANITIZE",
             ),
