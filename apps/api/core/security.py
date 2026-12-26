@@ -185,12 +185,16 @@ def decrypt_secret(ciphertext: str) -> str:
         raise AppError(500, "credential_decrypt_failed", "Stored provider credential could not be decrypted.") from exc
 
 
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+
 def _assert_public_ip(ip_str: str) -> None:
     clean_ip = ip_str.split("%", 1)[0]
     ip_obj = ipaddress.ip_address(clean_ip)
     mapped = getattr(ip_obj, "ipv4_mapped", None)
     if mapped is not None:
         _assert_public_ip(str(mapped))
+        return
     if (
         not ip_obj.is_global
         or ip_obj.is_private
@@ -199,6 +203,7 @@ def _assert_public_ip(ip_str: str) -> None:
         or ip_obj.is_multicast
         or ip_obj.is_reserved
         or ip_obj.is_unspecified
+        or (isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK)
     ):
         raise AppError(400, "ssrf_blocked", "Private, loopback, or link-local IP addresses are not permitted.")
 

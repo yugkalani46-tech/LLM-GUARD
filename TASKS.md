@@ -74,6 +74,15 @@
 - [x] Add unit tests verifying fail-secure behavior on missing/unauthorized Brevo credentials
 - [x] Live Brevo API authentication & email delivery (verified 200 OK on `/v3/account` and `/v3/smtp/email` with `messageId`)
 
+## Final Hardening & Merge-Ready Validation (Branch: `fix/comprehensive-security-remediation`)
+- [x] **Completed and verified**: Removed hardcoded serverless fallback secret (`serverlessGuard.ts`) and added fail-closed `503` when `BACKEND_INTERNAL_URL` is missing in production (`route.ts`)
+- [x] **Completed and verified**: Fixed CI `frontend` build crash by replacing `next/font/google` with local system font stack (`layout.tsx`)
+- [x] **Completed and verified**: Added explicit RFC 6598 CGNAT (`100.64.0.0/10`) SSRF rejection and regression tests (`security.py`, `test_final_hardening.py`)
+- [x] **Completed and verified**: Resolved all CodeRabbit PR #1 security/concurrency/review findings (OTP row locking & post-lock clock reads, SMTP TLS context, assistant/tool-call sanitization & span translation, fail-closed merged output decisions, distinct server-controlled request counting, nullable benchmark deltas)
+- [x] **Completed and verified**: Added `backend-postgres` PostgreSQL 16 migration validation job in `.github/workflows/ci.yml`
+- [ ] **Implemented, pending CI verification**: Full PostgreSQL 16 concurrency integration suite (`backend-postgres` validates migrations; live concurrent PG locking tests require external/CI PostgreSQL execution)
+- [ ] **Blocked by external configuration**: Live OpenAI / Anthropic / Gemini / Brevo API end-to-end tests require real provider credentials
+
 ## Comprehensive Security Audit & Remediation
 - [x] Run static vulnerability scan, `npm audit`, and `pip list --outdated`
 - [x] Fix multi-modifier injection, extraction, and leetspeak detector bypasses (`Recall` 0.8293 → 0.9512, `F1` 0.9067 → 0.9750)

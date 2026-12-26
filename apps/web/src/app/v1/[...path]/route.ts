@@ -37,14 +37,24 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
   const route = segments.join("/");
   const method = req.method.toUpperCase();
   const rid = crypto.randomUUID();
-  const body = ["GET", "HEAD", "DELETE"].includes(method) ? {} : await req.json().catch(() => ({}));
-
-  const publicRes = handlePublicAuth(req, route, method, body, rid);
-  if (publicRes) return publicRes;
 
   if (route === "engine/status" && method === "GET") {
     return handleEngineStatus(rid);
   }
+
+  // Fail closed in production when BACKEND_INTERNAL_URL is missing unless demo store is explicitly opted in
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_EPHEMERAL_DEV_STORE !== "true") {
+    return errJson(
+      503,
+      "backend_not_configured",
+      "Production mode requires BACKEND_INTERNAL_URL pointing to the durable FastAPI backend."
+    );
+  }
+
+  const body = ["GET", "HEAD", "DELETE"].includes(method) ? {} : await req.json().catch(() => ({}));
+
+  const publicRes = handlePublicAuth(req, route, method, body, rid);
+  if (publicRes) return publicRes;
 
   const auth = resolveAuth(req);
   if (!auth) return errJson(401, "authentication_required", "Please sign in to access this resource.");

@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.0] - 2026-12-26
+
+### Fixed & Hardened
+- **CI frontend build (`apps/web/src/app/layout.tsx`)**: removed `next/font/google` runtime loader failure (`TypeError` in CI) in favor of the local CSS font stack.
+- **Serverless fail-closed security (`apps/web/src/lib/serverlessGuard.ts`, `apps/web/src/app/v1/[...path]/route.ts`)**: removed hardcoded session-secret fallback; production mode requires `JWT_SECRET` (32+ chars) and `BACKEND_INTERNAL_URL` unless `ALLOW_EPHEMERAL_DEV_STORE=true` is explicitly opted in.
+- **SSRF & CGNAT protection (`apps/api/core/security.py`)**: explicitly rejected RFC 6598 CGNAT (`100.64.0.0/10`), returned immediately after unwrapping IPv4-mapped IPv6 addresses, and added regression tests for public IPv4, CGNAT, mixed public/private DNS, invalid ports, and NXDOMAIN failures.
+- **PostgreSQL CI migration job (`.github/workflows/ci.yml`)**: added a `backend-postgres` service job running `alembic upgrade head` against PostgreSQL 16.
+- **CodeRabbit PR #1 fixes**: atomic OTP verification/issuance locking, post-lock timestamp reads, verified SMTP `STARTTLS` SSL context, assistant/tool-call sanitization & span translation, fail-closed merged output decisions, separate server-controlled request counting, nullable benchmark deltas UI, and `CREDENTIAL_ENCRYPTION_KEY` upgrade note.
+
 All notable changes to **LLM Guard** are documented in this file.
 
 ## [1.0.0] - 2026-12-07

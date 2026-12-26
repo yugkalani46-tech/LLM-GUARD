@@ -13,12 +13,26 @@ const DECISION_ORDER: Record<Decision, number> = {
   BLOCK: 3,
 };
 
-const SESSION_SECRET =
-  process.env.JWT_SECRET ||
-  process.env.SESSION_SECRET ||
-  "llm-guard-vercel-ephemeral-session-key-change-in-prod";
+const g = globalThis as unknown as { __lgStore?: StoreData; __lgEphemeralSecret?: string };
 
-const STORE_PATH = path.join("/tmp", "llm_guard_vercel_store.json");
+function getSessionSecret(): string {
+  const configured = (process.env.JWT_SECRET || process.env.SESSION_SECRET || "").trim();
+  if (configured.length >= 32) return configured;
+
+  const isProd = process.env.NODE_ENV === "production";
+  const allowDemo = process.env.ALLOW_EPHEMERAL_DEV_STORE === "true";
+  if (isProd && !allowDemo) {
+    throw new Error(
+      "JWT_SECRET (at least 32 characters) must be configured in production. Hardcoded fallback secrets are disabled."
+    );
+  }
+  if (!g.__lgEphemeralSecret) {
+    g.__lgEphemeralSecret = crypto.randomBytes(48).toString("base64url");
+  }
+  return g.__lgEphemeralSecret;
+}
+
+const STORE_PATH = path.join("/tmp", "llm_guard_dev_ephemeral_store.json");
 
 export interface StoredUser {
   id: string;
@@ -214,8 +228,6 @@ interface StoreData {
   }[];
 }
 
-const g = globalThis as unknown as { __lgStore?: StoreData };
-
 function loadStore(): StoreData {
   if (g.__lgStore) return g.__lgStore;
   try {
@@ -294,7 +306,7 @@ export function signSession(payload: {
 }): string {
   const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const data = Buffer.from(JSON.stringify({ ...payload, exp })).toString("base64url");
-  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(data).digest("base64url");
+  const sig = crypto.createHmac("sha256", getSessionSecret()).update(data).digest("base64url");
   return `${data}.${sig}`;
 }
 
@@ -309,7 +321,13 @@ export function verifySession(token: string | undefined): {
 } | null {
   if (!token || !token.includes(".")) return null;
   const [data, sig] = token.split(".", 2);
-  const expected = crypto.createHmac("sha256", SESSION_SECRET).update(data).digest("base64url");
+  let secret: string;
+  try {
+    secret = getSessionSecret();
+  } catch {
+    return null;
+  }
+  const expected = crypto.createHmac("sha256", secret).update(data).digest("base64url");
   if (sig.length !== expected.length) return null;
   if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
