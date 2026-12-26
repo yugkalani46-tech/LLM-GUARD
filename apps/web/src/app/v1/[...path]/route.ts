@@ -49,6 +49,22 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
   const auth = resolveAuth(req);
   if (!auth) return errJson(401, "authentication_required", "Please sign in to access this resource.");
 
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const hasCookieSession = Boolean(req.cookies.get("lg_session")?.value);
+    const hasApiKey = Boolean(req.headers.get("x-api-key"));
+    if (hasCookieSession && !hasApiKey) {
+      const csrfCookie = req.cookies.get("lg_csrf_token")?.value || "";
+      const csrfHeader = req.headers.get("x-csrf-token") || "";
+      const sameLen = csrfCookie.length > 0 && csrfCookie.length === csrfHeader.length;
+      if (
+        !sameLen ||
+        !crypto.timingSafeEqual(Buffer.from(csrfCookie), Buffer.from(csrfHeader))
+      ) {
+        return errJson(403, "csrf_validation_failed", "Missing or invalid CSRF token.");
+      }
+    }
+  }
+
   if (route === "auth/me" && method === "GET") {
     return NextResponse.json({
       user: { id: auth.id, email: auth.email, name: auth.name, role: auth.role, permissions: ALL_PERMISSIONS },
@@ -167,8 +183,15 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
     return NextResponse.json({ items: store.apiKeys.filter((k) => k.workspace_id === auth.workspaceId), request_id: rid });
   }
   if (route === "api-keys" && method === "POST") {
+    const rawScopes: string[] = Array.isArray(body.scopes)
+      ? body.scopes.map((s: unknown) => String(s).trim()).filter(Boolean)
+      : ["inspect:run"];
+    const invalid = rawScopes.filter((s) => !ALL_PERMISSIONS.includes(s));
+    if (rawScopes.length === 0 || invalid.length > 0) {
+      return errJson(422, "invalid_scope", `Unsupported API key scopes: ${invalid.join(", ") || "empty"}`);
+    }
     const raw = `lg_live_${crypto.randomBytes(24).toString("base64url")}`;
-    const k = { id: crypto.randomUUID(), workspace_id: auth.workspaceId, name: String(body.name || "api-key"), key_prefix: raw.slice(0, 14), key_hash: crypto.createHash("sha256").update(raw).digest("hex"), scopes: body.scopes || ["inspect:run"], last_used_at: null, revoked_at: null, created_at: new Date().toISOString() };
+    const k = { id: crypto.randomUUID(), workspace_id: auth.workspaceId, name: String(body.name || "api-key"), key_prefix: raw.slice(0, 14), key_hash: crypto.createHash("sha256").update(raw).digest("hex"), scopes: Array.from(new Set(rawScopes)), last_used_at: null, revoked_at: null, created_at: new Date().toISOString() };
     store.apiKeys.unshift(k);
     saveStore(store);
     return NextResponse.json({ api_key: { ...k, secret: raw }, request_id: rid }, { status: 201 });

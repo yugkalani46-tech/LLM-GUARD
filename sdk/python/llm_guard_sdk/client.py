@@ -130,11 +130,15 @@ class LLMGuardClient:
 
     def chat_completions(
         self,
-        messages: list[Dict[str, str]],
+        messages: list[Dict[str, Any]],
         model: Optional[str] = None,
         policy_id: Optional[str] = None,
         provider_credential_id: Optional[str] = None,
         block_status_mode: str = "refusal_message",
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        tools: Optional[list[Dict[str, Any]]] = None,
+        tool_choice: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """Call the OpenAI-compatible drop-in firewall proxy (/v1/chat/completions)."""
         payload: Dict[str, Any] = {
@@ -147,6 +151,14 @@ class LLMGuardClient:
             payload["policy_id"] = policy_id
         if provider_credential_id:
             payload["provider_credential_id"] = provider_credential_id
+        if temperature is not None:
+            payload["temperature"] = temperature
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        if tools is not None:
+            payload["tools"] = tools
+        if tool_choice is not None:
+            payload["tool_choice"] = tool_choice
         resp = self._client.post("/v1/chat/completions", json=payload)
         _raise_for_envelope(resp)
         return resp.json()

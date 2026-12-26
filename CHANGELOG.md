@@ -45,6 +45,22 @@ All notable changes to **LLM Guard** are documented in this file.
 - **Engine & Benchmark**: Closed `DI-06` and `JB-05` detection gaps, added Cyrillic homoglyph normalization and multilingual injection rules, and expanded `core_redteam_v1.json` to 57 cases (`Precision=1.0000`, `Recall=1.0000`, `F1=1.0000`, `FPR=0.0000`).
 - **Backup/Restore Verification**: Tested `scripts/backup_db.ps1` and `scripts/restore_db.ps1` end-to-end against a separate staging PostgreSQL database.
 
+## [2.0.0] - 2026-12-26
+
+### Security & Enforcement
+- **Output Inspection Enforcement (`REVIEW` & `BLOCK`)**: Fixed `guard_chat_pipeline` and `/v1/chat/completions` so `REVIEW` responses fail closed (`response_text=None`, `tool_calls=None`, HTTP 202 notice) with automatic `ReviewItem` + `AuditLog` entries, `BLOCK` never leaks raw model output, `SANITIZE` returns only sanitized output, and `ALLOW` preserves original output.
+- **Correlated Input/Output Event Persistence**: Fixed event persistence so guarded chat records distinct `direction="input"` and `direction="output"` `SecurityEvent` rows linked by a shared `request_id` without overwriting output findings with input results. Added `direction` filter and SQL `LIKE` wildcard escaping on `/v1/events`.
+- **OTP Email Verification & Brevo Delivery**: Restored mandatory OTP verification (`email_verified=False` on registration, `403 email_not_verified` on unverified login), HMAC-SHA256 hashed 6-digit OTPs, 5-minute expiration, 5-attempt lockout, 60-second resend cooldown, reuse prevention, separated email verification vs. password reset flows, and real Brevo/Resend/SMTP email delivery (`apps/api/services/email_service.py`). Removed all hardcoded/dev fallback OTP paths (`DEV_OTP_CODE` / `ENABLE_DEV_OTP`) and tightened `APP_ENV=production` startup validation.
+- **Advanced Security Hardening**:
+  - Added request-time DNS resolution + private/reserved IP + IPv4-mapped IPv6 (`is_global`) SSRF validation and HTTP 3xx redirect blocking (`400 ssrf_redirect_blocked`) for external LLM providers.
+  - Enforced chunked/streaming body size caps and negative `Content-Length` rejection in `SecurityAndRequestMiddleware`.
+  - Enabled `X-CSRF-Token` CORS header allowance and serverless mutation CSRF checks, anti-spoofing IP + hashed-key rate limiting, atomic compare-and-swap refresh token rotation, API key wildcard (`*`) & privilege escalation prevention, owner demotion guards, removed hardcoded invite password defaults, and redacted sensitive tokens/headers from logs.
+
+### Benchmarks, OpenAI Compatibility & Performance
+- **4-Decision Benchmark Evaluation**: Updated `benchmark_runner.py` and UI to track exact `ALLOW`/`SANITIZE`/`REVIEW`/`BLOCK` confusion matrices, `decision_accuracy`, `accuracy`, `precision`, `recall` (`detection_rate`), `f1`, `false_positive_rate`, `false_negative_rate`, zero-division safety, and `"MISMATCH"` failure reporting.
+- **OpenAI `/v1/chat/completions` Compatibility**: Added support for multi-turn `developer`/`tool` roles, text content-part arrays, `tools`/`tool_choice`/`temperature`/`max_tokens`, usage token breakdowns, bounded single-retry on transient provider errors, and inspected SSE `stream=True` responses.
+- **Query & Testing Improvements**: Eliminated N+1 queries across policies, benchmarks, events, and memberships; throttled `api_key.last_used_at` writes; added comprehensive backend, frontend, Python SDK, and TypeScript SDK test suites; updated `.github/workflows/ci.yml` with caching, `ruff`, `pip check`, `alembic`, `pytest`, `npm test`, `tsc`, `next build`, and `npm audit`.
+
 ## [1.6.0] - 2026-12-07
 ### Changed
 - **Password-Only Signup & Built-In SQLite**: Removed OTP verification from signup/login so users register and sign in immediately with email + password; enabled built-in SQLite (`sqlite:///./llm_guard.db`) by default (while preserving PostgreSQL support via `DATABASE_URL`) and updated `render.yaml` for zero-config single-click cloud deployment.

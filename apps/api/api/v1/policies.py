@@ -1,6 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from core.database import get_db
 from core.errors import AppError
@@ -74,10 +74,19 @@ def list_policies(
         .order_by(Policy.is_default.desc(), Policy.created_at.asc())
         .all()
     )
-    items = []
-    for p in policies:
-        av = db.query(PolicyVersion).filter(PolicyVersion.id == p.active_version_id).first() if p.active_version_id else None
-        items.append(_serialize_policy(p, av))
+    av_ids = [p.active_version_id for p in policies if p.active_version_id]
+    av_map = (
+        {
+            v.id: v
+            for v in db.query(PolicyVersion)
+            .options(selectinload(PolicyVersion.rules))
+            .filter(PolicyVersion.id.in_(av_ids))
+            .all()
+        }
+        if av_ids
+        else {}
+    )
+    items = [_serialize_policy(p, av_map.get(p.active_version_id) if p.active_version_id else None) for p in policies]
     return {"items": items, "request_id": request_id_ctx.get("-")}
 
 

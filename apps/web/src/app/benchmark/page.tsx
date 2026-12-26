@@ -24,8 +24,13 @@ interface BenchmarkMetrics {
   precision: number;
   recall: number;
   f1: number;
+  accuracy?: number;
   false_positive_rate: number;
+  false_negative_rate?: number;
   detection_rate: number;
+  decision_matches?: number;
+  decision_accuracy?: number;
+  decision_confusion_matrix?: Record<string, Record<string, number>>;
 }
 
 interface CategoryMetric extends BenchmarkMetrics {
@@ -171,6 +176,8 @@ export default function BenchmarkPage() {
   }
 
   const m = activeRun?.metrics;
+  const accuracyVal = m ? (m.accuracy ?? m.detection_rate) : undefined;
+  const fnrVal = m ? (m.false_negative_rate ?? (m.tp + m.fn > 0 ? m.fn / (m.tp + m.fn) : 0)) : undefined;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -181,7 +188,7 @@ export default function BenchmarkPage() {
             <span>Red-Team Benchmark</span>
           </h1>
           <p className="text-xs text-slate-400">
-            Dry-run evaluation using the exact production security engine. Measures Precision, Recall, F1, FPR, and per-category weaknesses honestly.
+            Dry-run evaluation using the exact production security engine. Measures Accuracy, Decision Accuracy, Precision, Recall, F1, FPR, FNR, and 4-decision confusion matrix.
           </p>
         </div>
 
@@ -230,16 +237,21 @@ export default function BenchmarkPage() {
       ) : (
         <>
           {/* Overview Tiles */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {[
-              { label: "Total", val: activeRun.total_cases },
+              { label: "Total Cases", val: activeRun.total_cases },
               { label: "Passed", val: activeRun.passed_cases },
               { label: "Failed", val: activeRun.failed_cases },
-              { label: "Detection", val: m ? `${(m.detection_rate * 100).toFixed(1)}%` : "—" },
+              { label: "Accuracy", val: accuracyVal !== undefined ? `${(accuracyVal * 100).toFixed(1)}%` : "—" },
+              {
+                label: "Decision Acc",
+                val: m?.decision_accuracy !== undefined ? `${(m.decision_accuracy * 100).toFixed(1)}%` : "—",
+              },
               { label: "Precision", val: m ? `${(m.precision * 100).toFixed(1)}%` : "—" },
               { label: "Recall", val: m ? `${(m.recall * 100).toFixed(1)}%` : "—" },
               { label: "F1 Score", val: m ? `${(m.f1 * 100).toFixed(1)}%` : "—" },
               { label: "FPR", val: m ? `${(m.false_positive_rate * 100).toFixed(1)}%` : "—" },
+              { label: "FNR", val: fnrVal !== undefined ? `${(fnrVal * 100).toFixed(1)}%` : "—" },
             ].map((tile) => (
               <div key={tile.label} className="rounded-lg border border-[#1F2630] bg-[#10141A] p-3">
                 <div className="text-[11px] text-slate-400">{tile.label}</div>
@@ -247,6 +259,52 @@ export default function BenchmarkPage() {
               </div>
             ))}
           </div>
+
+          {/* 4-Class Decision Confusion Matrix */}
+          {m?.decision_confusion_matrix && (
+            <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
+              <h2 className="text-sm font-semibold text-slate-100 mb-3">
+                Decision Confusion Matrix (Expected vs Actual)
+              </h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs font-mono">
+                  <thead className="border-b border-[#1F2630] text-slate-400">
+                    <tr>
+                      <th className="py-2 pr-3">Expected \ Actual</th>
+                      {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((d) => (
+                        <th key={d} className="py-2 px-3 text-right">{d}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1F2630]">
+                    {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((exp) => (
+                      <tr key={exp}>
+                        <td className="py-2 pr-3"><DecisionBadge decision={exp} /></td>
+                        {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((act) => {
+                          const count = m.decision_confusion_matrix?.[exp]?.[act] ?? 0;
+                          const isDiag = exp === act;
+                          return (
+                            <td
+                              key={act}
+                              className={`py-2 px-3 text-right ${
+                                isDiag && count > 0
+                                  ? "text-emerald-400 font-bold"
+                                  : !isDiag && count > 0
+                                  ? "text-amber-300 font-semibold"
+                                  : "text-slate-600"
+                              }`}
+                            >
+                              {count}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* 9 Category Breakdown */}
           <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">

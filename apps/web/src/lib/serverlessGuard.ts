@@ -159,8 +159,13 @@ export interface StoredBenchmarkRun {
     precision: number;
     recall: number;
     f1: number;
+    accuracy?: number;
     false_positive_rate: number;
+    false_negative_rate?: number;
     detection_rate: number;
+    decision_matches?: number;
+    decision_accuracy?: number;
+    decision_confusion_matrix?: Record<string, Record<string, number>>;
   };
   category_metrics: Record<string, {
     total: number;
@@ -171,6 +176,7 @@ export interface StoredBenchmarkRun {
     passed: number;
     failed: number;
     pass_rate: number;
+    decision_accuracy?: number;
   }>;
   results: {
     id: string;
@@ -182,7 +188,7 @@ export interface StoredBenchmarkRun {
     expected_decision: Decision;
     actual_decision: Decision;
     passed: boolean;
-    failure_type: "FP" | "FN" | null;
+    failure_type: "FP" | "FN" | "MISMATCH" | null;
     risk_score: number;
     explanation: string;
   }[];

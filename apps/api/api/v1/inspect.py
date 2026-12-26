@@ -1,9 +1,13 @@
+import json
 import time
 import uuid
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from core.database import get_db
+from core.errors import AppError
 from core.logging import request_id_ctx
 from core.security import AuthContext, require_permission
 from engine import ENGINE_VERSION, get_model_metadata
@@ -20,6 +24,26 @@ from services.firewall_service import (
 )
 
 router = APIRouter(tags=["Firewall Inspection"])
+
+
+def _extract_message_text(content: Any) -> Optional[str]:
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: List[str] = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str):
+                parts.append(item["text"])
+            else:
+                raise AppError(
+                    422,
+                    "unsupported_content_type",
+                    "Only string and text content parts are supported.",
+                )
+        return "\n".join(parts)
+    raise AppError(422, "unsupported_content_type", "Unsupported message content format.")
 
 
 @router.get("/engine/status")
@@ -92,6 +116,7 @@ def inspect_output_endpoint(
         text=body.text,
         source="output_inspect",
         policy_id=body.policy_id,
+        override_fail_mode=body.fail_mode,
     )
     if result.decision == "REVIEW":
         response.status_code = 202
@@ -134,7 +159,6 @@ def guard_chat_endpoint(
 @router.post("/chat/completions")
 def openai_chat_completions_proxy(
     body: OpenAIChatCompletionsRequest,
-    response: Response,
     auth: AuthContext = Depends(require_permission("inspect:run")),
     db: Session = Depends(get_db),
 ):
@@ -143,13 +167,41 @@ def openai_chat_completions_proxy(
     Any app using the OpenAI SDK, LangChain, LlamaIndex, or Vercel AI SDK can set
     base_url to '<llm-guard-host>/v1' to protect both prompts and responses.
     """
-    system_parts = [m.content for m in body.messages if m.role == "system"]
-    user_parts = [m.content for m in body.messages if m.role == "user"]
-    combined_prompt = "\n\n".join(user_parts) if user_parts else body.messages[-1].content
+    system_parts: List[str] = []
+    inspectable_parts: List[str] = []
+    normalized_messages: List[Dict[str, Any]] = []
+
+    for m in body.messages:
+        text = _extract_message_text(m.content) or ""
+        msg_dict: Dict[str, Any] = {"role": m.role, "content": text if text or m.tool_calls is None else None}
+        if m.name:
+            msg_dict["name"] = m.name
+        if m.tool_calls is not None:
+            msg_dict["tool_calls"] = m.tool_calls
+        if m.tool_call_id is not None:
+            msg_dict["tool_call_id"] = m.tool_call_id
+        normalized_messages.append(msg_dict)
+
+        if m.role in ("system", "developer"):
+            if text:
+                system_parts.append(text)
+        elif m.role in ("user", "tool"):
+            if text:
+                inspectable_parts.append(text)
+        elif m.role == "assistant" and m.tool_calls:
+            inspectable_parts.append(json.dumps(m.tool_calls))
+
+    if not inspectable_parts:
+        fallback = _extract_message_text(body.messages[-1].content) or ""
+        if not fallback.strip():
+            raise AppError(422, "validation_error", "At least one non-empty message is required.")
+        combined_prompt = fallback
+    else:
+        combined_prompt = "\n\n".join(inspectable_parts)
+
     system_prompt = "\n\n".join(system_parts) if system_parts else None
 
     if len(combined_prompt) > 65536:
-        from core.errors import AppError
         raise AppError(
             413,
             "payload_too_large",
@@ -165,52 +217,140 @@ def openai_chat_completions_proxy(
         provider_credential_id=body.provider_credential_id,
         provider_name=body.provider,
         model=body.model,
+        source="chat_completions",
+        messages=normalized_messages,
+        temperature=body.temperature,
+        max_tokens=body.max_tokens,
+        tools=body.tools,
+        tool_choice=body.tool_choice,
     )
 
     decision = outcome["decision"]
-    response.headers["X-LLM-Guard-Decision"] = decision
-    response.headers["X-LLM-Guard-Category"] = str(outcome.get("primary_category", "benign"))
-    response.headers["X-LLM-Guard-Risk-Score"] = str(outcome.get("overall_risk_score", 0))
+    input_decision = outcome.get("input_decision", decision)
+    output_decision = outcome.get("output_decision")
+    headers = {
+        "X-LLM-Guard-Decision": decision,
+        "X-LLM-Guard-Input-Decision": str(input_decision),
+        "X-LLM-Guard-Output-Decision": str(output_decision or "NONE"),
+        "X-LLM-Guard-Category": str(outcome.get("primary_category", "benign")),
+        "X-LLM-Guard-Risk-Score": str(outcome.get("overall_risk_score", 0)),
+    }
 
-    if decision in ("BLOCK", "REVIEW"):
-        if body.block_status_mode == "http_403":
-            response.status_code = 403 if decision == "BLOCK" else 202
-        elif decision == "REVIEW":
-            response.status_code = 202
-        content = (
-            f"Request blocked by LLM Guard security firewall (category: {outcome.get('primary_category')})."
-            if decision == "BLOCK"
-            else "Request held for analyst safety review by LLM Guard."
-        )
+    status_code = 200
+    if decision == "REVIEW":
+        status_code = 202
+        if output_decision == "REVIEW":
+            content = "Response held for analyst safety review by LLM Guard."
+        else:
+            content = "Request held for analyst safety review by LLM Guard."
         finish_reason = "content_filter"
+        tool_calls = None
+    elif decision == "BLOCK":
+        if body.block_status_mode == "http_403":
+            status_code = 403
+        if output_decision == "BLOCK":
+            content = (
+                f"Response blocked by LLM Guard output safety check "
+                f"(category: {outcome.get('output_category') or outcome.get('primary_category')})."
+            )
+        else:
+            content = f"Request blocked by LLM Guard security firewall (category: {outcome.get('primary_category')})."
+        finish_reason = "content_filter"
+        tool_calls = None
     else:
-        content = outcome.get("response_text") or "Response blocked by LLM Guard output safety check."
-        finish_reason = "content_filter" if outcome.get("output_decision") == "BLOCK" else "stop"
+        tool_calls = outcome.get("tool_calls")
+        if outcome.get("response_text") is not None:
+            content = outcome["response_text"]
+        elif tool_calls:
+            content = ""
+        else:
+            content = "Response blocked by LLM Guard output safety check."
+        finish_reason = outcome.get("finish_reason", "stop")
 
-    return {
-        "id": f"chatcmpl-lg-{uuid.uuid4().hex[:16]}",
+    cmpl_id = f"chatcmpl-lg-{uuid.uuid4().hex[:16]}"
+    created_ts = int(time.time())
+    chosen_model = outcome.get("model") or body.model or "llm-guard-proxy"
+    guard_meta = {
+        "decision": decision,
+        "input_decision": input_decision,
+        "output_decision": output_decision,
+        "event_id": outcome.get("event_id"),
+        "input_event_id": outcome.get("input_event_id"),
+        "output_event_id": outcome.get("output_event_id"),
+        "request_id": outcome.get("request_id"),
+        "primary_category": outcome.get("primary_category"),
+        "severity": outcome.get("severity"),
+        "overall_risk_score": outcome.get("overall_risk_score"),
+        "llm_called": outcome.get("llm_called", False),
+        "engine_version": ENGINE_VERSION,
+    }
+
+    if body.stream and status_code in (200, 202):
+        def _sse_stream():
+            first_chunk = {
+                "id": cmpl_id,
+                "object": "chat.completion.chunk",
+                "created": created_ts,
+                "model": chosen_model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {
+                            "role": "assistant",
+                            "content": content,
+                            **({"tool_calls": tool_calls} if tool_calls else {}),
+                        },
+                        "finish_reason": None,
+                    }
+                ],
+            }
+            yield f"data: {json.dumps(first_chunk)}\n\n"
+            final_chunk = {
+                "id": cmpl_id,
+                "object": "chat.completion.chunk",
+                "created": created_ts,
+                "model": chosen_model,
+                "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
+                "llm_guard": guard_meta,
+            }
+            yield f"data: {json.dumps(final_chunk)}\n\n"
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(
+            _sse_stream(),
+            status_code=status_code,
+            media_type="text/event-stream",
+            headers=headers,
+        )
+
+    message_obj: Dict[str, Any] = {"role": "assistant", "content": content}
+    if tool_calls:
+        message_obj["tool_calls"] = tool_calls
+
+    prompt_tokens = outcome.get("prompt_tokens", 0)
+    completion_tokens = outcome.get("completion_tokens", 0)
+    total_tokens = outcome.get("tokens_used", prompt_tokens + completion_tokens)
+
+    payload = {
+        "id": cmpl_id,
         "object": "chat.completion",
-        "created": int(time.time()),
-        "model": outcome.get("model") or body.model or "llm-guard-proxy",
+        "created": created_ts,
+        "model": chosen_model,
         "choices": [
             {
                 "index": 0,
-                "message": {"role": "assistant", "content": content},
+                "message": message_obj,
                 "finish_reason": finish_reason,
             }
         ],
-        "llm_guard": {
-            "decision": decision,
-            "event_id": outcome.get("event_id"),
-            "request_id": outcome.get("request_id"),
-            "primary_category": outcome.get("primary_category"),
-            "severity": outcome.get("severity"),
-            "overall_risk_score": outcome.get("overall_risk_score"),
-            "llm_called": outcome.get("llm_called", False),
-            "output_decision": outcome.get("output_decision"),
-            "engine_version": ENGINE_VERSION,
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
         },
+        "llm_guard": guard_meta,
     }
+    return JSONResponse(status_code=status_code, content=payload, headers=headers)
 
 
 @router.post("/playground/analyze")
@@ -230,6 +370,7 @@ def playground_analyze_endpoint(
             text=body.text,
             source="playground",
             policy_id=body.policy_id,
+            override_fail_mode=body.fail_mode,
         )
     else:
         result, event = inspect_input_pipeline(

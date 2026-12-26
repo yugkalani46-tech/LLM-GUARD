@@ -45,6 +45,7 @@ app.add_middleware(
         "Authorization",
         "Content-Type",
         "X-API-Key",
+        "X-CSRF-Token",
         "X-Workspace-ID",
         "X-Request-ID",
         "Idempotency-Key",

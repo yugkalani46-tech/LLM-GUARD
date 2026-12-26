@@ -1,7 +1,9 @@
 import hashlib
+import hmac
 import ipaddress
 import secrets
 import socket
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
@@ -12,12 +14,13 @@ from argon2 import PasswordHasher, Type as Argon2Type
 from argon2.exceptions import VerifyMismatchError
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import Depends, Header, Request
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from core.config import get_settings
 from core.database import get_db
 from core.errors import AppError
-from models.entities import ApiKey, Membership, RefreshToken, User
+from models.entities import ApiKey, Membership, RefreshToken, User, VerificationToken
 
 _argon2 = PasswordHasher(
     time_cost=3,
@@ -107,6 +110,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
     },
 }
 
+ALL_VALID_SCOPES: set[str] = set().union(*ROLE_PERMISSIONS.values())
+
 
 @dataclass
 class AuthContext:
@@ -121,7 +126,7 @@ class AuthContext:
 
     def has_permission(self, perm: str) -> bool:
         if self.auth_type == "api_key":
-            return perm in self.scopes or "*" in self.scopes
+            return perm in self.scopes
         return perm in ROLE_PERMISSIONS.get(self.role, set())
 
 
@@ -140,6 +145,12 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _hash_otp(row_id: str, user_id: str, purpose: str, otp: str) -> str:
+    settings = get_settings()
+    msg = f"{row_id}:{user_id}:{purpose}:{otp}".encode("utf-8")
+    return hmac.new(settings.JWT_SECRET.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
 
 def hash_api_key(raw_key: str) -> str:
@@ -174,46 +185,64 @@ def decrypt_secret(ciphertext: str) -> str:
         raise AppError(500, "credential_decrypt_failed", "Stored provider credential could not be decrypted.") from exc
 
 
-def validate_external_url(url: str) -> str:
-    """SSRF protection for user-supplied LLM provider base URLs."""
-    parsed = urlparse(url.strip())
+def _assert_public_ip(ip_str: str) -> None:
+    clean_ip = ip_str.split("%", 1)[0]
+    ip_obj = ipaddress.ip_address(clean_ip)
+    mapped = getattr(ip_obj, "ipv4_mapped", None)
+    if mapped is not None:
+        _assert_public_ip(str(mapped))
+    if (
+        not ip_obj.is_global
+        or ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    ):
+        raise AppError(400, "ssrf_blocked", "Private, loopback, or link-local IP addresses are not permitted.")
+
+
+def validate_external_url(url: str, resolve_dns: bool = False) -> str:
+    """SSRF & DNS-rebinding protection for user-supplied LLM provider base URLs."""
+    raw = url.strip()
+    parsed = urlparse(raw)
     settings = get_settings()
     allowed_schemes = ("https",) if settings.APP_ENV == "production" else ("https", "http")
     if parsed.scheme.lower() not in allowed_schemes:
         raise AppError(400, "invalid_provider_url", f"Provider URL scheme must be one of {allowed_schemes}.")
+    if parsed.username or parsed.password:
+        raise AppError(400, "invalid_provider_url", "Provider URL must not contain embedded credentials.")
     if not parsed.hostname:
         raise AppError(400, "invalid_provider_url", "Provider URL must include a valid hostname.")
 
-    host = parsed.hostname.lower()
-    if host in ("localhost", "localhost.localdomain", "metadata.google.internal"):
-        raise AppError(400, "ssrf_blocked", "Loopback or metadata hostnames are not permitted.")
-
-    def _check_ip(ip_str: str) -> None:
-        ip_obj = ipaddress.ip_address(ip_str)
-        if (
-            ip_obj.is_private
-            or ip_obj.is_loopback
-            or ip_obj.is_link_local
-            or ip_obj.is_multicast
-            or ip_obj.is_reserved
-            or ip_obj.is_unspecified
-        ):
-            raise AppError(400, "ssrf_blocked", "Private, loopback, or link-local IP addresses are not permitted.")
+    host = parsed.hostname.lower().rstrip(".")
+    if not host or host in (
+        "localhost",
+        "localhost.localdomain",
+        "metadata",
+        "metadata.google.internal",
+        "169.254.169.254",
+    ) or host.endswith(".local") or host.endswith(".internal"):
+        raise AppError(400, "ssrf_blocked", "Loopback, local, or metadata hostnames are not permitted.")
 
     try:
-        _check_ip(host)
+        _assert_public_ip(host)
     except ValueError:
         try:
-            infos = socket.getaddrinfo(host, None)
+            port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            if not infos and resolve_dns:
+                raise AppError(400, "ssrf_dns_failed", "Provider hostname did not resolve to any address.")
             for info in infos:
-                _check_ip(info[4][0])
+                _assert_public_ip(info[4][0])
         except AppError:
             raise
-        except socket.gaierror:
-            # Hostname cannot be resolved in offline/restricted env; scheme/host checks still apply
-            pass
+        except socket.gaierror as exc:
+            if resolve_dns:
+                raise AppError(400, "ssrf_dns_failed", "Provider hostname DNS resolution failed.") from exc
 
-    return url.strip().rstrip("/")
+    return raw.rstrip("/")
 
 
 def create_access_token(user_id: str, email: str, workspace_id: str) -> str:
@@ -245,6 +274,7 @@ def issue_refresh_token(db: Session, user_id: str, workspace_id: str) -> tuple[s
 
 
 def rotate_refresh_token(db: Session, raw_token: str) -> tuple[RefreshToken, str, RefreshToken]:
+    now = datetime.now(timezone.utc)
     token_hash = hash_token(raw_token.strip())
     existing = db.query(RefreshToken).filter(RefreshToken.token_hash == token_hash).first()
     if not existing:
@@ -254,15 +284,29 @@ def rotate_refresh_token(db: Session, raw_token: str) -> tuple[RefreshToken, str
         db.query(RefreshToken).filter(
             RefreshToken.user_id == existing.user_id,
             RefreshToken.revoked_at.is_(None),
-        ).update({"revoked_at": datetime.now(timezone.utc)})
+        ).update({"revoked_at": now})
         db.commit()
         raise AppError(401, "refresh_token_revoked", "Refresh token was revoked; all sessions invalidated.")
-    if existing.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+    exp = existing.expires_at.replace(tzinfo=timezone.utc) if existing.expires_at.tzinfo is None else existing.expires_at
+    if exp < now:
         raise AppError(401, "refresh_token_expired", "Refresh token has expired.")
 
     new_raw, new_row = issue_refresh_token(db, existing.user_id, existing.workspace_id)
-    existing.revoked_at = datetime.now(timezone.utc)
-    existing.replaced_by_id = new_row.id
+    # Atomic compare-and-swap revocation to prevent concurrent refresh-token reuse race
+    res = db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == existing.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now, replaced_by_id=new_row.id)
+    )
+    if res.rowcount != 1:
+        db.rollback()
+        db.query(RefreshToken).filter(
+            RefreshToken.user_id == existing.user_id,
+            RefreshToken.revoked_at.is_(None),
+        ).update({"revoked_at": now})
+        db.commit()
+        raise AppError(401, "refresh_token_revoked", "Refresh token was already used; all sessions invalidated.")
+
     db.flush()
     return existing, new_raw, new_row
 
@@ -275,11 +319,117 @@ def revoke_refresh_token(db: Session, raw_token: str) -> None:
         db.commit()
 
 
+def generate_otp_code() -> str:
+    """Cryptographically unpredictable 6-digit OTP code."""
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def issue_otp_token(db: Session, user_id: str, purpose: str) -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+
+    # 1. Enforce resend cooldown across the most recent OTP issued for this user+purpose
+    latest = (
+        db.query(VerificationToken)
+        .filter(
+            VerificationToken.user_id == user_id,
+            VerificationToken.purpose == purpose,
+        )
+        .order_by(VerificationToken.created_at.desc())
+        .first()
+    )
+    if latest:
+        created = latest.created_at.replace(tzinfo=timezone.utc) if latest.created_at.tzinfo is None else latest.created_at
+        elapsed = (now - created).total_seconds()
+        if elapsed < settings.OTP_RESEND_COOLDOWN_SECONDS:
+            wait_sec = max(1, int(settings.OTP_RESEND_COOLDOWN_SECONDS - elapsed))
+            raise AppError(
+                429,
+                "otp_cooldown",
+                f"Please wait {wait_sec} seconds before requesting a new verification code.",
+                details={"retry_after_seconds": wait_sec},
+            )
+
+    # 2. Invalidate any previous unused OTPs for this user and purpose
+    db.query(VerificationToken).filter(
+        VerificationToken.user_id == user_id,
+        VerificationToken.purpose == purpose,
+        VerificationToken.used_at.is_(None),
+    ).update({"used_at": now})
+
+    row_id = str(uuid.uuid4())
+    otp = generate_otp_code()
+    token_hash = _hash_otp(row_id, user_id, purpose, otp)
+    db.add(
+        VerificationToken(
+            id=row_id,
+            user_id=user_id,
+            purpose=purpose,
+            token_hash=token_hash,
+            attempts=0,
+            max_attempts=settings.OTP_MAX_ATTEMPTS,
+            expires_at=now + timedelta(seconds=settings.OTP_EXPIRY_SECONDS),
+        )
+    )
+    db.flush()
+    return otp
+
+
+def verify_otp_token(db: Session, user_id: str, purpose: str, otp_input: str) -> VerificationToken:
+    now = datetime.now(timezone.utc)
+    row = (
+        db.query(VerificationToken)
+        .filter(
+            VerificationToken.user_id == user_id,
+            VerificationToken.purpose == purpose,
+            VerificationToken.used_at.is_(None),
+        )
+        .order_by(VerificationToken.created_at.desc())
+        .first()
+    )
+    if not row:
+        raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
+
+    exp = row.expires_at.replace(tzinfo=timezone.utc) if row.expires_at.tzinfo is None else row.expires_at
+    if exp < now:
+        row.used_at = now
+        db.commit()
+        raise AppError(400, "expired_otp", "Verification code has expired. Please request a new one.")
+
+    if row.attempts >= row.max_attempts:
+        row.used_at = now
+        db.commit()
+        raise AppError(429, "otp_max_attempts", "Maximum verification attempts exceeded. Please request a new code.")
+
+    expected_hash = _hash_otp(row.id, user_id, purpose, otp_input.strip())
+    if not hmac.compare_digest(row.token_hash, expected_hash):
+        row.attempts += 1
+        if row.attempts >= row.max_attempts:
+            row.used_at = now
+            db.commit()
+            raise AppError(
+                429,
+                "otp_max_attempts",
+                "Maximum verification attempts exceeded. Please request a new code.",
+            )
+        db.commit()
+        raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
+
+    row.used_at = now
+    db.flush()
+    return row
+
+
 def decode_access_token(token: str) -> dict:
     settings = get_settings()
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
-        if payload.get("type") not in (None, "access"):
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp", "sub", "type"]},
+        )
+        if payload.get("type") != "access":
             raise AppError(401, "invalid_token", "Invalid token type.")
         return payload
     except jwt.ExpiredSignatureError as exc:
@@ -300,11 +450,27 @@ def get_auth_context(
         api_key = db.query(ApiKey).filter(ApiKey.key_hash == key_hash).first()
         if not api_key or api_key.revoked_at is not None:
             raise AppError(401, "invalid_api_key", "API key is invalid or revoked.")
-        if api_key.expires_at and api_key.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
-            raise AppError(401, "expired_api_key", "API key has expired.")
-        api_key.last_used_at = datetime.now(timezone.utc)
-        db.commit()
-        scopes = set(api_key.scopes or ["inspect:run"])
+        now = datetime.now(timezone.utc)
+        if api_key.expires_at:
+            exp = api_key.expires_at.replace(tzinfo=timezone.utc) if api_key.expires_at.tzinfo is None else api_key.expires_at
+            if exp < now:
+                raise AppError(401, "expired_api_key", "API key has expired.")
+        if x_workspace_id and x_workspace_id.strip() != api_key.workspace_id:
+            raise AppError(403, "workspace_access_denied", "API key is not valid for the requested workspace.")
+
+        should_touch = api_key.last_used_at is None or (
+            now - (
+                api_key.last_used_at.replace(tzinfo=timezone.utc)
+                if api_key.last_used_at.tzinfo is None
+                else api_key.last_used_at
+            )
+        ).total_seconds() >= 60
+        if should_touch:
+            api_key.last_used_at = now
+            db.commit()
+
+        raw_scopes = set(api_key.scopes or ["inspect:run"])
+        scopes = raw_scopes & ALL_VALID_SCOPES
         return AuthContext(
             workspace_id=api_key.workspace_id,
             auth_type="api_key",
@@ -323,9 +489,13 @@ def get_auth_context(
         payload = decode_access_token(bearer_token)
         user_id = payload.get("sub")
         ws_id = x_workspace_id or payload.get("ws")
-        user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
+        user = (
+            db.query(User)
+            .filter(User.id == user_id, User.is_active.is_(True), User.email_verified.is_(True))
+            .first()
+        )
         if not user:
-            raise AppError(401, "user_not_found", "User account is inactive or missing.")
+            raise AppError(401, "user_not_found", "User account is inactive, unverified, or missing.")
 
         membership_q = db.query(Membership).filter(Membership.user_id == user.id)
         membership = (

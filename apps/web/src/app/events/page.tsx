@@ -59,6 +59,7 @@ export default function EventsPage() {
   const [search, setSearch] = useState("");
   const [decisionFilter, setDecisionFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
+  const [directionFilter, setDirectionFilter] = useState("");
   const [selectedEvent, setSelectedEvent] = useState<EventDetail | null>(null);
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +69,7 @@ export default function EventsPage() {
     if (search.trim()) params.set("search", search.trim());
     if (decisionFilter) params.set("decision", decisionFilter);
     if (severityFilter) params.set("severity", severityFilter);
+    if (directionFilter) params.set("direction", directionFilter);
     if (cursor) params.set("cursor", cursor);
 
     const res = await apiFetch<{ items: EventRow[]; next_cursor: string | null }>(
@@ -75,7 +77,7 @@ export default function EventsPage() {
     );
     setEvents((prev) => (cursor ? [...prev, ...res.items] : res.items));
     setNextCursor(res.next_cursor);
-  }, [search, decisionFilter, severityFilter]);
+  }, [search, decisionFilter, severityFilter, directionFilter]);
 
   const loadReviews = useCallback(async () => {
     const res = await apiFetch<{ items: ReviewRow[] }>("/v1/reviews?status=all");
@@ -186,6 +188,16 @@ export default function EventsPage() {
               />
             </div>
             <select
+              aria-label="Filter by direction"
+              value={directionFilter}
+              onChange={(e) => setDirectionFilter(e.target.value)}
+              className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 text-xs"
+            >
+              <option value="">All Directions</option>
+              <option value="input">Input</option>
+              <option value="output">Output</option>
+            </select>
+            <select
               aria-label="Filter by decision"
               value={decisionFilter}
               onChange={(e) => setDecisionFilter(e.target.value)}
@@ -220,6 +232,7 @@ export default function EventsPage() {
                   <tr>
                     <th className="py-2 pr-3">Timestamp</th>
                     <th className="py-2 pr-3">Request ID</th>
+                    <th className="py-2 pr-3">Direction</th>
                     <th className="py-2 pr-3">Category</th>
                     <th className="py-2 pr-3">Severity</th>
                     <th className="py-2 pr-3">Decision</th>
@@ -238,6 +251,7 @@ export default function EventsPage() {
                         {new Date(ev.created_at).toLocaleString()}
                       </td>
                       <td className="py-2.5 pr-3 font-mono text-slate-300">{ev.request_id.slice(0, 8)}</td>
+                      <td className="py-2.5 pr-3 font-mono uppercase text-[11px] text-slate-400">{ev.direction}</td>
                       <td className="py-2.5 pr-3 font-mono text-slate-300">{ev.primary_category}</td>
                       <td className="py-2.5 pr-3"><SeverityBadge severity={ev.severity} /></td>
                       <td className="py-2.5 pr-3"><DecisionBadge decision={ev.decision} /></td>

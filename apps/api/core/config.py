@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "LLM Guard"
     APP_ENV: str = "production"  # development | test | production
-    ENGINE_VERSION: str = "1.0.0"
+    ENGINE_VERSION: str = "2.0.0"
     LOG_LEVEL: str = "INFO"
 
     # Built-in SQLite by default; PostgreSQL also supported via DATABASE_URL
@@ -28,6 +28,22 @@ class Settings(BaseSettings):
 
     # 32-byte URL-safe base64 key (Fernet) for encrypting stored provider credentials
     CREDENTIAL_ENCRYPTION_KEY: str = ""
+
+    # OTP & Email Verification
+    OTP_EXPIRY_SECONDS: int = 300
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_RESEND_COOLDOWN_SECONDS: int = 60
+
+    EMAIL_PROVIDER: str = "none"  # none | brevo | resend | smtp
+    EMAIL_API_KEY: str = ""
+    EMAIL_FROM: str = ""
+    BREVO_API_KEY: str = ""
+    BREVO_SENDER_EMAIL: str = ""
+    BREVO_SENDER_NAME: str = "LLM GUARD"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
 
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,https://llmsecure-alpha.vercel.app"
 
@@ -60,11 +76,32 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET must be at least 32 characters.")
 
         if not self.CREDENTIAL_ENCRYPTION_KEY:
-            import base64
-            import hashlib
-            # Derive deterministic valid Fernet key from JWT_SECRET when not explicitly set
-            digest = hashlib.sha256(self.JWT_SECRET.encode("utf-8")).digest()
-            self.CREDENTIAL_ENCRYPTION_KEY = base64.urlsafe_b64encode(digest).decode("ascii")
+            if self.APP_ENV in ("development", "test"):
+                import base64
+                import hashlib
+                digest = hashlib.sha256(self.JWT_SECRET.encode("utf-8")).digest()
+                self.CREDENTIAL_ENCRYPTION_KEY = base64.urlsafe_b64encode(digest).decode("ascii")
+            else:
+                raise ValueError("CREDENTIAL_ENCRYPTION_KEY must be set via environment variable.")
+
+        # Strict email provider enforcement in production (no fake fallbacks)
+        if self.APP_ENV == "production":
+            if self.EMAIL_PROVIDER not in ("brevo", "resend", "smtp"):
+                raise ValueError(
+                    "Production mode requires a configured EMAIL_PROVIDER (brevo, resend, or smtp)."
+                )
+            if self.EMAIL_PROVIDER == "brevo" and (not self.BREVO_API_KEY or not self.BREVO_SENDER_EMAIL):
+                raise ValueError(
+                    "EMAIL_PROVIDER=brevo requires BREVO_API_KEY and BREVO_SENDER_EMAIL in production."
+                )
+            if self.EMAIL_PROVIDER == "resend" and (not self.EMAIL_API_KEY or not self.EMAIL_FROM):
+                raise ValueError(
+                    "EMAIL_PROVIDER=resend requires EMAIL_API_KEY and EMAIL_FROM in production."
+                )
+            if self.EMAIL_PROVIDER == "smtp" and (not self.SMTP_HOST or not self.EMAIL_FROM):
+                raise ValueError(
+                    "EMAIL_PROVIDER=smtp requires SMTP_HOST and EMAIL_FROM in production."
+                )
 
         return self
 

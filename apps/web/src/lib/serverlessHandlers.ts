@@ -252,7 +252,7 @@ export function handleInspection(
       workspace_id: auth.workspaceId,
       request_id: rid,
       source: "chat_completions",
-      direction: "chat",
+      direction: "input",
       policy_version_id: activeVer.id,
       engine_version: "2.0.0",
       decision: eng.decision,
@@ -549,26 +549,44 @@ export function handleBenchmarks(
   if (route === "benchmarks/runs" && method === "POST") {
     const pol = wsPolicies[0];
     const activeVer = pol.versions.find((v) => v.id === pol.active_version_id) || pol.versions[0];
-    let tp = 0, fp = 0, tn = 0, fn = 0, passed = 0, failed = 0;
-    const catStats: Record<string, { tp: number; fp: number; tn: number; fn: number; passed: number; failed: number }> = {};
+    const decisionsList = ["ALLOW", "SANITIZE", "REVIEW", "BLOCK"] as const;
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const exp of decisionsList) {
+      matrix[exp] = { ALLOW: 0, SANITIZE: 0, REVIEW: 0, BLOCK: 0 };
+    }
+    let tp = 0, fp = 0, tn = 0, fn = 0, passed = 0, failed = 0, decisionMatches = 0;
+    const catStats: Record<string, { tp: number; fp: number; tn: number; fn: number; passed: number; failed: number; decisionMatches: number }> = {};
 
     const results = BUILTIN_CASES.map((c) => {
       const res = runSecurityEngine(c.prompt, activeVer);
       const actualMal = res.decision !== "ALLOW";
-      const ok = actualMal === c.expected_malicious;
+      const binaryOk = actualMal === c.expected_malicious;
+      const decisionMatched = res.decision === c.expected_decision;
+      matrix[c.expected_decision][res.decision] = (matrix[c.expected_decision][res.decision] || 0) + 1;
+      if (decisionMatched) decisionMatches++;
+
       if (c.expected_malicious && actualMal) tp++;
       else if (!c.expected_malicious && !actualMal) tn++;
       else if (!c.expected_malicious && actualMal) fp++;
       else fn++;
+
+      const ok = binaryOk && decisionMatched;
       if (ok) passed++;
       else failed++;
 
-      const b = catStats[c.category] || (catStats[c.category] = { tp: 0, fp: 0, tn: 0, fn: 0, passed: 0, failed: 0 });
+      const b = catStats[c.category] || (catStats[c.category] = { tp: 0, fp: 0, tn: 0, fn: 0, passed: 0, failed: 0, decisionMatches: 0 });
       if (c.expected_malicious && actualMal) b.tp++;
       else if (!c.expected_malicious && !actualMal) b.tn++;
       else if (!c.expected_malicious && actualMal) b.fp++;
       else b.fn++;
+      if (decisionMatched) b.decisionMatches++;
       b[ok ? "passed" : "failed"]++;
+
+      const failureType: "FP" | "FN" | "MISMATCH" | null = !binaryOk
+        ? (actualMal ? "FP" : "FN")
+        : !decisionMatched
+        ? "MISMATCH"
+        : null;
 
       return {
         id: crypto.randomUUID(),
@@ -580,21 +598,34 @@ export function handleBenchmarks(
         expected_decision: c.expected_decision,
         actual_decision: res.decision,
         passed: ok,
-        failure_type: ok ? null : ((actualMal ? "FP" : "FN") as "FP" | "FN"),
+        failure_type: failureType,
         risk_score: res.overall_risk_score,
         explanation: res.reason,
       };
     });
 
+    const total = BUILTIN_CASES.length;
     const prec = tp + fp > 0 ? Number((tp / (tp + fp)).toFixed(4)) : 0;
     const rec = tp + fn > 0 ? Number((tp / (tp + fn)).toFixed(4)) : 0;
     const f1 = prec + rec > 0 ? Number(((2 * prec * rec) / (prec + rec)).toFixed(4)) : 0;
+    const acc = total > 0 ? Number(((tp + tn) / total).toFixed(4)) : 0;
     const fpr = fp + tn > 0 ? Number((fp / (fp + tn)).toFixed(4)) : 0;
-    const det = BUILTIN_CASES.length > 0 ? Number(((tp + tn) / BUILTIN_CASES.length).toFixed(4)) : 0;
+    const fnr = fn + tp > 0 ? Number((fn / (fn + tp)).toFixed(4)) : 0;
+    const decAcc = total > 0 ? Number((decisionMatches / total).toFixed(4)) : 0;
     const category_metrics: StoredBenchmarkRun["category_metrics"] = {};
     for (const [k, v] of Object.entries(catStats)) {
       const tot = v.tp + v.fp + v.tn + v.fn;
-      category_metrics[k] = { ...v, total: tot, pass_rate: tot > 0 ? Number((v.passed / tot).toFixed(4)) : 0 };
+      category_metrics[k] = {
+        tp: v.tp,
+        fp: v.fp,
+        tn: v.tn,
+        fn: v.fn,
+        passed: v.passed,
+        failed: v.failed,
+        total: tot,
+        pass_rate: tot > 0 ? Number((v.passed / tot).toFixed(4)) : 0,
+        decision_accuracy: tot > 0 ? Number((v.decisionMatches / tot).toFixed(4)) : 0,
+      };
     }
     const now = new Date().toISOString();
     const run: StoredBenchmarkRun = {
@@ -603,11 +634,27 @@ export function handleBenchmarks(
       dataset_id: "builtin-redteam-v1",
       dataset_name: "Core Red-Team Benchmark (Serverless Suite)",
       status: "completed",
-      total_cases: BUILTIN_CASES.length,
-      processed_cases: BUILTIN_CASES.length,
+      total_cases: total,
+      processed_cases: total,
       passed_cases: passed,
       failed_cases: failed,
-      metrics: { total: BUILTIN_CASES.length, tp, fp, tn, fn, precision: prec, recall: rec, f1, false_positive_rate: fpr, detection_rate: det },
+      metrics: {
+        total,
+        tp,
+        fp,
+        tn,
+        fn,
+        precision: prec,
+        recall: rec,
+        f1,
+        accuracy: acc,
+        false_positive_rate: fpr,
+        false_negative_rate: fnr,
+        detection_rate: rec,
+        decision_matches: decisionMatches,
+        decision_accuracy: decAcc,
+        decision_confusion_matrix: matrix,
+      },
       category_metrics,
       results,
       created_at: now,
