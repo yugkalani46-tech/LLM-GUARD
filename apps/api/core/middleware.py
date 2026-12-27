@@ -149,6 +149,9 @@ class RedisSlidingWindowRateLimiter:
             logger.error("Redis rate limiter error: %s", type(exc).__name__)
             raise RateLimitBackendUnavailable("Distributed rate-limit backend is unavailable.") from exc
 
+    def ping(self) -> bool:
+        return bool(self._client.ping())
+
     def reset(self) -> None:
         """Delete only keys belonging to this limiter's prefix (for test isolation)."""
         keys = list(self._client.scan_iter(match=f"{self.key_prefix}*"))
@@ -202,6 +205,22 @@ def build_rate_limiters(
 
 
 rate_limiter, login_rate_limiter = build_rate_limiters()
+
+
+def check_redis_health() -> tuple[bool, str]:
+    """Return (ok, status_label) for the configured distributed Redis backend."""
+    current_settings = get_settings()
+    if not current_settings.REDIS_URL:
+        if current_settings.APP_ENV == "production":
+            return False, "unconfigured"
+        return True, "skipped"
+    if isinstance(rate_limiter, RedisSlidingWindowRateLimiter):
+        try:
+            return (True, "ok") if rate_limiter.ping() else (False, "error")
+        except Exception as exc:
+            logger.error("Redis readiness ping failed: %s", type(exc).__name__)
+            return False, "error"
+    return False, "error"
 
 
 def _payload_too_large_response(max_bytes: int, rid: str) -> JSONResponse:

@@ -1,4 +1,5 @@
 import json
+import re
 import time
 import uuid
 from typing import Any, Dict, List, Optional
@@ -24,6 +25,194 @@ from services.firewall_service import (
 )
 
 router = APIRouter(tags=["Firewall Inspection"])
+
+
+_TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_VALID_JSON_SCHEMA_TYPES = {"object", "array", "string", "number", "integer", "boolean", "null"}
+_MAX_TOOLS_COUNT = 32
+_MAX_TOOL_SCHEMA_BYTES = 16384
+_MAX_TOTAL_TOOLS_BYTES = 32768
+_MAX_TOOL_CHOICE_BYTES = 4096
+_MAX_SCHEMA_DEPTH = 6
+_MAX_SCHEMA_PROPERTIES = 50
+_MAX_ENUM_VALUES = 100
+
+
+def _validate_json_schema(
+    schema: Any,
+    *,
+    depth: int,
+    state: Dict[str, Any],
+) -> None:
+    if not isinstance(schema, dict):
+        raise AppError(422, "invalid_tool_schema", "Tool parameter schema must be a JSON object.")
+    if depth > _MAX_SCHEMA_DEPTH:
+        raise AppError(
+            422,
+            "invalid_tool_schema",
+            f"Tool parameter schema exceeds maximum nesting depth of {_MAX_SCHEMA_DEPTH}.",
+        )
+    obj_id = id(schema)
+    active_ids = state["active_ids"]
+    if obj_id in active_ids:
+        raise AppError(422, "invalid_tool_schema", "Cyclic tool parameter schemas are not allowed.")
+    active_ids.add(obj_id)
+    try:
+        schema_type = schema.get("type")
+        if schema_type is not None:
+            if isinstance(schema_type, str):
+                if schema_type not in _VALID_JSON_SCHEMA_TYPES:
+                    raise AppError(422, "invalid_tool_schema", f"Invalid JSON Schema type: {schema_type}.")
+            elif isinstance(schema_type, list) and schema_type:
+                if not all(isinstance(t, str) and t in _VALID_JSON_SCHEMA_TYPES for t in schema_type):
+                    raise AppError(422, "invalid_tool_schema", "Invalid JSON Schema type union.")
+            else:
+                raise AppError(422, "invalid_tool_schema", "JSON Schema type must be a valid string or non-empty list.")
+
+        description = schema.get("description")
+        if description is not None and not isinstance(description, str):
+            raise AppError(422, "invalid_tool_schema", "JSON Schema description must be a string.")
+
+        properties = schema.get("properties")
+        if properties is not None:
+            if not isinstance(properties, dict):
+                raise AppError(422, "invalid_tool_schema", "JSON Schema properties must be an object.")
+            state["property_count"] += len(properties)
+            if state["property_count"] > _MAX_SCHEMA_PROPERTIES:
+                raise AppError(
+                    422,
+                    "invalid_tool_schema",
+                    f"Tool parameter schema exceeds maximum property count of {_MAX_SCHEMA_PROPERTIES}.",
+                )
+            for prop_name, prop_schema in properties.items():
+                if not isinstance(prop_name, str) or not prop_name.strip() or len(prop_name) > 128:
+                    raise AppError(422, "invalid_tool_schema", "JSON Schema property names must be non-empty strings (<=128 chars).")
+                _validate_json_schema(prop_schema, depth=depth + 1, state=state)
+
+        required = schema.get("required")
+        if required is not None:
+            if not isinstance(required, list) or not all(isinstance(r, str) and r.strip() for r in required):
+                raise AppError(422, "invalid_tool_schema", "JSON Schema required must be a list of non-empty strings.")
+            if len(set(required)) != len(required):
+                raise AppError(422, "invalid_tool_schema", "JSON Schema required must not contain duplicates.")
+
+        enum_vals = schema.get("enum")
+        if enum_vals is not None:
+            if not isinstance(enum_vals, list) or not enum_vals or len(enum_vals) > _MAX_ENUM_VALUES:
+                raise AppError(
+                    422,
+                    "invalid_tool_schema",
+                    f"JSON Schema enum must be a non-empty list with at most {_MAX_ENUM_VALUES} entries.",
+                )
+
+        items = schema.get("items")
+        if items is not None:
+            if isinstance(items, dict):
+                _validate_json_schema(items, depth=depth + 1, state=state)
+            elif isinstance(items, list):
+                for entry in items:
+                    _validate_json_schema(entry, depth=depth + 1, state=state)
+            else:
+                raise AppError(422, "invalid_tool_schema", "JSON Schema items must be an object or array of objects.")
+
+        additional = schema.get("additionalProperties")
+        if additional is not None:
+            if isinstance(additional, dict):
+                _validate_json_schema(additional, depth=depth + 1, state=state)
+            elif not isinstance(additional, bool):
+                raise AppError(422, "invalid_tool_schema", "JSON Schema additionalProperties must be a boolean or object.")
+
+        for combinator in ("anyOf", "oneOf", "allOf"):
+            branches = schema.get(combinator)
+            if branches is not None:
+                if not isinstance(branches, list) or not branches:
+                    raise AppError(422, "invalid_tool_schema", f"JSON Schema {combinator} must be a non-empty list.")
+                for branch in branches:
+                    _validate_json_schema(branch, depth=depth + 1, state=state)
+    finally:
+        active_ids.discard(obj_id)
+
+
+def _validate_tool_definitions(tools: List[Dict[str, Any]]) -> str:
+    if len(tools) > _MAX_TOOLS_COUNT:
+        raise AppError(422, "invalid_tool_schema", f"At most {_MAX_TOOLS_COUNT} tool definitions are allowed.")
+    try:
+        serialized_all = json.dumps(tools)
+    except (TypeError, ValueError) as exc:
+        raise AppError(422, "invalid_tool_schema", "Tool definitions must be valid JSON.") from exc
+    if len(serialized_all.encode("utf-8")) > _MAX_TOTAL_TOOLS_BYTES:
+        raise AppError(
+            422,
+            "invalid_tool_schema",
+            f"Total tool definitions exceed {_MAX_TOTAL_TOOLS_BYTES} bytes.",
+        )
+
+    for tool in tools:
+        if not isinstance(tool, dict) or tool.get("type") != "function" or not isinstance(tool.get("function"), dict):
+            raise AppError(
+                422,
+                "invalid_tool_schema",
+                "Each tool entry must have type='function' and a function schema object.",
+            )
+        try:
+            serialized_one = json.dumps(tool)
+        except (TypeError, ValueError) as exc:
+            raise AppError(422, "invalid_tool_schema", "Tool definition must be valid JSON.") from exc
+        if len(serialized_one.encode("utf-8")) > _MAX_TOOL_SCHEMA_BYTES:
+            raise AppError(
+                422,
+                "invalid_tool_schema",
+                f"Each tool definition must not exceed {_MAX_TOOL_SCHEMA_BYTES} bytes.",
+            )
+        fn = tool["function"]
+        fn_name = fn.get("name")
+        if not isinstance(fn_name, str) or not _TOOL_NAME_RE.match(fn_name):
+            raise AppError(
+                422,
+                "invalid_tool_schema",
+                "Tool function name must be 1-64 characters matching [A-Za-z0-9_-].",
+            )
+        fn_desc = fn.get("description")
+        if fn_desc is not None and (not isinstance(fn_desc, str) or len(fn_desc) > 4096):
+            raise AppError(422, "invalid_tool_schema", "Tool function description must be a string (<=4096 chars).")
+        if "strict" in fn and not isinstance(fn["strict"], bool):
+            raise AppError(422, "invalid_tool_schema", "Tool function strict flag must be a boolean.")
+        if "parameters" in fn and fn["parameters"] is not None:
+            _validate_json_schema(fn["parameters"], depth=0, state={"property_count": 0, "active_ids": set()})
+
+    return serialized_all
+
+
+def _validate_tool_choice(tool_choice: Any) -> str:
+    if isinstance(tool_choice, str):
+        if tool_choice not in ("none", "auto", "required"):
+            raise AppError(
+                422,
+                "invalid_tool_schema",
+                "String tool_choice must be one of: 'none', 'auto', 'required'.",
+            )
+        return json.dumps(tool_choice)
+    if isinstance(tool_choice, dict):
+        try:
+            serialized = json.dumps(tool_choice)
+        except (TypeError, ValueError) as exc:
+            raise AppError(422, "invalid_tool_schema", "tool_choice must be valid JSON.") from exc
+        if len(serialized.encode("utf-8")) > _MAX_TOOL_CHOICE_BYTES:
+            raise AppError(422, "invalid_tool_schema", f"tool_choice exceeds {_MAX_TOOL_CHOICE_BYTES} bytes.")
+        fn = tool_choice.get("function")
+        if (
+            tool_choice.get("type") != "function"
+            or not isinstance(fn, dict)
+            or not isinstance(fn.get("name"), str)
+            or not _TOOL_NAME_RE.match(fn["name"])
+        ):
+            raise AppError(
+                422,
+                "invalid_tool_schema",
+                "Object tool_choice must specify type='function' and a valid function.name.",
+            )
+        return serialized
+    raise AppError(422, "invalid_tool_schema", "tool_choice must be a string or object.")
 
 
 def _extract_message_text(content: Any) -> Optional[str]:
@@ -208,36 +397,32 @@ def openai_chat_completions_proxy(
             if m.tool_calls:
                 inspectable_parts.append(json.dumps(m.tool_calls))
 
-    # Inspect caller-supplied tool definitions, schemas, and tool_choice before forwarding to provider
+    # Validate & inspect caller-supplied tool definitions, JSON Schemas, and tool_choice before forwarding
     if body.tools is not None:
-        for tool in body.tools:
-            if not isinstance(tool, dict) or tool.get("type") != "function" or not isinstance(tool.get("function"), dict):
-                raise AppError(
-                    422,
-                    "invalid_tool_schema",
-                    "Each tool entry must have type='function' and a function schema object.",
-                )
-            fn_name = tool["function"].get("name")
-            if not isinstance(fn_name, str) or not fn_name.strip():
-                raise AppError(
-                    422,
-                    "invalid_tool_schema",
-                    "Each tool function definition must include a non-empty string name.",
-                )
-        inspectable_parts.append(json.dumps(body.tools))
+        inspectable_parts.append(_validate_tool_definitions(body.tools))
 
     if body.tool_choice is not None:
-        inspectable_parts.append(json.dumps(body.tool_choice))
-
-    if not inspectable_parts:
-        fallback = _extract_message_text(body.messages[-1].content) or ""
-        if not fallback.strip():
-            raise AppError(422, "validation_error", "At least one non-empty message is required.")
-        combined_prompt = fallback
-    else:
-        combined_prompt = "\n\n".join(inspectable_parts)
+        inspectable_parts.append(_validate_tool_choice(body.tool_choice))
 
     system_prompt = "\n\n".join(system_parts) if system_parts else None
+    if system_prompt and len(system_prompt) > 65536:
+        raise AppError(
+            413,
+            "payload_too_large",
+            "Combined system/developer instructions exceed the 65,536-character inspection limit.",
+        )
+
+    if not inspectable_parts:
+        if system_prompt and system_prompt.strip():
+            # Ensure system-only requests are still inspected explicitly
+            combined_prompt = system_prompt
+        else:
+            fallback = _extract_message_text(body.messages[-1].content) or ""
+            if not fallback.strip():
+                raise AppError(422, "validation_error", "At least one non-empty message is required.")
+            combined_prompt = fallback
+    else:
+        combined_prompt = "\n\n".join(inspectable_parts)
 
     if len(combined_prompt) > 65536:
         raise AppError(

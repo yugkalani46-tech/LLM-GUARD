@@ -231,28 +231,44 @@ export default function DashboardPage() {
                       {pt.total} req ({pt.BLOCK} block · {pt.SANITIZE} sanitize · {pt.ALLOW} allow)
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded bg-[#1B212A] flex">
-                    <div
-                      className="bg-red-500"
-                      style={{ width: `${(pt.BLOCK / maxSeriesTotal) * 100}%` }}
-                      title={`BLOCK: ${pt.BLOCK}`}
-                    />
-                    <div
-                      className="bg-amber-500"
-                      style={{ width: `${(pt.SANITIZE / maxSeriesTotal) * 100}%` }}
-                      title={`SANITIZE: ${pt.SANITIZE}`}
-                    />
-                    <div
-                      className="bg-violet-500"
-                      style={{ width: `${(pt.REVIEW / maxSeriesTotal) * 100}%` }}
-                      title={`REVIEW: ${pt.REVIEW}`}
-                    />
-                    <div
-                      className="bg-emerald-500"
-                      style={{ width: `${(pt.ALLOW / maxSeriesTotal) * 100}%` }}
-                      title={`ALLOW: ${pt.ALLOW}`}
-                    />
-                  </div>
+                  <svg
+                    className="h-2.5 w-full overflow-hidden rounded bg-[#1B212A]"
+                    viewBox="0 0 100 10"
+                    preserveAspectRatio="none"
+                    role="img"
+                    aria-label={`${pt.date}: ${pt.BLOCK} block, ${pt.SANITIZE} sanitize, ${pt.REVIEW} review, ${pt.ALLOW} allow`}
+                  >
+                    {(() => {
+                      const wBlock = (pt.BLOCK / maxSeriesTotal) * 100;
+                      const wSanitize = (pt.SANITIZE / maxSeriesTotal) * 100;
+                      const wReview = (pt.REVIEW / maxSeriesTotal) * 100;
+                      const wAllow = (pt.ALLOW / maxSeriesTotal) * 100;
+                      return (
+                        <>
+                          {wBlock > 0 && (
+                            <rect x={0} y={0} width={wBlock} height={10} fill="#ef4444">
+                              <title>{`BLOCK: ${pt.BLOCK}`}</title>
+                            </rect>
+                          )}
+                          {wSanitize > 0 && (
+                            <rect x={wBlock} y={0} width={wSanitize} height={10} fill="#f59e0b">
+                              <title>{`SANITIZE: ${pt.SANITIZE}`}</title>
+                            </rect>
+                          )}
+                          {wReview > 0 && (
+                            <rect x={wBlock + wSanitize} y={0} width={wReview} height={10} fill="#8b5cf6">
+                              <title>{`REVIEW: ${pt.REVIEW}`}</title>
+                            </rect>
+                          )}
+                          {wAllow > 0 && (
+                            <rect x={wBlock + wSanitize + wReview} y={0} width={wAllow} height={10} fill="#10b981">
+                              <title>{`ALLOW: ${pt.ALLOW}`}</title>
+                            </rect>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </svg>
                 </div>
               ))}
             </div>
@@ -272,12 +288,21 @@ export default function DashboardPage() {
                     <span className="font-mono text-slate-300">{c.name}</span>
                     <span className="font-mono text-slate-400">{c.count}</span>
                   </div>
-                  <div className="h-2 w-full rounded bg-[#1B212A]">
-                    <div
-                      className="h-2 rounded bg-emerald-500"
-                      style={{ width: `${(c.count / maxCatCount) * 100}%` }}
+                  <svg
+                    className="h-2 w-full overflow-hidden rounded bg-[#1B212A]"
+                    viewBox="0 0 100 8"
+                    preserveAspectRatio="none"
+                    role="img"
+                    aria-label={`${c.name}: ${c.count}`}
+                  >
+                    <rect
+                      x={0}
+                      y={0}
+                      width={(c.count / maxCatCount) * 100}
+                      height={8}
+                      fill="#10b981"
                     />
-                  </div>
+                  </svg>
                 </div>
               ))}
             </div>

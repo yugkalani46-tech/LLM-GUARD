@@ -300,18 +300,27 @@ export default function PlaygroundPage() {
                       <span className="text-emerald-400">{result.ml_predicted_class}</span>
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded bg-[#1B212A]">
-                    <div
-                      className={`h-2 rounded transition-all ${
+                  <svg
+                    className="h-2 w-full overflow-hidden rounded bg-[#1B212A]"
+                    viewBox="0 0 100 8"
+                    preserveAspectRatio="none"
+                    role="img"
+                    aria-label={`ML threat probability ${(result.ml_threat_probability * 100).toFixed(1)}%`}
+                  >
+                    <rect
+                      x={0}
+                      y={0}
+                      width={Math.min(100, Math.round(result.ml_threat_probability * 100))}
+                      height={8}
+                      fill={
                         result.ml_threat_probability >= 0.8
-                          ? "bg-red-500"
+                          ? "#ef4444"
                           : result.ml_threat_probability >= 0.62
-                          ? "bg-amber-400"
-                          : "bg-emerald-500"
-                      }`}
-                      style={{ width: `${Math.min(100, Math.round(result.ml_threat_probability * 100))}%` }}
+                          ? "#fbbf24"
+                          : "#10b981"
+                      }
                     />
-                  </div>
+                  </svg>
                 </div>
               )}
 
@@ -323,12 +332,21 @@ export default function PlaygroundPage() {
                     {Object.entries(result.category_scores).map(([cat, score]) => (
                       <div key={cat} className="flex items-center gap-2 text-xs font-mono">
                         <span className="w-44 truncate text-slate-400">{cat}</span>
-                        <div className="flex-1 h-2 rounded bg-[#1B212A]">
-                          <div
-                            className={`h-2 rounded ${score >= 75 ? "bg-red-500" : score >= 50 ? "bg-orange-400" : "bg-amber-400"}`}
-                            style={{ width: `${score}%` }}
+                        <svg
+                          className="flex-1 h-2 overflow-hidden rounded bg-[#1B212A]"
+                          viewBox="0 0 100 8"
+                          preserveAspectRatio="none"
+                          role="img"
+                          aria-label={`${cat} risk score ${score}`}
+                        >
+                          <rect
+                            x={0}
+                            y={0}
+                            width={Math.max(0, Math.min(100, score))}
+                            height={8}
+                            fill={score >= 75 ? "#ef4444" : score >= 50 ? "#fb923c" : "#fbbf24"}
                           />
-                        </div>
+                        </svg>
                         <span className="w-8 text-right text-slate-200">{score}</span>
                       </div>
                     ))}

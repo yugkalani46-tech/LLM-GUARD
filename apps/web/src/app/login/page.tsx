@@ -160,12 +160,7 @@ export default function LoginPage() {
     <div className="relative mx-auto flex min-h-[calc(100vh-7rem)] max-w-6xl items-center justify-center py-6">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 opacity-30"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 20% 20%, rgba(16,185,129,0.14), transparent 45%), radial-gradient(circle at 80% 80%, rgba(16,185,129,0.08), transparent 40%), linear-gradient(to right, rgba(31,38,48,0.45) 1px, transparent 1px), linear-gradient(to bottom, rgba(31,38,48,0.45) 1px, transparent 1px)",
-          backgroundSize: "100% 100%, 100% 100%, 36px 36px, 36px 36px",
-        }}
+        className="pointer-events-none absolute inset-0 -z-10 opacity-30 lg-auth-backdrop"
       />
 
       <div className="grid w-full overflow-hidden rounded-2xl border border-[#1F2630] bg-[#0D1015]/95 shadow-2xl shadow-black/50 backdrop-blur-md lg:grid-cols-12">

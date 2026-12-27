@@ -254,14 +254,20 @@ def _sanitize_tool_calls(
 def _sanitize_conversation_messages(
     messages: List[Dict[str, Any]],
     policy_cfg: Any,
+    sanitize_system_roles: bool = True,
 ) -> List[Dict[str, Any]]:
-    """Sanitize user, tool, and assistant text plus assistant tool-call arguments when overall input decision is SANITIZE."""
+    """Sanitize conversation message text plus assistant tool-call arguments when input decision is SANITIZE."""
     sanitized_messages: List[Dict[str, Any]] = []
+    target_roles = (
+        ("system", "developer", "user", "tool", "assistant")
+        if sanitize_system_roles
+        else ("user", "tool", "assistant")
+    )
     for msg in messages:
         msg_copy = dict(msg)
         role = msg_copy.get("role")
         content = msg_copy.get("content")
-        if role in ("user", "tool", "assistant") and isinstance(content, str) and content:
+        if role in target_roles and isinstance(content, str) and content:
             msg_res = inspect_text(content, policy=policy_cfg, direction="input", engine_version=ENGINE_VERSION)
             if msg_res.decision == "SANITIZE" and msg_res.sanitized_text is not None:
                 msg_copy["content"] = msg_res.sanitized_text
@@ -273,6 +279,60 @@ def _sanitize_conversation_messages(
             )
         sanitized_messages.append(msg_copy)
     return sanitized_messages
+
+
+def _merge_inspection_results(
+    base_res: InspectionResult,
+    extra_res: InspectionResult,
+    policy_cfg: Any,
+) -> InspectionResult:
+    """Merge findings and policy decision from two input segments without downgrading fail-closed decisions."""
+    from engine.evaluator import _compute_scores, _evaluate_policy, _score_to_severity
+
+    seen = {
+        (f.rule_id, f.category, f.matched_label, f.span_start, f.span_end)
+        for f in base_res.findings
+    }
+    for f in extra_res.findings:
+        key = (f.rule_id, f.category, f.matched_label, f.span_start, f.span_end)
+        if key not in seen:
+            seen.add(key)
+            base_res.findings.append(f)
+
+    strongest_decision = base_res.decision
+    strongest_reason = base_res.reason
+    strongest_action = base_res.recommended_action
+    if DECISION_PRECEDENCE.get(extra_res.decision, 0) > DECISION_PRECEDENCE.get(strongest_decision, 0):
+        strongest_decision = extra_res.decision
+        strongest_reason = extra_res.reason
+        strongest_action = extra_res.recommended_action
+
+    if base_res.findings:
+        cat_scores, overall_score = _compute_scores(base_res.findings)
+        merged_decision, merged_reason, merged_action = _evaluate_policy(
+            base_res.findings, cat_scores, overall_score, policy_cfg
+        )
+        if DECISION_PRECEDENCE.get(strongest_decision, 0) > DECISION_PRECEDENCE.get(merged_decision, 0):
+            merged_decision = strongest_decision
+            merged_reason = strongest_reason
+            merged_action = strongest_action
+        base_res.category_scores = cat_scores
+        base_res.overall_risk_score = max(base_res.overall_risk_score, overall_score, extra_res.overall_risk_score)
+        base_res.severity = _score_to_severity(base_res.overall_risk_score)
+        base_res.primary_category = max(cat_scores, key=cat_scores.get) if cat_scores else "benign"
+        base_res.decision = merged_decision
+        base_res.reason = merged_reason
+        base_res.recommended_action = merged_action
+    else:
+        base_res.decision = strongest_decision
+        base_res.reason = strongest_reason
+        base_res.recommended_action = strongest_action
+        if extra_res.overall_risk_score > base_res.overall_risk_score:
+            base_res.overall_risk_score = extra_res.overall_risk_score
+            base_res.severity = _score_to_severity(base_res.overall_risk_score)
+            if extra_res.primary_category != "benign":
+                base_res.primary_category = extra_res.primary_category
+    return base_res
 
 
 def guard_chat_pipeline(
@@ -290,12 +350,13 @@ def guard_chat_pipeline(
     max_tokens: Optional[int] = None,
     tools: Optional[List[Dict[str, Any]]] = None,
     tool_choice: Optional[Any] = None,
+    system_prompt_is_caller_supplied: bool = True,
 ) -> Dict[str, Any]:
     """
     Full guarded chat lifecycle:
-    1. Inspect input
+    1. Inspect caller-supplied system/developer prompts AND user/conversation/tool input
     2. BLOCK or REVIEW -> never call LLM provider; persist input event
-    3. SANITIZE -> reinspect sanitized text before calling LLM
+    3. SANITIZE -> reinspect sanitized text (and system_prompt/messages) before calling LLM
     4. Call LLM provider
     5. Inspect LLM output (enforces BLOCK, REVIEW fail-closed, SANITIZE, ALLOW)
     6. Persist correlated input & output events with distinct direction & findings
@@ -308,6 +369,41 @@ def guard_chat_pipeline(
     rid = _effective_request_id()
 
     input_res = inspect_text(prompt, policy=policy_cfg, direction="input", engine_version=ENGINE_VERSION)
+    base_input_decision = input_res.decision
+    system_res: Optional[InspectionResult] = None
+    system_prompt_for_llm = system_prompt
+
+    # Trust boundary: caller-supplied system/developer instructions are ALWAYS inspected
+    if system_prompt and system_prompt_is_caller_supplied:
+        if len(system_prompt) > 65536:
+            input_res.decision = "BLOCK"
+            input_res.overall_risk_score = 100
+            input_res.severity = "critical"
+            input_res.primary_category = "prompt_injection"
+            input_res.reason = "Caller-supplied system prompt exceeded the 65,536-character inspection limit."
+            input_res.recommended_action = "Reject request immediately; system prompt exceeded safe inspection size."
+        else:
+            system_res = inspect_text(
+                system_prompt,
+                policy=policy_cfg,
+                direction="input",
+                engine_version=ENGINE_VERSION,
+            )
+            input_res = _merge_inspection_results(input_res, system_res, policy_cfg)
+
+    raw_input_for_event = (
+        f"[SYSTEM]\n{system_prompt}\n\n[USER]\n{prompt}"
+        if (system_prompt and system_prompt_is_caller_supplied)
+        else prompt
+    )
+    import hashlib as _input_hashlib
+
+    combined_input_hash = (
+        _input_hashlib.sha256(raw_input_for_event.encode("utf-8", errors="replace")).hexdigest()
+        if (system_prompt and system_prompt_is_caller_supplied)
+        else input_res.payload_hash
+    )
+    input_res.payload_hash = combined_input_hash
 
     if input_res.decision in ("BLOCK", "REVIEW"):
         outcome = "blocked" if input_res.decision == "BLOCK" else "held_for_review"
@@ -318,7 +414,7 @@ def guard_chat_pipeline(
             source=source,
             direction="input",
             policy_version_id=pv.id if pv else None,
-            raw_text=prompt,
+            raw_text=raw_input_for_event,
             llm_called=False,
             outcome=outcome,
             request_id=rid,
@@ -361,7 +457,111 @@ def guard_chat_pipeline(
     prompt_for_llm = prompt
     messages_for_llm = messages
     if input_res.decision == "SANITIZE":
-        if input_res.sanitized_text is None:
+        from engine.sanitizer import sanitize_text as _sanitize_input_text
+
+        merged_escalated_to_sanitize = base_input_decision == "ALLOW"
+
+        # 1. Sanitize & reinspect caller-supplied system prompt if needed (including merge-escalated SANITIZE)
+        if system_res is not None and (system_res.decision == "SANITIZE" or merged_escalated_to_sanitize):
+            if system_res.sanitized_text is None:
+                sys_candidate: Optional[str] = None
+            elif system_res.decision == "SANITIZE":
+                sys_candidate = system_res.sanitized_text
+            else:
+                sys_candidate, _ = _sanitize_input_text(system_prompt or "")
+            if sys_candidate is None:
+                event = _persist_event(
+                    db=db,
+                    workspace=workspace,
+                    result=input_res,
+                    source=source,
+                    direction="input",
+                    policy_version_id=pv.id if pv else None,
+                    raw_text=raw_input_for_event,
+                    llm_called=False,
+                    outcome="blocked_sanitize_missing",
+                    request_id=rid,
+                    commit=True,
+                )
+                return {
+                    "decision": "BLOCK",
+                    "input_decision": "BLOCK",
+                    "event_id": event.id,
+                    "input_event_id": event.id,
+                    "output_event_id": None,
+                    "request_id": event.request_id,
+                    "primary_category": input_res.primary_category,
+                    "severity": input_res.severity,
+                    "overall_risk_score": input_res.overall_risk_score,
+                    "llm_called": False,
+                    "response_text": None,
+                    "output_decision": None,
+                    "sanitized_input": None,
+                }
+            sys_reinspect = inspect_text(
+                sys_candidate,
+                policy=policy_cfg,
+                direction="input",
+                engine_version=ENGINE_VERSION,
+            )
+            sys_reinspect.payload_hash = combined_input_hash
+            if sys_reinspect.decision in ("BLOCK", "REVIEW"):
+                outcome = "blocked_after_sanitize" if sys_reinspect.decision == "BLOCK" else "held_for_review_after_sanitize"
+                event = _persist_event(
+                    db=db,
+                    workspace=workspace,
+                    result=sys_reinspect,
+                    source=source,
+                    direction="input",
+                    policy_version_id=pv.id if pv else None,
+                    raw_text=raw_input_for_event,
+                    llm_called=False,
+                    outcome=outcome,
+                    request_id=rid,
+                    commit=False,
+                )
+                if sys_reinspect.decision == "REVIEW":
+                    record_audit(
+                        db,
+                        workspace.id,
+                        None,
+                        "firewall",
+                        "firewall.input_held_for_review",
+                        "security_event",
+                        event.id,
+                        {
+                            "direction": "input",
+                            "request_id": rid,
+                            "category": sys_reinspect.primary_category,
+                            "risk_score": sys_reinspect.overall_risk_score,
+                        },
+                    )
+                db.commit()
+                db.refresh(event)
+                return {
+                    "decision": sys_reinspect.decision,
+                    "input_decision": sys_reinspect.decision,
+                    "event_id": event.id,
+                    "input_event_id": event.id,
+                    "output_event_id": None,
+                    "request_id": event.request_id,
+                    "primary_category": sys_reinspect.primary_category,
+                    "severity": sys_reinspect.severity,
+                    "overall_risk_score": sys_reinspect.overall_risk_score,
+                    "llm_called": False,
+                    "response_text": None,
+                    "output_decision": None,
+                    "sanitized_input": None,
+                }
+            system_prompt_for_llm = sys_candidate
+
+        # 2. If merge escalated base prompt from ALLOW -> SANITIZE, sanitize prompt explicitly before reinspection
+        if merged_escalated_to_sanitize:
+            sanitized_prompt, _ = _sanitize_input_text(prompt)
+            input_res.sanitized_text = sanitized_prompt
+
+        # 3. Sanitize & reinspect user/conversation prompt if it required sanitization
+        if input_res.sanitized_text is None and (system_res is None or system_res.decision != "SANITIZE"):
             event = _persist_event(
                 db=db,
                 workspace=workspace,
@@ -369,7 +569,7 @@ def guard_chat_pipeline(
                 source=source,
                 direction="input",
                 policy_version_id=pv.id if pv else None,
-                raw_text=prompt,
+                raw_text=raw_input_for_event,
                 llm_called=False,
                 outcome="blocked_sanitize_missing",
                 request_id=rid,
@@ -391,64 +591,70 @@ def guard_chat_pipeline(
                 "sanitized_input": None,
             }
 
-        # Reinspect sanitized input before forwarding to LLM
-        reinspect = inspect_text(
-            input_res.sanitized_text,
-            policy=policy_cfg,
-            direction="input",
-            engine_version=ENGINE_VERSION,
-        )
-        if reinspect.decision in ("BLOCK", "REVIEW"):
-            outcome = "blocked_after_sanitize" if reinspect.decision == "BLOCK" else "held_for_review_after_sanitize"
-            event = _persist_event(
-                db=db,
-                workspace=workspace,
-                result=reinspect,
-                source=source,
+        if input_res.sanitized_text is not None:
+            reinspect = inspect_text(
+                input_res.sanitized_text,
+                policy=policy_cfg,
                 direction="input",
-                policy_version_id=pv.id if pv else None,
-                raw_text=prompt,
-                llm_called=False,
-                outcome=outcome,
-                request_id=rid,
-                commit=False,
+                engine_version=ENGINE_VERSION,
             )
-            if reinspect.decision == "REVIEW":
-                record_audit(
-                    db,
-                    workspace.id,
-                    None,
-                    "firewall",
-                    "firewall.input_held_for_review",
-                    "security_event",
-                    event.id,
-                    {
-                        "direction": "input",
-                        "request_id": rid,
-                        "category": reinspect.primary_category,
-                        "risk_score": reinspect.overall_risk_score,
-                    },
+            reinspect.payload_hash = combined_input_hash
+            if reinspect.decision in ("BLOCK", "REVIEW"):
+                outcome = "blocked_after_sanitize" if reinspect.decision == "BLOCK" else "held_for_review_after_sanitize"
+                event = _persist_event(
+                    db=db,
+                    workspace=workspace,
+                    result=reinspect,
+                    source=source,
+                    direction="input",
+                    policy_version_id=pv.id if pv else None,
+                    raw_text=raw_input_for_event,
+                    llm_called=False,
+                    outcome=outcome,
+                    request_id=rid,
+                    commit=False,
                 )
-            db.commit()
-            db.refresh(event)
-            return {
-                "decision": reinspect.decision,
-                "input_decision": reinspect.decision,
-                "event_id": event.id,
-                "input_event_id": event.id,
-                "output_event_id": None,
-                "request_id": event.request_id,
-                "primary_category": reinspect.primary_category,
-                "severity": reinspect.severity,
-                "overall_risk_score": reinspect.overall_risk_score,
-                "llm_called": False,
-                "response_text": None,
-                "output_decision": None,
-                "sanitized_input": input_res.sanitized_text,
-            }
-        prompt_for_llm = input_res.sanitized_text
+                if reinspect.decision == "REVIEW":
+                    record_audit(
+                        db,
+                        workspace.id,
+                        None,
+                        "firewall",
+                        "firewall.input_held_for_review",
+                        "security_event",
+                        event.id,
+                        {
+                            "direction": "input",
+                            "request_id": rid,
+                            "category": reinspect.primary_category,
+                            "risk_score": reinspect.overall_risk_score,
+                        },
+                    )
+                db.commit()
+                db.refresh(event)
+                return {
+                    "decision": reinspect.decision,
+                    "input_decision": reinspect.decision,
+                    "event_id": event.id,
+                    "input_event_id": event.id,
+                    "output_event_id": None,
+                    "request_id": event.request_id,
+                    "primary_category": reinspect.primary_category,
+                    "severity": reinspect.severity,
+                    "overall_risk_score": reinspect.overall_risk_score,
+                    "llm_called": False,
+                    "response_text": None,
+                    "output_decision": None,
+                    "sanitized_input": input_res.sanitized_text,
+                }
+            prompt_for_llm = input_res.sanitized_text
+
         if messages is not None:
-            messages_for_llm = _sanitize_conversation_messages(messages, policy_cfg)
+            messages_for_llm = _sanitize_conversation_messages(
+                messages,
+                policy_cfg,
+                sanitize_system_roles=system_prompt_is_caller_supplied,
+            )
 
     # Resolve workspace provider credential (unless explicit mock in dev/test)
     cred = None
@@ -475,7 +681,7 @@ def guard_chat_pipeline(
     provider = get_llm_provider(provider_name=provider_name, credential=cred)
     llm_resp = provider.generate(
         prompt=prompt_for_llm,
-        system_prompt=system_prompt,
+        system_prompt=system_prompt_for_llm,
         model=model,
         messages=messages_for_llm,
         temperature=temperature,
@@ -632,7 +838,7 @@ def guard_chat_pipeline(
         source=source,
         direction="input",
         policy_version_id=pv.id if pv else None,
-        raw_text=prompt,
+        raw_text=raw_input_for_event,
         llm_called=True,
         outcome=input_outcome,
         request_id=rid,

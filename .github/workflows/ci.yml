@@ -1,5 +1,8 @@
 name: LLM Guard CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: ["main", "fix/**"]
@@ -120,3 +123,50 @@ jobs:
         run: |
           pip install --quiet pip-audit
           pip-audit -r apps/api/requirements.txt --progress-spinner off
+      - name: Trivy vulnerability scan (API image)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: llm-guard-api:ci
+          format: table
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+      - name: Trivy vulnerability scan (Web image)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: llm-guard-web:ci
+          format: table
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+      - name: Generate CycloneDX SBOM (API image)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: llm-guard-api:ci
+          format: cyclonedx
+          output: sbom-api.cdx.json
+      - name: Generate CycloneDX SBOM (Web image)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: llm-guard-web:ci
+          format: cyclonedx
+          output: sbom-web.cdx.json
+      - name: Upload SBOM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-guard-sboms
+          path: |
+            sbom-api.cdx.json
+            sbom-web.cdx.json
+          retention-days: 30
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

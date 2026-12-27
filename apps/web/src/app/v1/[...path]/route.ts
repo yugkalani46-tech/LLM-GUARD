@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { normalizeBackendUrl } from "@/lib/readiness";
 import { ALL_PERMISSIONS, loadStore, saveStore } from "@/lib/serverlessGuard";
 import {
   ensureWorkspacePolicies,
@@ -12,13 +13,10 @@ import {
   resolveAuth,
 } from "@/lib/serverlessHandlers";
 
-const BACKEND_URL = process.env.BACKEND_INTERNAL_URL;
+const BACKEND_URL = normalizeBackendUrl(process.env.BACKEND_INTERNAL_URL);
 
 async function proxyToBackend(req: NextRequest, segments: string[]): Promise<NextResponse> {
-  const base = BACKEND_URL!.startsWith("http")
-    ? BACKEND_URL!.replace(/\/+$/, "")
-    : `https://${BACKEND_URL!.replace(/\/+$/, "")}`;
-  const url = `${base}/v1/${segments.join("/")}${req.nextUrl.search}`;
+  const url = `${BACKEND_URL!}/v1/${segments.join("/")}${req.nextUrl.search}`;
   const headers = new Headers();
   req.headers.forEach((v, k) => {
     if (!["host", "connection", "content-length"].includes(k.toLowerCase())) {

@@ -19,7 +19,18 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "everysec",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -73,8 +84,8 @@ services:
       ALLOW_MOCK_PROVIDER: "false"
     networks:
       - internal
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     mem_limit: 512m
 
   web:
@@ -95,6 +106,7 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
 
 networks:
   internal:
