@@ -77,3 +77,69 @@ def test_guarded_wrapper_and_protect_decorator():
 
         safe_silent = GuardedLLMWrapper(client, lambda p: p, raise_on_block=False, refusal_message="Blocked!")
         assert safe_silent("bad prompt") == "Blocked!"
+
+
+def test_chat_completions_forwards_tools_temperature_max_tokens_and_handles_202():
+    import json
+
+    captured_payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/chat/completions":
+            body = json.loads(request.content.decode("utf-8"))
+            captured_payloads.append(body)
+            if body.get("model") == "review-model":
+                return httpx.Response(
+                    202,
+                    json={
+                        "id": "cmpl-rev",
+                        "object": "chat.completion",
+                        "choices": [{"index": 0, "message": {"role": "assistant", "content": "Held for review"}, "finish_reason": "content_filter"}],
+                        "llm_guard": {"decision": "REVIEW", "output_decision": "REVIEW"},
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "id": "cmpl-ok",
+                    "object": "chat.completion",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [{"id": "tc1", "type": "function", "function": {"name": "lookup", "arguments": "{}"}}],
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                },
+            )
+        return httpx.Response(404, json={"error": {"code": "not_found", "message": "not found"}})
+
+    transport = httpx.MockTransport(handler)
+    with LLMGuardClient("http://testserver", api_key="lg_live_test", transport=transport) as client:
+        tools = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
+        ok_resp = client.chat_completions(
+            messages=[
+                {"role": "developer", "content": "Stay factual."},
+                {"role": "user", "content": "Lookup status"},
+            ],
+            model="gpt-4o-mini",
+            temperature=0.3,
+            max_tokens=256,
+            tools=tools,
+            tool_choice="auto",
+        )
+        assert ok_resp["choices"][0]["message"]["tool_calls"][0]["id"] == "tc1"
+        assert captured_payloads[0]["temperature"] == 0.3
+        assert captured_payloads[0]["max_tokens"] == 256
+        assert captured_payloads[0]["tools"] == tools
+        assert captured_payloads[0]["tool_choice"] == "auto"
+
+        rev_resp = client.chat_completions(
+            messages=[{"role": "user", "content": "Review check"}],
+            model="review-model",
+        )
+        assert rev_resp["llm_guard"]["decision"] == "REVIEW"

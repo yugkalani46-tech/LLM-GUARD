@@ -27,6 +27,7 @@ build/
 *.dump
 backups/
 audit-reports/
+security/reports/
 
 # Node / Next.js
 node_modules/

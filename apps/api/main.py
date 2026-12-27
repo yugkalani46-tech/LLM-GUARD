@@ -45,6 +45,7 @@ app.add_middleware(
         "Authorization",
         "Content-Type",
         "X-API-Key",
+        "X-CSRF-Token",
         "X-Workspace-ID",
         "X-Request-ID",
         "Idempotency-Key",
@@ -91,11 +92,8 @@ def ready():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
             db_ok = True
-            if settings.is_sqlite:
-                migrations_ok = True
-            else:
-                res = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
-                migrations_ok = res.first() is not None
+            res = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
+            migrations_ok = res.first() is not None
     except Exception:
         pass
 

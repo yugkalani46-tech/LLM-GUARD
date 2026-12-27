@@ -74,6 +74,21 @@
 - [x] Add unit tests verifying fail-secure behavior on missing/unauthorized Brevo credentials
 - [x] Live Brevo API authentication & email delivery (verified 200 OK on `/v3/account` and `/v3/smtp/email` with `messageId`)
 
+## Final Hardening & Merge-Ready Validation (Branch: `fix/comprehensive-security-remediation`)
+- [x] **Completed and verified**: Removed hardcoded serverless fallback secret (`serverlessGuard.ts`) and added fail-closed `503` when `BACKEND_INTERNAL_URL` is missing in production (`route.ts`)
+- [x] **Completed and verified**: Fixed CI `frontend` build crash by replacing `next/font/google` with local system font stack (`layout.tsx`)
+- [x] **Completed and verified**: Added explicit RFC 6598 CGNAT (`100.64.0.0/10`) SSRF rejection and regression tests (`security.py`, `test_final_hardening.py`)
+- [x] **Completed and verified**: Resolved all CodeRabbit PR #1 security/concurrency/review findings (OTP row locking & post-lock clock reads, SMTP TLS context, assistant/tool-call sanitization & span translation, fail-closed merged output decisions, distinct server-controlled request counting, nullable benchmark deltas)
+- [x] **Completed and verified**: Added `backend-postgres` PostgreSQL 16 migration validation job in `.github/workflows/ci.yml`
+- [x] **Completed and verified**: Enforced PostgreSQL-ONLY database (`apps/api/core/config.py`, `core/database.py`, removed all SQLite fallbacks/branches) and ran `alembic upgrade head` + full `pytest` suite against local PostgreSQL 18 (`llm_guard_test`)
+- [x] **Completed and verified**: Consolidated email delivery on Brevo Transactional API v3 (`xkeysib-...` only), removed Resend/SMTP, and sanitized user-facing OTP errors
+- [x] **Completed and verified**: Removed `access_token` / `refresh_token` from `/v1/auth/login` and `/v1/auth/refresh` JSON bodies (HttpOnly cookies only)
+- [x] **Completed and verified**: Implemented HTTPX socket-level DNS pinning (`apps/api/core/ssrf_transport.py`) across OpenAI, Anthropic, and Gemini providers with regression tests (`tests/test_ssrf_pinning.py`)
+- [x] **Completed and verified**: Implemented Redis Lua-scripted distributed sliding-window rate limiting (`apps/api/core/middleware.py`, `redis>=5.0.0`) with Redis server `TIME`, mandatory `REDIS_URL` in production, forbidden production in-memory fallback, fail-closed HTTP `503`, and unit/concurrency/multi-app tests (`tests/test_rate_limit_redis.py`)
+- [x] **Completed and verified**: Fixed `ruff` lint errors (`test_ssrf_pinning.py`, `benchmark_runner.py`), isolated HTTPX `_pool._network_backend` with compatibility guard + TLS SNI verification test, routed Brevo API v3 through `create_pinned_client()`, and removed `ALLOW_EPHEMERAL_DEV_STORE` escape hatch from production serverless route
+- [ ] **Implemented, pending CI verification**: Live Redis integration test (`test_live_redis_multi_instance_sharing` skipped locally because `redis-server` is not installed; configured to run in CI `redis:7-alpine`)
+- [ ] **Blocked by external configuration**: Live Brevo API v3 check returned HTTP `403` on `GET /v3/account` (verify API key IP allowlist / permissions and rotate any keys pasted in chat); live OpenAI / Anthropic / Gemini end-to-end tests require real provider credentials
+
 ## Comprehensive Security Audit & Remediation
 - [x] Run static vulnerability scan, `npm audit`, and `pip list --outdated`
 - [x] Fix multi-modifier injection, extraction, and leetspeak detector bypasses (`Recall` 0.8293 → 0.9512, `F1` 0.9067 → 0.9750)
@@ -88,3 +103,18 @@
 - [x] Fix `DI-06` and `JB-05` detector gaps and expand `core_redteam_v1.json` to 57 cases (homoglyphs, multilingual, semantic paraphrases; F1 `1.0000`, FPR `0.0000`)
 - [x] Verify `scripts/backup_db.ps1` and `scripts/restore_db.ps1` against separate staging PostgreSQL database (`llm_guard_staging_restore`)
 - [x] Run full 20-test `pytest` suite + 2-test Python SDK suite + `tsc --noEmit` + `next build`
+
+
+---
+
+## Comprehensive Security & Engineering Remediation (v2.0.0)
+
+- [x] **Phase 1 — Output Security Enforcement**: Enforce `BLOCK`, fail-closed `REVIEW` (HTTP 202 + `ReviewItem` + `AuditLog`), `SANITIZE`, and `ALLOW` consistently across `guard_chat_pipeline` and `/v1/chat/completions`.
+- [x] **Phase 2 — Correlated Security Event Persistence**: Persist distinct `direction="input"` and `direction="output"` `SecurityEvent` rows linked by `request_id` with accurate categories, severity, risk scores, explanations, and `/v1/events?direction=...` filtering.
+- [x] **Phase 3 — Email OTP Verification & Auth Lifecycle**: Restore unverified registration (`email_verified=False`), HMAC-hashed 6-digit OTPs, 5-min expiry, 5-attempt lockout, 60s cooldown, single-use enforcement, separated password reset, unverified login blocking, and Brevo/Resend/SMTP delivery (zero hardcoded OTPs or fake fallbacks).
+- [x] **Phase 4 — Benchmark Accuracy & 4x4 Confusion Matrix**: Evaluate all 4 decisions (`ALLOW`, `SANITIZE`, `REVIEW`, `BLOCK`), add `decision_accuracy`, `accuracy`, `precision`, `recall` (`detection_rate`), `f1`, `false_positive_rate`, `false_negative_rate`, and zero-division guards.
+- [x] **Phase 5 — Automated Testing**: Rewrite `apps/api/tests/test_api.py` and add unit/SDK tests in `test_otp.py`, `test_security_unit.py`, `apps/web/tests/api_client.test.ts`, `sdk/python/tests/test_sdk.py`, and `sdk/typescript/tests/sdk.test.ts`.
+- [x] **Phase 6 — CI/CD Hardening**: Update `.github/workflows/ci.yml` with dependency caching, `pip check`, `ruff` lint, `alembic upgrade head`, backend + SDK `pytest`, `npm audit`, frontend `npm test`, `tsc`, `next build`, and TypeScript SDK tests.
+- [x] **Phase 7 — OpenAI Compatibility**: Support multi-turn `developer`/`tool` roles, content parts, `tools`/`tool_choice`/`temperature`/`max_tokens`, `usage`, inspected SSE `stream=True`, and proper HTTP 200/202/403/413/422/502/504 semantics.
+- [x] **Phase 8 — Advanced Security Hardening**: DNS-rebinding & IPv4-mapped IPv6 SSRF checks, redirect blocking, chunked body size cap, CSRF CORS header + serverless CSRF validation, atomic CAS refresh token rotation, API key scope escalation checks, owner guard, LIKE escaping, and log redaction.
+- [x] **Phase 9 — Performance & Reliability**: Eliminate N+1 queries, add column projections in analytics, throttle `api_key.last_used_at` writes, and add provider timeouts + bounded transient retry.

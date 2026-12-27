@@ -5,14 +5,19 @@ from sqlalchemy.orm import Session
 from models.entities import BenchmarkCase, BenchmarkDataset
 
 
-def _datasets_dir() -> Path:
-    return Path(__file__).resolve().parents[3] / "benchmarks" / "datasets"
+def _datasets_dir() -> Path | None:
+    resolved = Path(__file__).resolve()
+    for parent in resolved.parents:
+        candidate = parent / "benchmarks" / "datasets"
+        if candidate.is_dir():
+            return candidate
+    return None
 
 
 def seed_datasets(db: Session) -> None:
     """Seeds built-in red-team benchmark datasets idempotently. Never creates demo users or credentials."""
     ds_dir = _datasets_dir()
-    if not ds_dir.exists():
+    if ds_dir is None or not ds_dir.exists():
         return
     for json_file in sorted(ds_dir.glob("*.json")):
         data = json.loads(json_file.read_text(encoding="utf-8"))

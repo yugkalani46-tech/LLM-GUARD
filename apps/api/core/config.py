@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import secrets
 from functools import lru_cache
 from typing import List
@@ -14,11 +16,11 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "LLM Guard"
     APP_ENV: str = "production"  # development | test | production
-    ENGINE_VERSION: str = "1.0.0"
+    ENGINE_VERSION: str = "2.0.0"
     LOG_LEVEL: str = "INFO"
 
-    # Built-in SQLite by default; PostgreSQL also supported via DATABASE_URL
-    DATABASE_URL: str = "sqlite:///./llm_guard.db"
+    # PostgreSQL ONLY (no SQLite support or fallback)
+    DATABASE_URL: str = ""
 
     # Cryptographic secrets
     JWT_SECRET: str = ""
@@ -29,7 +31,21 @@ class Settings(BaseSettings):
     # 32-byte URL-safe base64 key (Fernet) for encrypting stored provider credentials
     CREDENTIAL_ENCRYPTION_KEY: str = ""
 
-    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,https://llmsecure-alpha.vercel.app"
+    # OTP & Email Verification (Brevo Transactional API v3 ONLY)
+    OTP_EXPIRY_SECONDS: int = 300
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_RESEND_COOLDOWN_SECONDS: int = 60
+
+    EMAIL_PROVIDER: str = "brevo"  # brevo | none (none permitted only in test/development)
+    BREVO_API_KEY: str = ""
+    BREVO_SENDER_EMAIL: str = ""
+    BREVO_SENDER_NAME: str = "LLM GUARD"
+
+    # Shared rate limiting (optional Redis URL for multi-instance deployments)
+    REDIS_URL: str = ""
+    TRUSTED_PROXY_IPS: str = ""
+
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     MAX_REQUEST_BYTES: int = 131072  # 128 KB
     RATE_LIMIT_PER_MINUTE: int = 120
@@ -44,12 +60,23 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_and_db(self) -> "Settings":
-        if not self.DATABASE_URL:
-            self.DATABASE_URL = "sqlite:///./llm_guard.db"
-        if self.DATABASE_URL.startswith("postgres://"):
-            self.DATABASE_URL = "postgresql+psycopg://" + self.DATABASE_URL[len("postgres://"):]
-        elif self.DATABASE_URL.startswith("postgresql://"):
-            self.DATABASE_URL = "postgresql+psycopg://" + self.DATABASE_URL[len("postgresql://"):]
+        db_url = (self.DATABASE_URL or "").strip()
+        if not db_url:
+            raise ValueError(
+                "DATABASE_URL must be set to a valid PostgreSQL URL (postgresql:// or postgresql+psycopg://). "
+                "SQLite is not supported."
+            )
+        if db_url.startswith("postgres://"):
+            self.DATABASE_URL = "postgresql+psycopg://" + db_url[len("postgres://"):]
+        elif db_url.startswith("postgresql://"):
+            self.DATABASE_URL = "postgresql+psycopg://" + db_url[len("postgresql://"):]
+        elif db_url.startswith("postgresql+psycopg://"):
+            self.DATABASE_URL = db_url
+        else:
+            raise ValueError(
+                "Unsupported DATABASE_URL scheme. Only PostgreSQL (postgresql:// or postgresql+psycopg://) "
+                "is supported; SQLite is not supported."
+            )
 
         if not self.JWT_SECRET:
             if self.APP_ENV in ("development", "test"):
@@ -60,21 +87,44 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET must be at least 32 characters.")
 
         if not self.CREDENTIAL_ENCRYPTION_KEY:
-            import base64
-            import hashlib
-            # Derive deterministic valid Fernet key from JWT_SECRET when not explicitly set
-            digest = hashlib.sha256(self.JWT_SECRET.encode("utf-8")).digest()
-            self.CREDENTIAL_ENCRYPTION_KEY = base64.urlsafe_b64encode(digest).decode("ascii")
+            if self.APP_ENV in ("development", "test"):
+                digest = hashlib.sha256(self.JWT_SECRET.encode("utf-8")).digest()
+                self.CREDENTIAL_ENCRYPTION_KEY = base64.urlsafe_b64encode(digest).decode("ascii")
+            else:
+                raise ValueError("CREDENTIAL_ENCRYPTION_KEY must be set via environment variable.")
+
+        # Validate Redis URL scheme whenever provided
+        redis_url = (self.REDIS_URL or "").strip()
+        if redis_url:
+            if not (redis_url.startswith("redis://") or redis_url.startswith("rediss://")):
+                raise ValueError("REDIS_URL must start with redis:// or rediss://.")
+            self.REDIS_URL = redis_url
+
+        # Strict Brevo-only email provider & mandatory Redis enforcement in production
+        if self.APP_ENV == "production":
+            if self.ALLOW_MOCK_PROVIDER:
+                raise ValueError("ALLOW_MOCK_PROVIDER must be false in production.")
+            if not self.REDIS_URL:
+                raise ValueError("Production mode requires REDIS_URL for distributed rate limiting.")
+            if self.EMAIL_PROVIDER != "brevo":
+                raise ValueError("Production mode requires EMAIL_PROVIDER=brevo.")
+            if not self.BREVO_API_KEY or not self.BREVO_SENDER_EMAIL:
+                raise ValueError("Production mode requires BREVO_API_KEY and BREVO_SENDER_EMAIL.")
+            if self.BREVO_API_KEY.startswith("xsmtpsib-"):
+                raise ValueError(
+                    "BREVO_API_KEY must be a Brevo Transactional API v3 key (xkeysib-...), "
+                    "not an SMTP relay key (xsmtpsib-...)."
+                )
 
         return self
 
     @property
-    def is_sqlite(self) -> bool:
-        return self.DATABASE_URL.startswith("sqlite")
-
-    @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def trusted_proxy_list(self) -> set[str]:
+        return {ip.strip() for ip in self.TRUSTED_PROXY_IPS.split(",") if ip.strip()}
 
 
 @lru_cache

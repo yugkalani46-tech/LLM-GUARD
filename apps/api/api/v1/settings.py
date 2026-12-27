@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from core.database import get_db
 from core.errors import AppError
 from core.logging import request_id_ctx
 from core.security import (
+    ALL_VALID_SCOPES,
     AuthContext,
     encrypt_secret,
     generate_api_key,
@@ -13,7 +14,21 @@ from core.security import (
     require_permission,
     validate_external_url,
 )
-from models.entities import ApiKey, AuditLog, Membership, ProviderCredential, RefreshToken, SecurityEvent, User, VerificationToken, Workspace
+from models.entities import (
+    ApiKey,
+    AuditLog,
+    BenchmarkRun,
+    Membership,
+    Policy,
+    PolicyVersion,
+    ProviderCredential,
+    RefreshToken,
+    SecurityEvent,
+    User,
+    Workspace,
+)
+from engine import ENGINE_VERSION
+from sqlalchemy.orm import selectinload
 from schemas.api import (
     CreateApiKeyRequest,
     CreateProviderCredentialRequest,
@@ -62,6 +77,20 @@ def create_api_key(
     auth: AuthContext = Depends(require_permission("apikeys:write")),
     db: Session = Depends(get_db),
 ):
+    requested_scopes = [s.strip() for s in body.scopes if s and s.strip()]
+    if not requested_scopes:
+        raise AppError(422, "invalid_scope", "At least one valid API key scope is required.")
+    invalid_scopes = [s for s in requested_scopes if s not in ALL_VALID_SCOPES]
+    if invalid_scopes:
+        raise AppError(422, "invalid_scope", f"Unsupported API key scopes: {invalid_scopes}")
+    disallowed = [s for s in requested_scopes if not auth.has_permission(s)]
+    if disallowed:
+        raise AppError(
+            403,
+            "scope_escalation_denied",
+            f"Cannot grant API key scopes exceeding caller permissions: {disallowed}",
+        )
+
     raw_key, prefix, key_hash = generate_api_key()
     expires_at = (
         datetime.now(timezone.utc) + timedelta(days=body.expires_in_days)
@@ -74,14 +103,14 @@ def create_api_key(
         name=body.name.strip(),
         key_prefix=prefix,
         key_hash=key_hash,
-        scopes=body.scopes,
+        scopes=sorted(set(requested_scopes)),
         expires_at=expires_at,
     )
     db.add(api_key)
     record_audit(
         db, auth.workspace_id, auth.user_id, auth.user_email or "api_key",
         "apikey.created", "api_key", api_key.id,
-        {"name": api_key.name, "key_prefix": prefix},
+        {"name": api_key.name, "key_prefix": prefix, "scopes": api_key.scopes},
     )
     db.commit()
     db.refresh(api_key)
@@ -180,7 +209,12 @@ def list_members(
     auth: AuthContext = Depends(require_permission("members:read")),
     db: Session = Depends(get_db),
 ):
-    mems = db.query(Membership).filter(Membership.workspace_id == auth.workspace_id).all()
+    mems = (
+        db.query(Membership)
+        .options(joinedload(Membership.user))
+        .filter(Membership.workspace_id == auth.workspace_id)
+        .all()
+    )
     items = []
     for m in mems:
         u = m.user
@@ -201,6 +235,8 @@ def add_member(
     auth: AuthContext = Depends(require_permission("members:write")),
     db: Session = Depends(get_db),
 ):
+    if body.role == "owner" and auth.role != "owner":
+        raise AppError(403, "forbidden", "Only a workspace owner can invite or assign the owner role.")
     email = body.email.lower()
     user = db.query(User).filter(User.email == email).first()
     if not user:
@@ -209,6 +245,7 @@ def add_member(
             name=body.name.strip(),
             password_hash=hash_password(body.password),
             is_active=True,
+            email_verified=False,
         )
         db.add(user)
         db.flush()
@@ -254,6 +291,17 @@ def update_member_role(
     )
     if not mem:
         raise AppError(404, "member_not_found", "Workspace member not found.")
+    if (body.role == "owner" or mem.role == "owner") and auth.role != "owner":
+        raise AppError(403, "forbidden", "Only a workspace owner can assign or modify the owner role.")
+    if mem.role == "owner" and body.role != "owner":
+        owner_count = (
+            db.query(Membership)
+            .filter(Membership.workspace_id == auth.workspace_id, Membership.role == "owner")
+            .count()
+        )
+        if owner_count <= 1:
+            raise AppError(400, "last_owner", "Cannot demote the last workspace owner.")
+
     mem.role = body.role
     record_audit(
         db, auth.workspace_id, auth.user_id, auth.user_email or "api_key",
@@ -279,15 +327,15 @@ def list_audit_logs(
     return {
         "items": [
             {
-                "id": l.id,
-                "actor_email": l.actor_email,
-                "action": l.action,
-                "resource_type": l.resource_type,
-                "resource_id": l.resource_id,
-                "details": l.details,
-                "created_at": l.created_at.isoformat(),
+                "id": entry.id,
+                "actor_email": entry.actor_email,
+                "action": entry.action,
+                "resource_type": entry.resource_type,
+                "resource_id": entry.resource_id,
+                "details": entry.details,
+                "created_at": entry.created_at.isoformat(),
             }
-            for l in logs
+            for entry in logs
         ],
         "request_id": request_id_ctx.get("-"),
     }
@@ -463,5 +511,170 @@ def run_retention_cleanup(
         "deleted_events": deleted_events,
         "deleted_expired_tokens": deleted_tokens,
         "retention_days": ws.retention_days,
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
+@router.get("/workspace/backup")
+def export_workspace_backup(
+    auth: AuthContext = Depends(require_permission("workspace:write")),
+    db: Session = Depends(get_db),
+):
+    """Export a secret-free JSON backup snapshot for the authenticated workspace.
+
+    Excludes password hashes, API key hashes/secrets, encrypted provider API keys,
+    OTPs, refresh tokens, and raw unredacted sensitive payloads.
+    """
+    ws = db.query(Workspace).filter(Workspace.id == auth.workspace_id).first()
+    if not ws:
+        raise AppError(404, "workspace_not_found", "Workspace not found.")
+
+    policies = (
+        db.query(Policy)
+        .filter(Policy.workspace_id == ws.id)
+        .order_by(Policy.created_at.asc())
+        .all()
+    )
+    policy_ids = [p.id for p in policies]
+    versions_by_policy: dict[str, list[dict]] = {}
+    if policy_ids:
+        versions = (
+            db.query(PolicyVersion)
+            .options(selectinload(PolicyVersion.rules))
+            .filter(PolicyVersion.policy_id.in_(policy_ids))
+            .order_by(PolicyVersion.version_number.asc())
+            .all()
+        )
+        for v in versions:
+            versions_by_policy.setdefault(v.policy_id, []).append({
+                "id": v.id,
+                "version_number": v.version_number,
+                "enforcement_mode": v.enforcement_mode,
+                "fail_mode": v.fail_mode,
+                "block_threshold": v.block_threshold,
+                "review_threshold": v.review_threshold,
+                "sanitize_threshold": v.sanitize_threshold,
+                "change_summary": v.change_summary,
+                "created_at": v.created_at.isoformat(),
+                "rules": [
+                    {
+                        "rule_key": r.rule_key,
+                        "name": r.name,
+                        "category": r.category,
+                        "is_enabled": r.is_enabled,
+                        "priority": r.priority,
+                        "severity": r.severity,
+                        "action": r.action,
+                        "threshold": r.threshold,
+                        "config": r.config,
+                    }
+                    for r in v.rules
+                ],
+            })
+
+    events = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.workspace_id == ws.id)
+        .order_by(SecurityEvent.created_at.desc())
+        .limit(500)
+        .all()
+    )
+    runs = (
+        db.query(BenchmarkRun)
+        .filter(BenchmarkRun.workspace_id == ws.id)
+        .order_by(BenchmarkRun.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    api_keys = db.query(ApiKey).filter(ApiKey.workspace_id == ws.id).all()
+    providers = db.query(ProviderCredential).filter(ProviderCredential.workspace_id == ws.id).all()
+
+    exported_at = datetime.now(timezone.utc).isoformat()
+    record_audit(
+        db, ws.id, auth.user_id, auth.user_email or "api_key",
+        "workspace.backup_exported", "workspace", ws.id,
+        {"policy_count": len(policies), "event_count": len(events), "benchmark_run_count": len(runs)},
+    )
+    db.commit()
+
+    return {
+        "schema_version": "1.0",
+        "exported_at": exported_at,
+        "engine_version": ENGINE_VERSION,
+        "workspace": {
+            "id": ws.id,
+            "name": ws.name,
+            "slug": ws.slug,
+            "fail_mode": ws.fail_mode,
+            "raw_capture_enabled": ws.raw_capture_enabled,
+            "retention_days": ws.retention_days,
+            "notification_email": ws.notification_email,
+            "alert_on_block": ws.alert_on_block,
+        },
+        "policies": [
+            {
+                "id": p.id,
+                "name": p.name,
+                "description": p.description,
+                "is_default": p.is_default,
+                "is_enabled": p.is_enabled,
+                "active_version_id": p.active_version_id,
+                "versions": versions_by_policy.get(p.id, []),
+            }
+            for p in policies
+        ],
+        "events_summary": [
+            {
+                "id": e.id,
+                "request_id": e.request_id,
+                "direction": e.direction,
+                "decision": e.decision,
+                "primary_category": e.primary_category,
+                "severity": e.severity,
+                "overall_risk_score": e.overall_risk_score,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in events
+        ],
+        "benchmark_runs": [
+            {
+                "id": r.id,
+                "status": r.status,
+                "engine_version": r.engine_version,
+                "total_cases": r.total_cases,
+                "precision": r.precision,
+                "recall": r.recall,
+                "f1": r.f1,
+                "decision_accuracy": r.decision_accuracy,
+                "created_at": r.created_at.isoformat(),
+                "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+            }
+            for r in runs
+        ],
+        "api_keys_metadata": [
+            {
+                "id": k.id,
+                "name": k.name,
+                "key_prefix": k.key_prefix,
+                "scopes": k.scopes,
+                "expires_at": k.expires_at.isoformat() if k.expires_at else None,
+                "revoked_at": k.revoked_at.isoformat() if k.revoked_at else None,
+                "created_at": k.created_at.isoformat(),
+            }
+            for k in api_keys
+        ],
+        "providers_metadata": [
+            {
+                "id": pr.id,
+                "name": pr.name,
+                "provider_type": pr.provider_type,
+                "base_url": pr.base_url,
+                "default_model": pr.default_model,
+                "key_hint": pr.key_hint,
+                "is_default": pr.is_default,
+                "is_enabled": pr.is_enabled,
+            }
+            for pr in providers
+        ],
         "request_id": request_id_ctx.get("-"),
     }

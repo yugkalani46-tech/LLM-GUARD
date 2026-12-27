@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import and_, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from core.database import get_db
 from core.errors import AppError
@@ -72,6 +72,7 @@ def list_events(
     decision: Optional[str] = Query(default=None),
     severity: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
+    direction: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
     sort: str = Query(default="created_at_desc"),
     auth: AuthContext = Depends(require_permission("events:read")),
@@ -84,14 +85,17 @@ def list_events(
         q = q.filter(SecurityEvent.severity == severity.lower())
     if category:
         q = q.filter(SecurityEvent.primary_category == category)
+    if direction:
+        q = q.filter(SecurityEvent.direction == direction.lower())
     if search:
-        term = f"%{search.strip()}%"
+        escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        term = f"%{escaped}%"
         q = q.filter(
             or_(
-                SecurityEvent.request_id.ilike(term),
-                SecurityEvent.redacted_excerpt.ilike(term),
-                SecurityEvent.primary_category.ilike(term),
-                SecurityEvent.reason.ilike(term),
+                SecurityEvent.request_id.ilike(term, escape="\\"),
+                SecurityEvent.redacted_excerpt.ilike(term, escape="\\"),
+                SecurityEvent.primary_category.ilike(term, escape="\\"),
+                SecurityEvent.reason.ilike(term, escape="\\"),
             )
         )
 
@@ -138,6 +142,7 @@ def get_event_detail(
 ):
     event = (
         db.query(SecurityEvent)
+        .options(selectinload(SecurityEvent.findings), joinedload(SecurityEvent.review_item))
         .filter(SecurityEvent.id == event_id, SecurityEvent.workspace_id == auth.workspace_id)
         .first()
     )
@@ -172,7 +177,11 @@ def list_reviews(
     auth: AuthContext = Depends(require_permission("events:read")),
     db: Session = Depends(get_db),
 ):
-    q = db.query(ReviewItem).filter(ReviewItem.workspace_id == auth.workspace_id)
+    q = (
+        db.query(ReviewItem)
+        .options(joinedload(ReviewItem.event))
+        .filter(ReviewItem.workspace_id == auth.workspace_id)
+    )
     if status and status != "all":
         q = q.filter(ReviewItem.status == status)
     items = q.order_by(ReviewItem.created_at.desc()).limit(100).all()

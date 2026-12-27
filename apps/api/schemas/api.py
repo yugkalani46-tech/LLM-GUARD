@@ -1,5 +1,4 @@
-from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -80,8 +79,11 @@ class GuardChatRequest(BaseModel):
 
 
 class ChatMessage(BaseModel):
-    role: Literal["system", "user", "assistant", "tool"]
-    content: str = Field(min_length=1, max_length=65536)
+    role: Literal["system", "developer", "user", "assistant", "tool"]
+    content: Optional[Union[str, List[Dict[str, Any]]]] = None
+    name: Optional[str] = Field(default=None, max_length=120)
+    tool_calls: Optional[List[Dict[str, Any]]] = None
+    tool_call_id: Optional[str] = Field(default=None, max_length=120)
 
 
 class OpenAIChatCompletionsRequest(BaseModel):
@@ -89,6 +91,11 @@ class OpenAIChatCompletionsRequest(BaseModel):
     messages: List[ChatMessage] = Field(min_length=1, max_length=100)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     max_tokens: Optional[int] = Field(default=None, ge=1, le=32768)
+    stream: bool = False
+    tools: Optional[List[Dict[str, Any]]] = None
+    tool_choice: Optional[Union[str, Dict[str, Any]]] = None
+    stop: Optional[Union[str, List[str]]] = None
+    user: Optional[str] = Field(default=None, max_length=120)
     policy_id: Optional[str] = None
     provider_credential_id: Optional[str] = None
     provider: Optional[Literal["openai", "anthropic", "gemini", "openai_compatible", "mock"]] = None
@@ -169,7 +176,7 @@ class InviteMemberRequest(BaseModel):
     email: EmailStr
     name: str = Field(min_length=2, max_length=120)
     role: Literal["admin", "analyst", "developer", "viewer"] = "viewer"
-    password: str = Field(default="TempPass123!", min_length=8, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class UpdateMemberRoleRequest(BaseModel):
