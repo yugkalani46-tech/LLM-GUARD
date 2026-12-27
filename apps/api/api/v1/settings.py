@@ -17,13 +17,18 @@ from core.security import (
 from models.entities import (
     ApiKey,
     AuditLog,
+    BenchmarkRun,
     Membership,
+    Policy,
+    PolicyVersion,
     ProviderCredential,
     RefreshToken,
     SecurityEvent,
     User,
     Workspace,
 )
+from engine import ENGINE_VERSION
+from sqlalchemy.orm import selectinload
 from schemas.api import (
     CreateApiKeyRequest,
     CreateProviderCredentialRequest,
@@ -506,5 +511,170 @@ def run_retention_cleanup(
         "deleted_events": deleted_events,
         "deleted_expired_tokens": deleted_tokens,
         "retention_days": ws.retention_days,
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
+@router.get("/workspace/backup")
+def export_workspace_backup(
+    auth: AuthContext = Depends(require_permission("workspace:write")),
+    db: Session = Depends(get_db),
+):
+    """Export a secret-free JSON backup snapshot for the authenticated workspace.
+
+    Excludes password hashes, API key hashes/secrets, encrypted provider API keys,
+    OTPs, refresh tokens, and raw unredacted sensitive payloads.
+    """
+    ws = db.query(Workspace).filter(Workspace.id == auth.workspace_id).first()
+    if not ws:
+        raise AppError(404, "workspace_not_found", "Workspace not found.")
+
+    policies = (
+        db.query(Policy)
+        .filter(Policy.workspace_id == ws.id)
+        .order_by(Policy.created_at.asc())
+        .all()
+    )
+    policy_ids = [p.id for p in policies]
+    versions_by_policy: dict[str, list[dict]] = {}
+    if policy_ids:
+        versions = (
+            db.query(PolicyVersion)
+            .options(selectinload(PolicyVersion.rules))
+            .filter(PolicyVersion.policy_id.in_(policy_ids))
+            .order_by(PolicyVersion.version_number.asc())
+            .all()
+        )
+        for v in versions:
+            versions_by_policy.setdefault(v.policy_id, []).append({
+                "id": v.id,
+                "version_number": v.version_number,
+                "enforcement_mode": v.enforcement_mode,
+                "fail_mode": v.fail_mode,
+                "block_threshold": v.block_threshold,
+                "review_threshold": v.review_threshold,
+                "sanitize_threshold": v.sanitize_threshold,
+                "change_summary": v.change_summary,
+                "created_at": v.created_at.isoformat(),
+                "rules": [
+                    {
+                        "rule_key": r.rule_key,
+                        "name": r.name,
+                        "category": r.category,
+                        "is_enabled": r.is_enabled,
+                        "priority": r.priority,
+                        "severity": r.severity,
+                        "action": r.action,
+                        "threshold": r.threshold,
+                        "config": r.config,
+                    }
+                    for r in v.rules
+                ],
+            })
+
+    events = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.workspace_id == ws.id)
+        .order_by(SecurityEvent.created_at.desc())
+        .limit(500)
+        .all()
+    )
+    runs = (
+        db.query(BenchmarkRun)
+        .filter(BenchmarkRun.workspace_id == ws.id)
+        .order_by(BenchmarkRun.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    api_keys = db.query(ApiKey).filter(ApiKey.workspace_id == ws.id).all()
+    providers = db.query(ProviderCredential).filter(ProviderCredential.workspace_id == ws.id).all()
+
+    exported_at = datetime.now(timezone.utc).isoformat()
+    record_audit(
+        db, ws.id, auth.user_id, auth.user_email or "api_key",
+        "workspace.backup_exported", "workspace", ws.id,
+        {"policy_count": len(policies), "event_count": len(events), "benchmark_run_count": len(runs)},
+    )
+    db.commit()
+
+    return {
+        "schema_version": "1.0",
+        "exported_at": exported_at,
+        "engine_version": ENGINE_VERSION,
+        "workspace": {
+            "id": ws.id,
+            "name": ws.name,
+            "slug": ws.slug,
+            "fail_mode": ws.fail_mode,
+            "raw_capture_enabled": ws.raw_capture_enabled,
+            "retention_days": ws.retention_days,
+            "notification_email": ws.notification_email,
+            "alert_on_block": ws.alert_on_block,
+        },
+        "policies": [
+            {
+                "id": p.id,
+                "name": p.name,
+                "description": p.description,
+                "is_default": p.is_default,
+                "is_enabled": p.is_enabled,
+                "active_version_id": p.active_version_id,
+                "versions": versions_by_policy.get(p.id, []),
+            }
+            for p in policies
+        ],
+        "events_summary": [
+            {
+                "id": e.id,
+                "request_id": e.request_id,
+                "direction": e.direction,
+                "decision": e.decision,
+                "primary_category": e.primary_category,
+                "severity": e.severity,
+                "overall_risk_score": e.overall_risk_score,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in events
+        ],
+        "benchmark_runs": [
+            {
+                "id": r.id,
+                "status": r.status,
+                "engine_version": r.engine_version,
+                "total_cases": r.total_cases,
+                "precision": r.precision,
+                "recall": r.recall,
+                "f1": r.f1,
+                "decision_accuracy": r.decision_accuracy,
+                "created_at": r.created_at.isoformat(),
+                "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+            }
+            for r in runs
+        ],
+        "api_keys_metadata": [
+            {
+                "id": k.id,
+                "name": k.name,
+                "key_prefix": k.key_prefix,
+                "scopes": k.scopes,
+                "expires_at": k.expires_at.isoformat() if k.expires_at else None,
+                "revoked_at": k.revoked_at.isoformat() if k.revoked_at else None,
+                "created_at": k.created_at.isoformat(),
+            }
+            for k in api_keys
+        ],
+        "providers_metadata": [
+            {
+                "id": pr.id,
+                "name": pr.name,
+                "provider_type": pr.provider_type,
+                "base_url": pr.base_url,
+                "default_model": pr.default_model,
+                "key_hint": pr.key_hint,
+                "is_default": pr.is_default,
+                "is_enabled": pr.is_enabled,
+            }
+            for pr in providers
+        ],
         "request_id": request_id_ctx.get("-"),
     }

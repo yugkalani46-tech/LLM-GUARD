@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+apps/web/.next
+apps/api/.venv
+__pycache__
+*.pyc
+.env
+.env.*
+!.env.example
+security/reports
+audit-reports
+backups
+*.db
+*.sqlite*

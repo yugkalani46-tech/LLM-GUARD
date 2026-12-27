@@ -67,6 +67,18 @@ def engine_status_endpoint():
     }
 
 
+def _enforce_fail_mode_override(override_fail_mode: Optional[str], auth: AuthContext) -> Optional[str]:
+    if override_fail_mode is None:
+        return None
+    if not auth.has_permission("policies:write"):
+        raise AppError(
+            403,
+            "forbidden",
+            "Overriding workspace fail_mode requires policies:write permission.",
+        )
+    return override_fail_mode
+
+
 @router.post("/inspect/input")
 def inspect_input_endpoint(
     body: InspectRequest,
@@ -78,13 +90,14 @@ def inspect_input_endpoint(
     Public/App API endpoint for input inspection.
     Anti-evasion: returns coarse category + decision + request_id only (no detailed detector internals).
     """
+    fail_mode_override = _enforce_fail_mode_override(body.fail_mode, auth)
     result, event = inspect_input_pipeline(
         db=db,
         workspace_id=auth.workspace_id,
         text=body.text,
         source="api",
         policy_id=body.policy_id,
-        override_fail_mode=body.fail_mode,
+        override_fail_mode=fail_mode_override,
     )
     if result.decision == "REVIEW":
         response.status_code = 202
@@ -110,13 +123,14 @@ def inspect_output_endpoint(
     auth: AuthContext = Depends(require_permission("inspect:run")),
     db: Session = Depends(get_db),
 ):
+    fail_mode_override = _enforce_fail_mode_override(body.fail_mode, auth)
     result, event = inspect_output_pipeline(
         db=db,
         workspace_id=auth.workspace_id,
         text=body.text,
         source="output_inspect",
         policy_id=body.policy_id,
-        override_fail_mode=body.fail_mode,
+        override_fail_mode=fail_mode_override,
     )
     if result.decision == "REVIEW":
         response.status_code = 202
@@ -193,6 +207,27 @@ def openai_chat_completions_proxy(
                 inspectable_parts.append(text)
             if m.tool_calls:
                 inspectable_parts.append(json.dumps(m.tool_calls))
+
+    # Inspect caller-supplied tool definitions, schemas, and tool_choice before forwarding to provider
+    if body.tools is not None:
+        for tool in body.tools:
+            if not isinstance(tool, dict) or tool.get("type") != "function" or not isinstance(tool.get("function"), dict):
+                raise AppError(
+                    422,
+                    "invalid_tool_schema",
+                    "Each tool entry must have type='function' and a function schema object.",
+                )
+            fn_name = tool["function"].get("name")
+            if not isinstance(fn_name, str) or not fn_name.strip():
+                raise AppError(
+                    422,
+                    "invalid_tool_schema",
+                    "Each tool function definition must include a non-empty string name.",
+                )
+        inspectable_parts.append(json.dumps(body.tools))
+
+    if body.tool_choice is not None:
+        inspectable_parts.append(json.dumps(body.tool_choice))
 
     if not inspectable_parts:
         fallback = _extract_message_text(body.messages[-1].content) or ""
@@ -371,6 +406,7 @@ def playground_analyze_endpoint(
     Authenticated analyst/developer Playground endpoint.
     Uses the exact same security engine and returns full category scores, findings, explanations, and diff.
     """
+    fail_mode_override = _enforce_fail_mode_override(body.fail_mode, auth)
     if body.direction == "output":
         result, event = inspect_output_pipeline(
             db=db,
@@ -378,7 +414,7 @@ def playground_analyze_endpoint(
             text=body.text,
             source="playground",
             policy_id=body.policy_id,
-            override_fail_mode=body.fail_mode,
+            override_fail_mode=fail_mode_override,
         )
     else:
         result, event = inspect_input_pipeline(
@@ -388,7 +424,7 @@ def playground_analyze_endpoint(
             source="playground",
             policy_id=body.policy_id,
             policy_version_id=body.policy_version_id,
-            override_fail_mode=body.fail_mode,
+            override_fail_mode=fail_mode_override,
         )
 
     return {

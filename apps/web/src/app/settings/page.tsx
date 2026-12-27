@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Check, Copy, Cpu, Key, Plus, Settings, ShieldCheck, Trash2 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, Check, Copy, Cpu, Download, FolderOpen, Key, Plus, Settings, ShieldCheck, Trash2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
 
@@ -69,6 +69,18 @@ export default function SettingsPage() {
   const [provKey, setProvKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [backupFolderName, setBackupFolderName] = useState<string | null>(null);
+  const [autoBackupEnabled, setAutoBackupEnabled] = useState(false);
+  const [autoBackupMinutes, setAutoBackupMinutes] = useState(60);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
+  const backupDirRef = useRef<{
+    name: string;
+    getFileHandle: (name: string, opts: { create: boolean }) => Promise<{
+      createWritable: () => Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }>;
+    }>;
+  } | null>(null);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -201,6 +213,77 @@ export default function SettingsPage() {
       setError(err instanceof Error ? err.message : "Retention cleanup failed");
     }
   };
+
+  const handleSelectBackupFolder = async () => {
+    setError(null);
+    setBackupStatus(null);
+    const picker = (window as unknown as {
+      showDirectoryPicker?: (opts?: { mode?: string }) => Promise<{
+        name: string;
+        getFileHandle: (name: string, opts: { create: boolean }) => Promise<{
+          createWritable: () => Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }>;
+        }>;
+      }>;
+    }).showDirectoryPicker;
+    if (!picker) {
+      setBackupStatus("Your browser does not support folder selection; Backup Now will download a JSON file instead.");
+      return;
+    }
+    try {
+      const handle = await picker({ mode: "readwrite" });
+      backupDirRef.current = handle;
+      setBackupFolderName(handle.name);
+      setBackupStatus(`Backup folder selected: ${handle.name}`);
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name !== "AbortError") {
+        setError(err instanceof Error ? err.message : "Could not open backup folder.");
+      }
+    }
+  };
+
+  const handleRunBackup = useCallback(async () => {
+    setBackingUp(true);
+    setError(null);
+    setBackupStatus(null);
+    try {
+      const snapshot = await apiFetch<Record<string, unknown>>("/v1/workspace/backup");
+      const content = JSON.stringify(snapshot, null, 2);
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const slug = ws?.slug || "workspace";
+      const fileName = `llm-guard-backup-${slug}-${stamp}.json`;
+
+      if (backupDirRef.current) {
+        const fileHandle = await backupDirRef.current.getFileHandle(fileName, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(content);
+        await writable.close();
+        setBackupStatus(`Saved ${fileName} to folder "${backupDirRef.current.name}".`);
+      } else {
+        const blob = new Blob([content], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+        setBackupStatus(`Downloaded ${fileName}. Select a folder for automatic saves.`);
+      }
+      setLastBackupAt(new Date().toLocaleString());
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Backup failed.");
+    } finally {
+      setBackingUp(false);
+    }
+  }, [ws?.slug]);
+
+  useEffect(() => {
+    if (!autoBackupEnabled || !hasPermission("workspace:write")) return;
+    const ms = Math.max(15, autoBackupMinutes) * 60 * 1000;
+    const timer = window.setInterval(() => {
+      void handleRunBackup();
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [autoBackupEnabled, autoBackupMinutes, handleRunBackup, hasPermission]);
 
   if (!authLoading && !user) {
     return (
@@ -507,6 +590,86 @@ export default function SettingsPage() {
             </div>
           )}
         </form>
+      )}
+
+      {/* Workspace Backups (Manual + Automatic to Chosen Folder) */}
+      {hasPermission("workspace:write") && (
+        <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+                <Download className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                Workspace Backups (Manual &amp; Automatic)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Choose a local folder on your device to save secret-free JSON backups (workspace settings, policies, rules, benchmark runs, and event metadata).
+              </p>
+            </div>
+            {backupFolderName && (
+              <span className="rounded bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+                Folder: {backupFolderName}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSelectBackupFolder}
+              className="inline-flex items-center gap-1.5 rounded border border-[#2D3748] bg-[#161B22] px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1F2630] cursor-pointer"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              {backupFolderName ? "Change Folder" : "Choose Backup Folder"}
+            </button>
+            <button
+              type="button"
+              disabled={backingUp}
+              onClick={() => void handleRunBackup()}
+              className="inline-flex items-center gap-1.5 rounded bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {backingUp ? "Backing up..." : "Backup Now"}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 border-t border-[#1F2630] pt-3 text-xs text-slate-300">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoBackupEnabled}
+                onChange={(e) => setAutoBackupEnabled(e.target.checked)}
+              />
+              <span>Enable automatic backup</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="text-slate-400">Every</span>
+              <select
+                value={autoBackupMinutes}
+                onChange={(e) => setAutoBackupMinutes(Number(e.target.value))}
+                className="rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1 text-xs"
+              >
+                <option value={15}>15 minutes</option>
+                <option value={60}>1 hour</option>
+                <option value={360}>6 hours</option>
+                <option value={1440}>24 hours</option>
+              </select>
+            </label>
+            {lastBackupAt && (
+              <span className="font-mono text-[11px] text-slate-400">
+                Last backup: {lastBackupAt}
+              </span>
+            )}
+          </div>
+
+          {backupStatus && (
+            <p className="text-xs text-emerald-300" role="status">
+              {backupStatus}
+            </p>
+          )}
+          <p className="text-[11px] text-slate-500">
+            Note: Automatic backup runs while this tab remains open. If your browser does not support direct folder selection (e.g., Firefox/Safari), backups fall back to standard file download. Re-select your folder after refreshing the page.
+          </p>
+        </section>
       )}
 
       {/* Members & Audit Logs */}

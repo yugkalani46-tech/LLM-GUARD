@@ -14,9 +14,9 @@ from core.config import Settings, get_settings  # noqa: E402
 from core.database import Base, SessionLocal, engine  # noqa: E402
 from core.errors import AppError  # noqa: E402
 from core.middleware import login_rate_limiter  # noqa: E402
-from core.security import generate_otp_code, issue_otp_token  # noqa: E402
+from core.security import generate_otp_code  # noqa: E402
 from main import app  # noqa: E402
-from models.entities import User, VerificationToken  # noqa: E402
+from models.entities import User  # noqa: E402
 from services.email_service import BrevoEmailProvider, deliver_otp, get_email_provider, set_test_outbox_hook  # noqa: E402
 
 
@@ -157,7 +157,7 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
     email = f"otp-{uuid.uuid4().hex[:8]}@example.org"
     try:
         with TestClient(app) as client:
-            # 1. Register creates unverified account and issues NO auth tokens
+            # 1. Register stores pending signup ONLY — NO account or workspace created yet!
             reg = client.post(
                 "/v1/auth/register",
                 json={"email": email, "name": "OTP User", "password": "StrongPassword123!"},
@@ -165,6 +165,7 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
             assert reg.status_code == 201, reg.text
             reg_data = reg.json()
             assert reg_data["requires_verification"] is True
+            assert reg_data["account_created"] is False
             assert "access_token" not in reg_data
             assert "refresh_token" not in reg_data
             assert "lg_access_token" not in client.cookies
@@ -173,28 +174,28 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
             first_otp = sent_otps[-1][1]
             assert first_otp not in str(reg_data)
 
-            # Verify OTP is stored as hash, not plaintext
-            with SessionLocal() as db:
-                user = db.query(User).filter(User.email == email).first()
-                assert user is not None
-                assert user.email_verified is False
-                tok_row = db.query(VerificationToken).filter(VerificationToken.user_id == user.id).first()
-                assert tok_row is not None
-                assert tok_row.token_hash != first_otp
-                assert len(tok_row.token_hash) == 64
+            # Verify NO User row exists before OTP verification, and pending OTP is hashed
+            from core.pending_reg import get_pending_registration_snapshot, _test_mutate_pending_registration
 
-            # 2. Unverified account cannot log in
+            with SessionLocal() as db:
+                assert db.query(User).filter(User.email == email).first() is None
+            snap = get_pending_registration_snapshot(email)
+            assert snap is not None
+            assert snap["otp_hash"] != first_otp
+            assert len(snap["otp_hash"]) == 64
+            assert "StrongPassword123!" not in str(snap)
+
+            # 2. Cannot log in before OTP verification (account does not exist yet)
             unverified_login = client.post(
                 "/v1/auth/login",
                 json={"email": email, "password": "StrongPassword123!"},
             )
-            assert unverified_login.status_code == 403
-            assert unverified_login.json()["error"]["code"] == "email_not_verified"
+            assert unverified_login.status_code == 401
 
-            # 3. Password reset flow is separated from unverified email verification
+            # 3. Password reset flow is separated from pending signup
             forgot_unverified = client.post("/v1/auth/forgot-password", json={"email": email})
             assert forgot_unverified.status_code == 200
-            assert len(sent_otps) == 1  # No password_reset OTP issued for unverified user
+            assert len(sent_otps) == 1  # No password_reset OTP issued
 
             # Using email_verify OTP on reset-password fails
             cross_flow = client.post(
@@ -208,7 +209,7 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
             assert resend_early.status_code == 429
             assert resend_early.json()["error"]["code"] == "otp_cooldown"
 
-            # 5. Max verification attempts (5) locks out the OTP
+            # 5. Max verification attempts (5) deletes pending signup — still NO User row!
             login_rate_limiter.reset()
             wrong_otp = "000000" if first_otp != "000000" else "111111"
             for attempt in range(5):
@@ -219,38 +220,35 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
                     assert bad.status_code == 429
                     assert bad.json()["error"]["code"] == "otp_max_attempts"
 
-            # Even the real first_otp is now invalidated
             locked = client.post("/v1/auth/verify-email", json={"email": email, "otp": first_otp})
             assert locked.status_code == 400
-
-            # 6. Issue new OTP after cooldown window -> test expiration
-            login_rate_limiter.reset()
             with SessionLocal() as db:
-                user = db.query(User).filter(User.email == email).first()
-                assert user is not None
-                db.query(VerificationToken).filter(VerificationToken.user_id == user.id).update(
-                    {"created_at": datetime.now(timezone.utc) - timedelta(seconds=120)}
-                )
-                db.commit()
-                expired_otp = issue_otp_token(db, user.id, "email_verify")
-                db.query(VerificationToken).filter(
-                    VerificationToken.user_id == user.id,
-                    VerificationToken.used_at.is_(None),
-                ).update({"expires_at": datetime.now(timezone.utc) - timedelta(seconds=5)})
-                db.commit()
+                assert db.query(User).filter(User.email == email).first() is None
+
+            # 6. Re-register -> test expiration leaves NO User row
+            login_rate_limiter.reset()
+            reg2 = client.post(
+                "/v1/auth/register",
+                json={"email": email, "name": "OTP User", "password": "StrongPassword123!"},
+            )
+            assert reg2.status_code == 201
+            expired_otp = sent_otps[-1][1]
+            assert _test_mutate_pending_registration(email, {"expires_at": (datetime.now(timezone.utc) - timedelta(seconds=5)).timestamp()})
 
             exp_resp = client.post("/v1/auth/verify-email", json={"email": email, "otp": expired_otp})
             assert exp_resp.status_code == 400
             assert exp_resp.json()["error"]["code"] == "expired_otp"
-
-            # 7. Resend after cooldown -> verify -> reuse rejected -> login succeeds
             with SessionLocal() as db:
-                user = db.query(User).filter(User.email == email).first()
-                assert user is not None
-                db.query(VerificationToken).filter(VerificationToken.user_id == user.id).update(
-                    {"created_at": datetime.now(timezone.utc) - timedelta(seconds=120)}
-                )
-                db.commit()
+                assert db.query(User).filter(User.email == email).first() is None
+
+            # 7. Re-register -> resend after cooldown -> verify -> account created! -> reuse rejected -> login succeeds
+            login_rate_limiter.reset()
+            reg3 = client.post(
+                "/v1/auth/register",
+                json={"email": email, "name": "OTP User", "password": "StrongPassword123!"},
+            )
+            assert reg3.status_code == 201
+            assert _test_mutate_pending_registration(email, {"created_at": (datetime.now(timezone.utc) - timedelta(seconds=120)).timestamp()})
 
             resend_ok = client.post("/v1/auth/resend-otp", json={"email": email, "purpose": "email_verify"})
             assert resend_ok.status_code == 200
@@ -259,6 +257,13 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
             ver_ok = client.post("/v1/auth/verify-email", json={"email": email, "otp": valid_otp})
             assert ver_ok.status_code == 200
             assert ver_ok.json()["email_verified"] is True
+            assert ver_ok.json()["account_created"] is True
+
+            # NOW User exists and is verified
+            with SessionLocal() as db:
+                created_user = db.query(User).filter(User.email == email).first()
+                assert created_user is not None
+                assert created_user.email_verified is True
 
             # Reuse must fail
             reuse = client.post("/v1/auth/verify-email", json={"email": email, "otp": valid_otp})

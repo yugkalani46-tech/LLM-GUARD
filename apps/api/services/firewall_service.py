@@ -588,6 +588,15 @@ def guard_chat_pipeline(
 
         final_tool_calls = safe_calls if safe_calls else None
 
+    # Fail closed if model output text itself exceeded the 65,536-character inspection boundary
+    if len(content_text) > 65536:
+        output_res.decision = "BLOCK"
+        output_res.overall_risk_score = 100
+        output_res.severity = "critical"
+        output_res.primary_category = "unsafe_output"
+        output_res.reason = "Model output exceeded the 65,536-character inspection limit."
+        output_res.recommended_action = "Reject response immediately; output exceeded safe inspection size."
+
     # Strict output enforcement for ALL 4 decisions: BLOCK, REVIEW, SANITIZE, ALLOW
     if output_res.decision == "BLOCK":
         final_text: Optional[str] = None

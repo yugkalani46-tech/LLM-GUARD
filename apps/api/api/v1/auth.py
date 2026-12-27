@@ -3,12 +3,19 @@ import re
 import secrets
 from typing import Optional
 from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.config import get_settings
 from core.database import get_db
 from core.errors import AppError
 from core.logging import get_logger, request_id_ctx
+from core.pending_reg import (
+    create_pending_registration,
+    restore_pending_registration,
+    rotate_pending_registration_otp,
+    verify_and_consume_pending_registration,
+)
 from core.security import (
     AuthContext,
     ROLE_PERMISSIONS,
@@ -129,63 +136,103 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == email).first():
         raise AppError(409, "email_exists", "An account with this email already exists.")
 
-    user = User(
+    # Account & workspace are NOT created yet — store Argon2id + HMAC-OTP pending signup only
+    otp, previous_snapshot = create_pending_registration(
         email=email,
-        name=body.name.strip(),
-        password_hash=hash_password(body.password),
-        is_active=True,
-        email_verified=False,
+        name=body.name,
+        password=body.password,
+        workspace_name=body.workspace_name,
     )
-    db.add(user)
-    db.flush()
-
-    ws_name = body.workspace_name or f"{body.name.split()[0]}'s Workspace"
-    base_slug = re.sub(r"[^a-z0-9]+", "-", ws_name.lower()).strip("-") or "workspace"
-    slug = f"{base_slug}-{user.id[:6]}"
-    ws = Workspace(name=ws_name, slug=slug, fail_mode="closed")
-    db.add(ws)
-    db.flush()
-
-    db.add(Membership(user_id=user.id, workspace_id=ws.id, role="owner"))
-    create_default_policy(db, ws.id, user_id=user.id)
-    record_audit(db, ws.id, user.id, user.email, "workspace.created", "workspace", ws.id)
-
-    otp = issue_otp_token(db, user.id, "email_verify")
     try:
-        deliver_otp(user.email, otp, "email_verify")
+        deliver_otp(email, otp, "email_verify")
     except Exception:
-        db.rollback()
+        restore_pending_registration(email, previous_snapshot)
         raise
-    db.commit()
 
     return {
         "requires_verification": True,
-        "email": user.email,
-        "message": "Account created. Please verify your email with the 6-digit OTP to activate your account.",
+        "account_created": False,
+        "email": email,
+        "message": "Verification code sent. Your account will be created only after successful OTP verification.",
         "request_id": request_id_ctx.get("-"),
     }
 
 
 @router.post("/verify-email")
 def verify_email(body: VerifyEmailRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == body.email.lower()).first()
-    if not user:
+    email = body.email.lower()
+    existing_user = db.query(User).filter(User.email == email).first()
+
+    # Legacy path: existing unverified user (e.g. invited workspace member)
+    if existing_user:
+        if existing_user.email_verified:
+            raise AppError(400, "already_verified", "Email is already verified. Please sign in.")
+        verify_otp_token(db, existing_user.id, "email_verify", body.otp)
+        existing_user.email_verified = True
+        db.commit()
+        return {
+            "email_verified": True,
+            "account_created": False,
+            "message": "Email verified successfully. You may now sign in.",
+            "request_id": request_id_ctx.get("-"),
+        }
+
+    # Primary signup path: create User + Workspace + Membership + default Policy ONLY after OTP succeeds
+    pending = verify_and_consume_pending_registration(email, body.otp)
+    if pending is None:
         raise AppError(400, "invalid_otp", "Invalid or expired verification code.")
-    if user.email_verified:
-        raise AppError(400, "already_verified", "Email is already verified. Please sign in.")
-    verify_otp_token(db, user.id, "email_verify", body.otp)
-    user.email_verified = True
+
+    user = User(
+        email=pending.email,
+        name=pending.name,
+        password_hash=pending.password_hash,
+        is_active=True,
+        email_verified=True,
+    )
+    db.add(user)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(409, "email_exists", "An account with this email already exists.") from exc
+
+    base_slug = re.sub(r"[^a-z0-9]+", "-", pending.workspace_name.lower()).strip("-") or "workspace"
+    slug = f"{base_slug}-{user.id[:6]}"
+    ws = Workspace(name=pending.workspace_name, slug=slug, fail_mode="closed")
+    db.add(ws)
+    db.flush()
+
+    db.add(Membership(user_id=user.id, workspace_id=ws.id, role="owner"))
+    create_default_policy(db, ws.id, user_id=user.id)
+    record_audit(db, ws.id, user.id, user.email, "workspace.created", "workspace", ws.id)
     db.commit()
+
     return {
         "email_verified": True,
-        "message": "Email verified successfully. You may now sign in.",
+        "account_created": True,
+        "message": "Email verified and account created successfully. You may now sign in.",
         "request_id": request_id_ctx.get("-"),
     }
 
 
 @router.post("/resend-otp")
 def resend_otp(body: ResendOtpRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == body.email.lower()).first()
+    email = body.email.lower()
+    if body.purpose == "email_verify":
+        rotated = rotate_pending_registration_otp(email)
+        if rotated is not None:
+            otp, previous_snapshot = rotated
+            try:
+                deliver_otp(email, otp, "email_verify")
+            except Exception:
+                restore_pending_registration(email, previous_snapshot)
+                raise
+            return {
+                "message": "If an eligible account exists for that email, a verification code has been sent.",
+                "request_id": request_id_ctx.get("-"),
+            }
+
+    user = db.query(User).filter(User.email == email).first()
     if user and user.is_active:
         if body.purpose == "email_verify" and user.email_verified:
             return {

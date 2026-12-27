@@ -7,8 +7,11 @@ LLM Guard is a modular-monolith security firewall and red-team benchmarking plat
 ## Architecture
 
 - **Modular Monolith** (no microservices):
-  - **Frontend (`apps/web`)**: Next.js (App Router) + TypeScript + Tailwind CSS — dark-first cybersecurity SaaS UI across 9 pages.
-  - **Backend (`apps/api`)**: Python + FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic.
+  - **Frontend ([`apps/web`](./apps/web/README.md))**: Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 — nonce-based CSP, HttpOnly cookie auth, same-origin `/v1/*` proxy.
+  - **Backend ([`apps/api`](./apps/api/README.md))**: Python 3.13 + FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic.
+  - **SDKs**: [`sdk/python`](./sdk/python) and [`sdk/typescript`](./sdk/typescript).
+  - **Deployment**: Recommended hosting architecture is **Railway** (4 private-networked services: `web`, `api`, `postgres`, `redis`). See [`infra/DEPLOYMENT.md`](./infra/DEPLOYMENT.md) and [`docker-compose.production.yml`](./docker-compose.production.yml).
+  - **Security Policy**: See [`SECURITY.md`](./SECURITY.md) · **Contributing**: See [`CONTRIBUTING.md`](./CONTRIBUTING.md).
   - **Database**: PostgreSQL 16/18 ONLY (no SQLite support or fallback; `SKIP LOCKED` job queue and row-level OTP locking).
   - **Rate Limiting**: Redis-backed atomic Lua-scripted sliding-window counters (`REDIS_URL`), failing closed with HTTP `503` if Redis is unreachable.
   - **Security Engine (`apps/api/engine`)**: Pure, deterministic, zero-I/O library shared identically by the API, Firewall Playground, and Red-Team Benchmark.

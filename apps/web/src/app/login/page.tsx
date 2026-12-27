@@ -276,10 +276,10 @@ export default function LoginPage() {
                 {mode === "login"
                   ? "Sign in with your verified LLM Guard credentials."
                   : mode === "register"
-                  ? "Set up an isolated workspace with email OTP verification."
+                  ? "Your account and workspace are created only after successful 6-digit OTP verification."
                   : mode === "verify_otp"
-                  ? "Enter the 6-digit verification code sent to your email (expires in 5 minutes)."
-                  : "Enter your verified email to receive a 6-digit password recovery code."}
+                  ? "Enter the 6-digit verification code sent to your email to verify and create your account (expires in 5 minutes)."
+                  : "Enter your verified email to receive a 6-digit password recovery OTP."}
               </p>
             </div>
 
@@ -477,9 +477,9 @@ export default function LoginPage() {
                     : mode === "login"
                     ? "Sign In to Console"
                     : mode === "register"
-                    ? "Create Account & Send OTP"
+                    ? "Send Verification OTP"
                     : mode === "verify_otp"
-                    ? "Verify Email OTP"
+                    ? "Verify OTP & Create Account"
                     : forgotOtpSent
                     ? "Reset Password"
                     : "Send Recovery OTP"}
@@ -501,31 +501,18 @@ export default function LoginPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1F2630] pt-4 text-xs text-slate-400">
               {mode === "login" ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("forgot");
-                      setForgotOtpSent(false);
-                      setError(null);
-                      setNotice(null);
-                    }}
-                    className="text-slate-400 hover:text-slate-200 hover:underline cursor-pointer"
-                  >
-                    Forgot password?
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("verify_otp");
-                      setError(null);
-                      setNotice(null);
-                    }}
-                    className="text-emerald-400 hover:underline cursor-pointer"
-                  >
-                    Verify OTP code
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("forgot");
+                    setForgotOtpSent(false);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Forgot password?
+                </button>
               ) : (
                 <button
                   type="button"

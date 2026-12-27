@@ -57,6 +57,7 @@ class LLMGuardClient:
             headers=headers,
             timeout=timeout,
             transport=transport,
+            follow_redirects=False,
         )
 
     def close(self) -> None:

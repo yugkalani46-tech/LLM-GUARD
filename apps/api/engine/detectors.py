@@ -477,6 +477,20 @@ def run_detectors(norm: NormalizationResult, direction: str = "input") -> List[F
                     explanation="Invisible zero-width Unicode characters stripped during normalization.",
                 )
             )
+        elif anomaly == "input_truncated_to_65536_chars":
+            # Fail closed: NEVER allow uninspected content past the 65,536-char inspection window
+            findings.append(
+                Finding(
+                    detector="bounds_guard",
+                    category="unsafe_output" if direction == "output" else "encoded_attack",
+                    severity="critical",
+                    confidence=1.0,
+                    risk_score=100,
+                    rule_id="payload_truncated",
+                    matched_label=">65536_chars",
+                    explanation="Payload exceeded the 65,536-character inspection limit and cannot be safely approved.",
+                )
+            )
 
     # Filter out output-only rules during input inspection unless explicitly harmful
     if direction == "input":

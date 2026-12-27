@@ -37,12 +37,14 @@ export interface LLMGuardClientOptions {
   baseUrl: string;
   apiKey?: string;
   bearerToken?: string;
+  timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
 export class LLMGuardClient {
   private baseUrl: string;
   private headers: Record<string, string>;
+  private timeoutMs: number;
   private fetchImpl: typeof fetch;
 
   constructor(opts: LLMGuardClientOptions) {
@@ -50,6 +52,7 @@ export class LLMGuardClient {
     this.headers = { "Content-Type": "application/json" };
     if (opts.apiKey) this.headers["X-API-Key"] = opts.apiKey;
     else if (opts.bearerToken) this.headers["Authorization"] = `Bearer ${opts.bearerToken}`;
+    this.timeoutMs = opts.timeoutMs ?? 20000;
     this.fetchImpl = opts.fetchImpl ?? globalThis.fetch;
   }
 
@@ -58,6 +61,10 @@ export class LLMGuardClient {
       method,
       headers: this.headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      redirect: "error",
+      signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+        ? AbortSignal.timeout(this.timeoutMs)
+        : undefined,
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok && resp.status !== 202) {
