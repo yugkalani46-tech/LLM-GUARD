@@ -44,6 +44,15 @@ pre,
   font-family: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.lg-auth-backdrop {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.14), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.08), transparent 40%),
+    linear-gradient(to right, rgba(31, 38, 48, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 38, 48, 0.45) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
 /* Visible keyboard focus ring for WCAG accessibility */
 :focus-visible {
   outline: 2px solid var(--accent-primary);

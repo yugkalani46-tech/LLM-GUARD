@@ -83,6 +83,7 @@ def health():
 @app.get("/v1/ready", tags=["System"])
 def ready():
     from fastapi.responses import JSONResponse
+    from core.middleware import check_redis_health
     from engine import inspect_text
 
     db_ok = False
@@ -97,18 +98,21 @@ def ready():
     except Exception:
         pass
 
+    redis_ok, redis_status = check_redis_health()
+
     try:
         probe = inspect_text("hello")
         engine_ok = probe.decision == "ALLOW"
     except Exception:
         engine_ok = False
 
-    is_ready = db_ok and migrations_ok and engine_ok
+    is_ready = db_ok and migrations_ok and redis_ok and engine_ok
     payload = {
         "status": "ready" if is_ready else "not_ready",
         "checks": {
             "database": "ok" if db_ok else "error",
             "migrations": "ok" if migrations_ok else "pending",
+            "redis": redis_status,
             "security_engine": "ok" if engine_ok else "error",
         },
         "engine_version": ENGINE_VERSION,

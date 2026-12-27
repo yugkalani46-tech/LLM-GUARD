@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.3.0] - 2026-12-27 (Final Hardening & Strict CSP)
+
+### Security & Infrastructure Fixes
+- **System & developer prompt trust-boundary enforcement (`apps/api/services/firewall_service.py`)**: inspect all caller-supplied `system`/`developer` messages and `system_prompt` fields; sanitize & reinspect on `SANITIZE` (including merge-escalated `ALLOW` → `SANITIZE`); preserve base fail-closed risk score (`100`/critical); hash combined `[SYSTEM]+[USER]` payloads consistently.
+- **Bounded recursive tool JSON Schema validation (`apps/api/api/v1/inspect.py`)**: enforce max tool count (`32`), per-tool size (`16KB`), total size (`32KB`), nesting depth (`6`), property count (`50`), valid JSON Schema types/`required`/`enum`/`additionalProperties`, cyclic rejection, and strict `tool_choice` validation (`422 invalid_tool_schema`).
+- **Strict CSP with `style-src-attr 'none'` (`apps/web/src/middleware.ts`, `globals.css`, `login/page.tsx`, `dashboard/page.tsx`, `playground/page.tsx`)**: eliminated all 8 inline `style={{...}}` props (moved login backdrop to CSS class; converted dashboard/playground bars to SVG `<rect>` presentation attributes). Zero `'unsafe-inline'` in production CSP.
+- **Production Docker & Redis durability (`docker-compose.production.yml`)**: removed public `8000:8000` port from `api` (internal `expose: ["8000"]` only); enabled Redis AOF persistence (`--appendonly yes --appendfsync everysec --maxmemory-policy noeviction`) with named `redisdata` volume.
+- **Honest health & readiness probes (`apps/web/src/lib/readiness.ts`, `apps/web/src/app/health/route.ts`, `apps/web/src/app/ready/route.ts`, `apps/web/src/app/v1/[...path]/route.ts`, `apps/api/main.py`, `apps/api/core/middleware.py`)**: `/health` reports web liveness without spoofing serverless mode; `/ready` fails closed `503` when `BACKEND_INTERNAL_URL` is missing/unreachable with 4s timeout and shared `normalizeBackendUrl()`; backend `/ready` pings Redis.
+- **CI security automation (`.github/workflows/ci.yml`)**: added minimal `permissions: contents: read`, Gitleaks secret scanning (`security-scan` job), Trivy container scans (`llm-guard-api:ci`, `llm-guard-web:ci`), and CycloneDX SBOM artifact uploads.
+
 ## [2.2.0] - 2026-12-27 (PostgreSQL-Only & Brevo-Only Hardening)
 
 ### Breaking Architectural Changes

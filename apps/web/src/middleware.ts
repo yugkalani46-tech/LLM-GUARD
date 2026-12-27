@@ -30,9 +30,8 @@ export function middleware(request: NextRequest) {
   const nonce = generateNonce();
   const isDev = process.env.NODE_ENV !== "production";
 
-  // Strict nonce-based script-src: NO 'unsafe-inline' for scripts in production.
+  // Strict nonce-based script-src and style-src: NO 'unsafe-inline' for scripts or styles in production.
   // Next.js 15 automatically attaches this nonce to its framework hydration scripts.
-  // style-src-elem uses nonce; style-src-attr allows React dynamic width/gradient inline style props.
   const scriptSrc = isDev
     ? `'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
     : `'self' 'nonce-${nonce}' 'strict-dynamic'`;
@@ -42,7 +41,7 @@ export function middleware(request: NextRequest) {
     `script-src ${scriptSrc}`,
     `style-src 'self' 'nonce-${nonce}'`,
     `style-src-elem 'self' 'nonce-${nonce}'`,
-    "style-src-attr 'unsafe-inline'",
+    "style-src-attr 'none'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     `connect-src ${buildConnectSrc()}`,
