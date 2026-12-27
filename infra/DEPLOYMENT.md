@@ -20,18 +20,13 @@ LLM Guard requires **4 services**: **Next.js 15 frontend (`apps/web`)**, **FastA
 - **Cloudflare role:** Use **only** for DNS, CDN, WAF, and TLS termination in front of Railway/Render if desired. Do **not** use Cloudflare D1 (SQLite).
 - **Self-hosted option:** Retained via [`docker-compose.production.yml`](../docker-compose.production.yml).
 
-## 2. Railway Project Topology
+## 2. Live Railway Project Topology (`bountiful-fascination`, region `ams`)
 
-Create one Railway project with 4 services:
-1. **`postgres`** — Railway PostgreSQL 16 template (private network only; enable automated backups).
-2. **`redis`** — Railway Redis 7 template (private network only).
-3. **`api`** — Deploy from GitHub repo, root directory `apps/api`, Dockerfile path `apps/api/Dockerfile`.
-   - **Pre-deploy / Release command:** `alembic upgrade head` (runs once per release before traffic shifts — NOT inside every replica!)
-   - **Healthcheck path:** `/ready`
-   - **Start command:** `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers`
-4. **`web`** — Deploy from GitHub repo, root directory `apps/web`, Dockerfile path `apps/web/Dockerfile`.
-   - **Healthcheck path:** `/health`
-   - **Private env:** `BACKEND_INTERNAL_URL=http://api.railway.internal:8000` (set to match `api`'s internal port; **no** public DB/Redis URLs ever enter `web`).
+All 4 services run in the same Railway project (`bountiful-fascination`) and region (`ams`) over private networking:
+1. **`Postgres`** — Managed PostgreSQL 18 SSL (`postgres.railway.internal`, persistent 500 MB volume at `/var/lib/postgresql/data`).
+2. **`Redis`** — Managed Redis 8.2 (`redis.railway.internal`, persistent 500 MB volume at `/data`, official `--save 60 1` template command preserved for Railway support; self-hosted Compose uses AOF `--appendonly yes --maxmemory-policy noeviction`).
+3. **`modest-wisdom` (API)** — Private-only (no public domain), `api.railway.internal:8000`, root directory `apps/api`, `preDeployCommand: alembic upgrade head`, healthcheck `/ready`.
+4. **`web` (Frontend)** — Public URL `https://web-production-8816ff94.up.railway.app`, root directory `apps/web`, healthcheck `/health`, `BACKEND_INTERNAL_URL=http://api.railway.internal:8000`.
 
 ## 3. Required Production Environment Variables
 

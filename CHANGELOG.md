@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.3.1] - 2026-12-27 (Zero-CVE Multi-Stage Dockerfiles & Live Railway Production)
+
+### Fixed & Deployed
+- **Eliminated all 44 Trivy HIGH/CRITICAL container CVEs (`apps/api/Dockerfile`, `apps/web/Dockerfile`, `apps/web/next.config.mjs`)**:
+  - API image (`5 HIGH` → **`0 HIGH, 0 CRITICAL`**): multi-stage build applying `apt-get upgrade` and stripping build-time `pip`/`ensurepip`/`setuptools` from the runtime image (none of the 47 app dependencies had CVEs).
+  - Web image (`3 HIGH` Alpine + `35 HIGH, 1 CRITICAL` Node → **`0 HIGH, 0 CRITICAL`**): multi-stage build applying `apk upgrade`, pruning devDeps (`npm prune --omit=dev`), stripping `npm`/`npx`/`corepack`/`yarn` from the runtime image, converting `next.config.ts` → `next.config.mjs` (zero `typescript` needed at runtime), and launching `node node_modules/next/dist/bin/next start`.
+  - Tightened CI Trivy gate in `.github/workflows/ci.yml` to `exit-code: "1"`.
+- **Live Railway Production (`bountiful-fascination`, region `ams`)**: deployed all 4 private-networked services (`Postgres` 18 SSL + 500 MB volume, `Redis` 8.2 + 500 MB volume, `modest-wisdom`/`api.railway.internal:8000` with `preDeployCommand: alembic upgrade head` and `healthcheckPath: /ready`, and `web` at `https://web-production-8816ff94.up.railway.app`).
+
 ## [2.3.0] - 2026-12-27 (Final Hardening & Strict CSP)
 
 ### Security & Infrastructure Fixes

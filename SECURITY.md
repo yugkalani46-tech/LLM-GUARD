@@ -16,7 +16,11 @@ Include reproduction steps, affected endpoint/component, and impact. Never inclu
 - **Tool Schema Validation:** Bounded recursive JSON Schema validation enforces depth (`<=6`), property count (`<=50`), serialized size (`<=16KB` per tool / `<=32KB` total), valid types/`required`/`enum`/`additionalProperties`, valid `tool_choice`, and inspects descriptions/schemas before forwarding.
 - **CSP:** Per-request 128-bit cryptographic nonce for `script-src`, `style-src`, and `style-src-elem`, with **`style-src-attr 'none'`** (zero `'unsafe-inline'` in production; dynamic chart bars converted to SVG presentation attributes and login backdrop moved to CSS).
 
+- **Container Security:** Multi-stage non-root Dockerfiles (UID `10001`). Runtime images strip unused build-time package managers (`pip`/`ensurepip` in API; `npm`/`npx`/`corepack`/`yarn` + devDeps in Web) and apply OS security upgrades. Verified **0 HIGH, 0 CRITICAL** vulnerabilities on both images via Trivy (`exit-code: 1` enforced in CI).
+- **Automated CI Scans:** Gitleaks secret scanning, `pip-audit`, `npm audit --omit=dev --audit-level=high`, Trivy image scans (`CRITICAL,HIGH`, `exit-code: 1`), and CycloneDX SBOM artifact uploads.
+
 ## Known Limitations
-- Automated security scans (OWASP ZAP, `pip-audit`, `npm audit`, `ruff`) do **not** replace an independent professional penetration test.
+- **Streaming:** `stream=True` buffers and inspects the complete upstream response before emitting SSE so zero uninspected chunks can ever leak (it is **not** raw upstream token streaming).
+- Automated security scans (OWASP ZAP, Gitleaks, Trivy, `pip-audit`, `npm audit`, `ruff`) do **not** replace an independent professional penetration test.
 - Live LLM provider calls and Brevo inbox delivery require valid deployment credentials.
 - No automated firewall guarantees 100% protection against novel adaptive prompt injection.

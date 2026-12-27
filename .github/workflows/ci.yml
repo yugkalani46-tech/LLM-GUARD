@@ -128,7 +128,7 @@ jobs:
         with:
           image-ref: llm-guard-api:ci
           format: table
-          exit-code: "0"
+          exit-code: "1"
           severity: CRITICAL,HIGH
           ignore-unfixed: true
       - name: Trivy vulnerability scan (Web image)
@@ -136,7 +136,7 @@ jobs:
         with:
           image-ref: llm-guard-web:ci
           format: table
-          exit-code: "0"
+          exit-code: "1"
           severity: CRITICAL,HIGH
           ignore-unfixed: true
       - name: Generate CycloneDX SBOM (API image)
