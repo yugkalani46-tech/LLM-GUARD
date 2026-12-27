@@ -80,8 +80,13 @@
 - [x] **Completed and verified**: Added explicit RFC 6598 CGNAT (`100.64.0.0/10`) SSRF rejection and regression tests (`security.py`, `test_final_hardening.py`)
 - [x] **Completed and verified**: Resolved all CodeRabbit PR #1 security/concurrency/review findings (OTP row locking & post-lock clock reads, SMTP TLS context, assistant/tool-call sanitization & span translation, fail-closed merged output decisions, distinct server-controlled request counting, nullable benchmark deltas)
 - [x] **Completed and verified**: Added `backend-postgres` PostgreSQL 16 migration validation job in `.github/workflows/ci.yml`
-- [ ] **Implemented, pending CI verification**: Full PostgreSQL 16 concurrency integration suite (`backend-postgres` validates migrations; live concurrent PG locking tests require external/CI PostgreSQL execution)
-- [ ] **Blocked by external configuration**: Live OpenAI / Anthropic / Gemini / Brevo API end-to-end tests require real provider credentials
+- [x] **Completed and verified**: Enforced PostgreSQL-ONLY database (`apps/api/core/config.py`, `core/database.py`, removed all SQLite fallbacks/branches) and ran `alembic upgrade head` + full `pytest` suite against local PostgreSQL 18 (`llm_guard_test`)
+- [x] **Completed and verified**: Consolidated email delivery on Brevo Transactional API v3 (`xkeysib-...` only), removed Resend/SMTP, and sanitized user-facing OTP errors
+- [x] **Completed and verified**: Removed `access_token` / `refresh_token` from `/v1/auth/login` and `/v1/auth/refresh` JSON bodies (HttpOnly cookies only)
+- [x] **Completed and verified**: Implemented HTTPX socket-level DNS pinning (`apps/api/core/ssrf_transport.py`) across OpenAI, Anthropic, and Gemini providers with regression tests (`tests/test_ssrf_pinning.py`)
+- [x] **Completed and verified**: Implemented Redis Lua-scripted distributed sliding-window rate limiting (`apps/api/core/middleware.py`, `redis>=5.0.0`) with fail-closed HTTP `503` and unit/concurrency tests (`tests/test_rate_limit_redis.py`)
+- [ ] **Implemented, pending CI verification**: Live Redis integration test (`test_live_redis_multi_instance_sharing` skipped locally because `redis-server` is not installed; configured to run in CI `redis:7-alpine`)
+- [ ] **Blocked by external configuration**: Live Brevo API v3 check returned HTTP `403` on `GET /v3/account` (verify API key IP allowlist / permissions and rotate any keys pasted in chat); live OpenAI / Anthropic / Gemini end-to-end tests require real provider credentials
 
 ## Comprehensive Security Audit & Remediation
 - [x] Run static vulnerability scan, `npm audit`, and `pip list --outdated`

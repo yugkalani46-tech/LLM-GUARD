@@ -1,8 +1,5 @@
 from abc import ABC, abstractmethod
-from email.message import EmailMessage
 import html as html_lib
-import smtplib
-import ssl
 from typing import Callable, Optional
 import httpx
 
@@ -12,7 +9,7 @@ from core.logging import get_logger
 
 logger = get_logger("llm_guard.email")
 
-# Optional test hook (only honored when APP_ENV == "test") for capturing outbound OTPs in automated tests
+# Isolated test-only hook (honored strictly when APP_ENV == "test")
 _TEST_OUTBOX_HOOK: Optional[Callable[[str, str, str], None]] = None
 
 
@@ -88,7 +85,7 @@ class EmailProvider(ABC):
 
 
 class BrevoEmailProvider(EmailProvider):
-    """Official Brevo Transactional Email API v3 provider."""
+    """Sole production transactional email provider: Brevo API v3."""
 
     def __init__(self, api_key: str, sender_email: str, sender_name: str = "LLM GUARD") -> None:
         self.api_key = api_key
@@ -96,6 +93,14 @@ class BrevoEmailProvider(EmailProvider):
         self.sender_name = sender_name
 
     def send_otp(self, to_email: str, otp: str, purpose: str) -> str | None:
+        if self.api_key.startswith("xsmtpsib-"):
+            logger.error("Misconfigured Brevo key type: SMTP relay key provided instead of API v3 key")
+            raise AppError(
+                503,
+                "email_service_unavailable",
+                "Email verification is temporarily unavailable.",
+            )
+
         subject, html, text = _build_otp_content(otp, purpose)
         try:
             resp = httpx.post(
@@ -117,119 +122,46 @@ class BrevoEmailProvider(EmailProvider):
             )
         except httpx.TimeoutException as exc:
             logger.error("Brevo email delivery timed out")
-            raise AppError(504, "email_delivery_timeout", "Email provider request timed out.") from exc
+            raise AppError(
+                504,
+                "email_delivery_timeout",
+                "We couldn't send your verification code. Please try again later.",
+            ) from exc
         except httpx.HTTPError as exc:
             logger.error("Brevo email delivery network error: %s", type(exc).__name__)
-            raise AppError(502, "email_delivery_failed", "Unable to reach Brevo email provider.") from exc
+            raise AppError(
+                502,
+                "email_delivery_failed",
+                "We couldn't send your verification code. Please try again later.",
+            ) from exc
 
         if not resp.is_success:
             logger.error("Brevo email delivery failed with status=%s", resp.status_code)
-            raise AppError(502, "email_delivery_failed", "Unable to deliver verification email via Brevo.")
+            raise AppError(
+                502,
+                "email_delivery_failed",
+                "We couldn't send your verification code. Please try again later.",
+            )
 
         message_id = resp.json().get("messageId")
         logger.info("Brevo email accepted (status=%s, message_id=%s)", resp.status_code, message_id)
         return message_id
 
 
-class ResendEmailProvider(EmailProvider):
-    """Official Resend REST API email provider."""
-
-    def __init__(self, api_key: str, from_email: str) -> None:
-        self.api_key = api_key
-        self.from_email = from_email
-
-    def send_otp(self, to_email: str, otp: str, purpose: str) -> str | None:
-        subject, html, text = _build_otp_content(otp, purpose)
-        try:
-            resp = httpx.post(
-                "https://api.resend.com/emails",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "from": self.from_email,
-                    "to": [to_email],
-                    "subject": subject,
-                    "html": html,
-                    "text": text,
-                },
-                timeout=10.0,
-                follow_redirects=False,
-            )
-        except httpx.TimeoutException as exc:
-            logger.error("Resend email delivery timed out")
-            raise AppError(504, "email_delivery_timeout", "Email provider request timed out.") from exc
-        except httpx.HTTPError as exc:
-            logger.error("Resend email delivery network error: %s", type(exc).__name__)
-            raise AppError(502, "email_delivery_failed", "Unable to deliver verification email.") from exc
-
-        if not resp.is_success:
-            logger.error("Resend email delivery failed with status=%s", resp.status_code)
-            raise AppError(502, "email_delivery_failed", "Unable to deliver verification email.")
-        return resp.json().get("id")
-
-
-class SMTPEmailProvider(EmailProvider):
-    """Standard SMTP TLS email provider."""
-
-    def __init__(self, host: str, port: int, user: str, password: str, from_email: str) -> None:
-        self.host = host
-        self.port = port
-        self.user = user
-        self.password = password
-        self.from_email = from_email
-
-    def send_otp(self, to_email: str, otp: str, purpose: str) -> str | None:
-        subject, html, text = _build_otp_content(otp, purpose)
-        msg = EmailMessage()
-        msg["Subject"] = subject
-        msg["From"] = self.from_email
-        msg["To"] = to_email
-        msg.set_content(text)
-        msg.add_alternative(html, subtype="html")
-        try:
-            tls_context = ssl.create_default_context()
-            with smtplib.SMTP(self.host, self.port, timeout=10.0) as server:
-                server.ehlo()
-                server.starttls(context=tls_context)
-                server.ehlo()
-                if self.user and self.password:
-                    server.login(self.user, self.password)
-                server.send_message(msg)
-            return None
-        except Exception as exc:
-            logger.error("SMTP email delivery failed: %s", type(exc).__name__)
-            raise AppError(502, "email_delivery_failed", "Unable to deliver verification email.") from exc
-
-
 def get_email_provider() -> EmailProvider | None:
     settings = get_settings()
     if settings.EMAIL_PROVIDER == "brevo":
         if not settings.BREVO_API_KEY or not settings.BREVO_SENDER_EMAIL:
+            logger.error("Brevo email provider is missing required server-side credentials")
             raise AppError(
-                500,
-                "email_provider_not_configured",
-                "Brevo email provider is missing BREVO_API_KEY or BREVO_SENDER_EMAIL.",
+                503,
+                "email_service_unavailable",
+                "Email verification is temporarily unavailable.",
             )
         return BrevoEmailProvider(
             api_key=settings.BREVO_API_KEY,
             sender_email=settings.BREVO_SENDER_EMAIL,
             sender_name=settings.BREVO_SENDER_NAME or "LLM GUARD",
-        )
-    if settings.EMAIL_PROVIDER == "resend":
-        if not settings.EMAIL_API_KEY or not settings.EMAIL_FROM:
-            raise AppError(500, "email_provider_not_configured", "Resend email provider is missing API key or sender.")
-        return ResendEmailProvider(settings.EMAIL_API_KEY, settings.EMAIL_FROM)
-    if settings.EMAIL_PROVIDER == "smtp":
-        if not settings.SMTP_HOST or not settings.EMAIL_FROM:
-            raise AppError(500, "email_provider_not_configured", "SMTP email provider is missing host or sender.")
-        return SMTPEmailProvider(
-            settings.SMTP_HOST,
-            settings.SMTP_PORT,
-            settings.SMTP_USER,
-            settings.SMTP_PASSWORD,
-            settings.EMAIL_FROM,
         )
     return None
 
@@ -244,8 +176,9 @@ def deliver_otp(to_email: str, otp: str, purpose: str) -> str | None:
         _TEST_OUTBOX_HOOK(to_email, otp, purpose)
         return None
 
+    logger.error("Email verification requested without configured email provider (env=%s)", settings.APP_ENV)
     raise AppError(
-        500,
-        "email_provider_not_configured",
-        "Email provider is not configured. Set EMAIL_PROVIDER (brevo, resend, or smtp) and credentials.",
+        503,
+        "email_service_unavailable",
+        "Email verification is temporarily unavailable.",
     )

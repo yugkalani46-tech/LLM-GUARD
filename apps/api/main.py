@@ -92,11 +92,8 @@ def ready():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
             db_ok = True
-            if settings.is_sqlite:
-                migrations_ok = True
-            else:
-                res = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
-                migrations_ok = res.first() is not None
+            res = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
+            migrations_ok = res.first() is not None
     except Exception:
         pass
 

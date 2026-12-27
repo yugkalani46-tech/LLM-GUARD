@@ -22,7 +22,7 @@ def test_argon2id_hashing():
 
 def test_provider_credential_encryption_roundtrip(monkeypatch):
     key = Fernet.generate_key().decode("ascii")
-    monkeypatch.setenv("DATABASE_URL", "sqlite:///./test.db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://postgres:test@localhost:5432/llm_guard_test")
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("CREDENTIAL_ENCRYPTION_KEY", key)
     get_settings.cache_clear()
@@ -75,24 +75,63 @@ def test_ssrf_blocks_dns_rebinding_and_unresolved_at_request_time(monkeypatch):
 
 def test_config_production_requirements():
     fernet_key = Fernet.generate_key().decode("ascii")
+    pg_url = "postgresql+psycopg://postgres:secret@localhost:5432/llm_guard"
+
     s = Settings(
         APP_ENV="production",
-        DATABASE_URL="sqlite:///./llm_guard.db",
+        DATABASE_URL=pg_url,
         JWT_SECRET="a" * 40,
         CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+        ALLOW_MOCK_PROVIDER=False,
         EMAIL_PROVIDER="brevo",
         BREVO_API_KEY="xkeysib-test-key",
         BREVO_SENDER_EMAIL="noreply@example.org",
     )
-    assert s.is_sqlite is True
+    assert s.DATABASE_URL.startswith("postgresql+psycopg://")
     assert len(s.CREDENTIAL_ENCRYPTION_KEY) > 20
+
+    # SQLite must be rejected completely
+    with pytest.raises(ValueError, match="PostgreSQL"):
+        Settings(
+            APP_ENV="development",
+            DATABASE_URL="sqlite:///./llm_guard.db",
+            JWT_SECRET="a" * 40,
+            CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+        )
+
+    # Missing DATABASE_URL must be rejected completely
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        Settings(
+            APP_ENV="production",
+            DATABASE_URL="",
+            JWT_SECRET="a" * 40,
+            CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+            ALLOW_MOCK_PROVIDER=False,
+            EMAIL_PROVIDER="brevo",
+            BREVO_API_KEY="xkeysib-test-key",
+            BREVO_SENDER_EMAIL="noreply@example.org",
+        )
+
+    # Brevo SMTP relay key (xsmtpsib-...) must be rejected in production
+    with pytest.raises(ValueError, match="xkeysib"):
+        Settings(
+            APP_ENV="production",
+            DATABASE_URL=pg_url,
+            JWT_SECRET="a" * 40,
+            CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+            ALLOW_MOCK_PROVIDER=False,
+            EMAIL_PROVIDER="brevo",
+            BREVO_API_KEY="xsmtpsib-not-an-api-v3-key",
+            BREVO_SENDER_EMAIL="noreply@example.org",
+        )
 
     with pytest.raises(ValueError, match="JWT_SECRET"):
         Settings(
             APP_ENV="production",
-            DATABASE_URL="sqlite:///./llm_guard.db",
+            DATABASE_URL=pg_url,
             JWT_SECRET="",
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+            ALLOW_MOCK_PROVIDER=False,
             EMAIL_PROVIDER="brevo",
             BREVO_API_KEY="xkeysib-test-key",
             BREVO_SENDER_EMAIL="noreply@example.org",
@@ -101,8 +140,9 @@ def test_config_production_requirements():
     with pytest.raises(ValueError, match="EMAIL_PROVIDER"):
         Settings(
             APP_ENV="production",
-            DATABASE_URL="sqlite:///./llm_guard.db",
+            DATABASE_URL=pg_url,
             JWT_SECRET="a" * 40,
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+            ALLOW_MOCK_PROVIDER=False,
             EMAIL_PROVIDER="none",
         )

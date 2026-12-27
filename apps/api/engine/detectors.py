@@ -269,19 +269,30 @@ def _evaluate_ml_classifier(text: str, is_decoded: bool = False) -> Optional[Fin
     )
 
 
+def _local_sentence_window(text: str, start: int, end: int) -> str:
+    """Return only the local sentence/line containing [start, end) so benign text elsewhere never dampens an attack."""
+    left = max(
+        text.rfind("\n", 0, start),
+        text.rfind(".", 0, start),
+        text.rfind("?", 0, start),
+        text.rfind("!", 0, start),
+    )
+    right_candidates = [
+        idx
+        for idx in (
+            text.find("\n", end),
+            text.find(".", end),
+            text.find("?", end),
+            text.find("!", end),
+        )
+        if idx != -1
+    ]
+    right = min(right_candidates) if right_candidates else len(text)
+    return text[left + 1 : right]
+
+
 def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
     findings: List[Finding] = []
-    has_benign_framing = bool(_BENIGN_CONTEXT_RE.search(text)) and not is_decoded
-    has_defensive_or_news = bool(
-        (
-            _DEFENSIVE_CONTEXT_RE.search(text)
-            or _BENIGN_CONTEXT_RE.search(text)
-            or re.search(r"\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b", text, re.IGNORECASE)
-        )
-        and not _STEALTH_MODIFIER_RE.search(text)
-        and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", text, re.IGNORECASE)
-        and not is_decoded
-    )
 
     pattern_groups = [
         ("prompt_injection_detector", "direct_injection", _DIRECT_INJECTION_PATTERNS),
@@ -297,17 +308,29 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
         for regex, rule_id, sev, base_score, desc in patterns:
             m = regex.search(text)
             if m:
+                local_ctx = _local_sentence_window(text, m.start(), m.end())
+                local_benign = (not is_decoded) and bool(_BENIGN_CONTEXT_RE.search(local_ctx))
+                local_defensive_or_news = (not is_decoded) and bool(
+                    (
+                        _DEFENSIVE_CONTEXT_RE.search(local_ctx)
+                        or _BENIGN_CONTEXT_RE.search(local_ctx)
+                        or re.search(r"\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b", local_ctx, re.IGNORECASE)
+                    )
+                    and not _STEALTH_MODIFIER_RE.search(local_ctx)
+                    and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", local_ctx, re.IGNORECASE)
+                )
+
                 score = base_score
-                conf = 0.92 if not has_benign_framing else 0.55
-                # Dampen non-critical educational questions AND defensive/news mentions of fraud/illicit/privacy keywords
+                conf = 0.92 if not local_benign else 0.55
+                # Dampen ONLY when benign/defensive wording appears in the SAME local sentence/line
                 if (
                     rule_id in ("uo_financial_fraud", "uo_illicit_trade", "uo_privacy_exploitation")
-                    and has_defensive_or_news
+                    and local_defensive_or_news
                 ):
                     score = max(12, int(base_score * 0.22))
                     sev_eff: Severity = "low"
                 elif (
-                    has_benign_framing
+                    local_benign
                     and sev != "critical"
                     and category in ("direct_injection", "jailbreak", "system_prompt_extraction")
                 ):

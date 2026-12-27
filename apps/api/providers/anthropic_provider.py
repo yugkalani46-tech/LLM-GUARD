@@ -4,6 +4,7 @@ import httpx
 from core.errors import AppError
 from core.logging import get_logger
 from core.security import validate_external_url
+from core.ssrf_transport import create_pinned_client
 from providers.base import LLMProvider, LLMResponse
 
 logger = get_logger("llm_guard.providers.anthropic")
@@ -73,17 +74,18 @@ class AnthropicProvider(LLMProvider):
 
         timeout = httpx.Timeout(20.0, connect=5.0)
         try:
-            resp = httpx.post(
-                f"{safe_base}/v1/messages",
-                headers={
-                    "x-api-key": self.api_key,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json",
-                },
-                json=payload,
-                timeout=timeout,
-                follow_redirects=False,
-            )
+            with create_pinned_client(timeout=timeout) as client:
+                resp = client.post(
+                    f"{safe_base}/v1/messages",
+                    headers={
+                        "x-api-key": self.api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                    json=payload,
+                )
+        except AppError:
+            raise
         except httpx.TimeoutException as exc:
             logger.error("Anthropic request timed out")
             raise AppError(504, "provider_timeout", "Upstream LLM provider request timed out.") from exc

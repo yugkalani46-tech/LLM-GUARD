@@ -1,17 +1,12 @@
 from datetime import datetime, timedelta, timezone
 import os
-import tempfile
-from pathlib import Path
 import uuid
 
 import httpx
 import pytest
 from cryptography.fernet import Fernet
 
-_tmp_db = Path(tempfile.gettempdir()) / "llm_guard_pytest_otp.db"
-if _tmp_db.exists():
-    _tmp_db.unlink()
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.as_posix()}"
+os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/llm_guard_test")
 os.environ["APP_ENV"] = "test"
 os.environ["ALLOW_MOCK_PROVIDER"] = "true"
 
@@ -34,21 +29,24 @@ def test_otp_generation_is_unpredictable_and_never_hardcoded():
 
 def test_production_requires_configured_email_provider():
     fernet_key = Fernet.generate_key().decode()
+    pg_url = "postgresql+psycopg://postgres:secret@localhost:5432/llm_guard"
     with pytest.raises(ValueError, match="EMAIL_PROVIDER"):
         Settings(
             APP_ENV="production",
-            DATABASE_URL="sqlite:///./prod.db",
+            DATABASE_URL=pg_url,
             JWT_SECRET="a" * 40,
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+            ALLOW_MOCK_PROVIDER=False,
             EMAIL_PROVIDER="none",
         )
 
     with pytest.raises(ValueError, match="BREVO_API_KEY"):
         Settings(
             APP_ENV="production",
-            DATABASE_URL="sqlite:///./prod.db",
+            DATABASE_URL=pg_url,
             JWT_SECRET="a" * 40,
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+            ALLOW_MOCK_PROVIDER=False,
             EMAIL_PROVIDER="brevo",
             BREVO_API_KEY="",
             BREVO_SENDER_EMAIL="noreply@example.org",
@@ -56,6 +54,7 @@ def test_production_requires_configured_email_provider():
 
 
 def test_brevo_provider_delivers_and_fails_securely(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://postgres:test@localhost:5432/llm_guard_test")
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("EMAIL_PROVIDER", "brevo")
     monkeypatch.setenv("BREVO_API_KEY", "")
@@ -63,10 +62,20 @@ def test_brevo_provider_delivers_and_fails_securely(monkeypatch):
     get_settings.cache_clear()
     with pytest.raises(AppError) as exc:
         get_email_provider()
-    assert exc.value.status_code == 500
-    assert exc.value.code == "email_provider_not_configured"
+    assert exc.value.status_code == 503
+    assert exc.value.code == "email_service_unavailable"
+    assert "BREVO_API_KEY" not in exc.value.message
+    assert "EMAIL_PROVIDER" not in exc.value.message
 
-    # Unauthorized response from Brevo raises 502 (never fakes email success)
+    # SMTP relay key (xsmtpsib-) rejected with safe user-facing error
+    smtp_key_prov = BrevoEmailProvider("xsmtpsib-relay-not-v3", "sender@example.org", "LLM GUARD")
+    with pytest.raises(AppError) as smtp_exc:
+        smtp_key_prov.send_otp("user@example.org", "654321", "email_verify")
+    assert smtp_exc.value.status_code == 503
+    assert smtp_exc.value.code == "email_service_unavailable"
+    assert "xsmtpsib" not in smtp_exc.value.message
+
+    # Unauthorized response from Brevo raises 502 with safe user-facing error
     class Fake401:
         is_success = False
         status_code = 401
@@ -75,11 +84,12 @@ def test_brevo_provider_delivers_and_fails_securely(monkeypatch):
             return {"message": "Key not found", "code": "unauthorized"}
 
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: Fake401())
-    prov = BrevoEmailProvider("bad-key", "sender@example.org", "LLM GUARD")
+    prov = BrevoEmailProvider("xkeysib-bad-key", "sender@example.org", "LLM GUARD")
     with pytest.raises(AppError) as exc2:
         prov.send_otp("user@example.org", "654321", "email_verify")
     assert exc2.value.status_code == 502
     assert exc2.value.code == "email_delivery_failed"
+    assert "BREVO" not in exc2.value.message
 
     # Successful Brevo 201 delivery sends proper headers & payload and returns messageId
     captured = {}
@@ -101,16 +111,17 @@ def test_brevo_provider_delivers_and_fails_securely(monkeypatch):
     msg_id = prov.send_otp("user@example.org", "654321", "email_verify")
     assert msg_id == "<msg-123@brevo.test>"
     assert captured["url"] == "https://api.brevo.com/v3/smtp/email"
-    assert captured["headers"]["api-key"] == "bad-key"
+    assert captured["headers"]["api-key"] == "xkeysib-bad-key"
     assert "654321" in captured["json"]["textContent"]
 
-    # Non-test environment without configured provider fails securely
+    # Non-test environment without configured provider fails securely with safe error
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("EMAIL_PROVIDER", "none")
     get_settings.cache_clear()
     with pytest.raises(AppError) as exc3:
         deliver_otp("user@example.org", "654321", "email_verify")
-    assert exc3.value.code == "email_provider_not_configured"
+    assert exc3.value.code == "email_service_unavailable"
+    assert "EMAIL_PROVIDER" not in exc3.value.message
 
     monkeypatch.setenv("APP_ENV", "test")
     get_settings.cache_clear()
@@ -236,10 +247,12 @@ def test_full_otp_registration_verification_lockout_expiry_and_reset_separation(
             reuse = client.post("/v1/auth/verify-email", json={"email": email, "otp": valid_otp})
             assert reuse.status_code == 400
 
-            # Login now succeeds
+            # Login now succeeds using HttpOnly cookies (no raw JWT tokens exposed in JSON body)
             login_ok = client.post("/v1/auth/login", json={"email": email, "password": "StrongPassword123!"})
             assert login_ok.status_code == 200
-            assert "access_token" in login_ok.json()
+            assert "access_token" not in login_ok.json()
+            assert "refresh_token" not in login_ok.json()
+            assert "lg_access_token" in client.cookies
 
             # 8. Password reset flow works independently for verified user
             login_rate_limiter._hits.clear()

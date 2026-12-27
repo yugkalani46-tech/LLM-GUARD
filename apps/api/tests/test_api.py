@@ -1,17 +1,12 @@
 import os
 import socket
-import tempfile
-from pathlib import Path
 import uuid
 
 import httpx
 import pytest
 from cryptography.fernet import Fernet
 
-_tmp_db = Path(tempfile.gettempdir()) / "llm_guard_pytest_api.db"
-if _tmp_db.exists():
-    _tmp_db.unlink()
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.as_posix()}"
+os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/llm_guard_test")
 os.environ["APP_ENV"] = "test"
 os.environ["ALLOW_MOCK_PROVIDER"] = "true"
 os.environ["CREDENTIAL_ENCRYPTION_KEY"] = Fernet.generate_key().decode("ascii")
@@ -83,9 +78,11 @@ def _register_verify_and_login(
     login = client.post("/v1/auth/login", json={"email": email, "password": password})
     assert login.status_code == 200, login.text
     data = login.json()
-    assert "access_token" in data
-    assert "refresh_token" in data
-    return data["access_token"], data
+    assert "access_token" not in data
+    assert "refresh_token" not in data
+    access_cookie = client.cookies.get("lg_access_token")
+    assert access_cookie
+    return access_cookie, data
 
 
 def _auth_headers(token: str, csrf: str | None = None) -> dict[str, str]:
@@ -98,10 +95,10 @@ def _auth_headers(token: str, csrf: str | None = None) -> dict[str, str]:
 def test_auth_refresh_rotation_reuse_and_csrf():
     email = f"rot-{uuid.uuid4().hex[:8]}@example.org"
     with TestClient(app) as client:
-        token, login_data = _register_verify_and_login(client, email)
-        rt1 = login_data["refresh_token"]
+        token, _login_data = _register_verify_and_login(client, email)
+        rt1 = client.cookies.get("lg_refresh_token")
         csrf_cookie = client.cookies.get("lg_csrf_token")
-        assert csrf_cookie
+        assert rt1 and csrf_cookie
 
         # Cookie-authenticated mutating request without X-CSRF-Token fails when no Bearer header
         client.headers.clear()
@@ -109,11 +106,13 @@ def test_auth_refresh_rotation_reuse_and_csrf():
         assert no_csrf.status_code == 403
         assert no_csrf.json()["error"]["code"] == "csrf_validation_failed"
 
-        # Cookie refresh with valid CSRF rotates rt1 -> rt2
+        # Cookie refresh with valid CSRF rotates rt1 -> rt2 (no JSON token exposure)
         ref = client.post("/v1/auth/refresh", headers={"X-CSRF-Token": csrf_cookie}, json={"refresh_token": rt1})
         assert ref.status_code == 200, ref.text
-        rt2 = ref.json()["refresh_token"]
-        assert rt2 != rt1
+        assert "access_token" not in ref.json()
+        assert "refresh_token" not in ref.json()
+        rt2 = client.cookies.get("lg_refresh_token")
+        assert rt2 and rt2 != rt1
 
         # Reusing already-rotated rt1 revokes all active tokens (including rt2)
         csrf2 = client.cookies.get("lg_csrf_token")
@@ -394,8 +393,13 @@ def test_workspace_rbac_isolation_and_api_key_scope_escalation_denial():
             db.commit()
 
         login_rate_limiter._hits.clear()
-        v_tok = client.post("/v1/auth/login", json={"email": viewer_email, "password": "ViewerPassword123!"}).json()["access_token"]
-        d_tok = client.post("/v1/auth/login", json={"email": dev_email, "password": "DevPassword123!"}).json()["access_token"]
+        v_login = client.post("/v1/auth/login", json={"email": viewer_email, "password": "ViewerPassword123!"})
+        assert v_login.status_code == 200
+        v_tok = client.cookies.get("lg_access_token")
+        d_login = client.post("/v1/auth/login", json={"email": dev_email, "password": "DevPassword123!"})
+        assert d_login.status_code == 200
+        d_tok = client.cookies.get("lg_access_token")
+        assert v_tok and d_tok
 
         # Viewer cannot inspect or write policies
         assert client.post("/v1/inspect/input", headers=_auth_headers(v_tok), json={"text": "hello"}).status_code == 403
@@ -448,13 +452,28 @@ def test_provider_timeouts_redirects_retries_and_chunked_payload_limit(monkeypat
     )
     prov = OpenAICompatibleProvider(api_key="sk-test", base_url="https://api.example.com/v1")
 
+    import providers.openai_provider as openai_mod
+
+    class _FakePinnedClient:
+        def __init__(self, handler):
+            self._handler = handler
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def post(self, *a, **kw):
+            return self._handler(*a, **kw)
+
     # 1. Redirect blocked (302) -> 400 ssrf_redirect_blocked
     class FakeRedirect:
         status_code = 302
         is_redirect = True
         is_success = False
 
-    monkeypatch.setattr(httpx, "post", lambda *a, **kw: FakeRedirect())
+    monkeypatch.setattr(openai_mod, "create_pinned_client", lambda **_kw: _FakePinnedClient(lambda *a, **kw: FakeRedirect()))
     with pytest.raises(AppError) as redir_exc:
         prov.generate("hi")
     assert redir_exc.value.status_code == 400
@@ -464,7 +483,7 @@ def test_provider_timeouts_redirects_retries_and_chunked_payload_limit(monkeypat
     def always_timeout(*_a, **_kw):
         raise httpx.TimeoutException("timed out")
 
-    monkeypatch.setattr(httpx, "post", always_timeout)
+    monkeypatch.setattr(openai_mod, "create_pinned_client", lambda **_kw: _FakePinnedClient(always_timeout))
     with pytest.raises(AppError) as to_exc:
         prov.generate("hi")
     assert to_exc.value.status_code == 504
@@ -495,7 +514,7 @@ def test_provider_timeouts_redirects_retries_and_chunked_payload_limit(monkeypat
         calls["n"] += 1
         return Fake503() if calls["n"] == 1 else Fake200()
 
-    monkeypatch.setattr(httpx, "post", retry_then_ok)
+    monkeypatch.setattr(openai_mod, "create_pinned_client", lambda **_kw: _FakePinnedClient(retry_then_ok))
     res = prov.generate("hi")
     assert calls["n"] == 2
     assert res.content == "Recovered ok"

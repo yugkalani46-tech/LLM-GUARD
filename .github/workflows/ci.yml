@@ -2,17 +2,42 @@ name: LLM Guard CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "fix/**"]
   pull_request:
     branches: ["main"]
 
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: llm_guard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       APP_ENV: test
       ALLOW_MOCK_PROVIDER: "true"
-      DATABASE_URL: sqlite:///./ci_test.db
+      DATABASE_URL: postgresql+psycopg://postgres:ci_test_password@localhost:5432/llm_guard_test
+      REDIS_URL: redis://localhost:6379/0
+      EMAIL_PROVIDER: "none"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,53 +54,15 @@ jobs:
         run: pip check
       - name: Python lint check
         run: ruff check --select E4,E7,E9,F apps/api sdk/python
-      - name: Run database migrations
+      - name: Run PostgreSQL database migrations
         working-directory: apps/api
-        run: |
-          rm -f ci_test.db
-          alembic upgrade head
-      - name: Run backend test suite
+        run: alembic upgrade head
+      - name: Run backend test suite against PostgreSQL
         working-directory: apps/api
         run: pytest -v
       - name: Run Python SDK tests
         working-directory: sdk/python
         run: pytest -v tests/test_sdk.py
-
-  backend-postgres:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ci_test_password
-          POSTGRES_DB: llm_guard_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      APP_ENV: test
-      ALLOW_MOCK_PROVIDER: "true"
-      DATABASE_URL: postgresql+psycopg://postgres:ci_test_password@localhost:5432/llm_guard_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: "pip"
-          cache-dependency-path: apps/api/requirements.txt
-      - name: Install backend dependencies
-        run: pip install -r apps/api/requirements.txt
-      - name: Run PostgreSQL Alembic migrations
-        working-directory: apps/api
-        run: alembic upgrade head
-      - name: Verify PostgreSQL migration status
-        working-directory: apps/api
-        run: alembic current
 
   frontend:
     runs-on: ubuntu-latest

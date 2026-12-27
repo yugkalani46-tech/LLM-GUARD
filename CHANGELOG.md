@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.2.0] - 2026-12-27 (PostgreSQL-Only & Brevo-Only Hardening)
+
+### Breaking Architectural Changes
+- **PostgreSQL-ONLY database (`core/config.py`, `core/database.py`, `core/security.py`, `workers/benchmark_runner.py`, `main.py`, `api/v1/auth.py`)**: removed all SQLite defaults, `is_sqlite` branches, PRAGMA listeners, and SQLite CI jobs. Startup now fails immediately if `DATABASE_URL` is missing or not a valid PostgreSQL URL.
+- **Brevo Transactional API v3 as sole email provider (`core/config.py`, `services/email_service.py`)**: removed Resend and SMTP providers and unused env vars. Production explicitly requires `EMAIL_PROVIDER=brevo`, an API v3 key (`xkeysib-...`, rejecting `xsmtpsib-...` SMTP relay keys), and `BREVO_SENDER_EMAIL`.
+- **Browser HttpOnly-cookie-only auth (`api/v1/auth.py`)**: removed `access_token` and `refresh_token` from `/v1/auth/login` and `/v1/auth/refresh` JSON response bodies.
+
+### Security & Quality Fixes
+- **Socket-level DNS pinning (`core/ssrf_transport.py`, `providers/*.py`)**: implemented `PinnedSSRFNetworkBackend` (subclassing `httpcore.NetworkBackend`) to resolve and validate every returned IP once and connect TCP sockets directly to the validated numeric IP literal — eliminating DNS rebinding TOCTOU while preserving TLS SNI, certificate hostname verification, and HTTP `Host` headers. Wired into OpenAI, Anthropic, and Gemini adapters with `follow_redirects=False` and `trust_env=False`. Added regression suite `tests/test_ssrf_pinning.py`.
+- **Redis-backed distributed rate limiting (`core/middleware.py`, `requirements.txt`)**: added `redis>=5.0.0` and `RedisSlidingWindowRateLimiter` using an atomic Lua sliding-window sorted-set script (`ZREMRANGEBYSCORE`, `ZCARD`, `ZADD`, `PEXPIRE`). Fails closed with HTTP `503 rate_limit_unavailable` and `Retry-After: 5` if Redis is unreachable (never silently falls back to in-memory). Added `tests/test_rate_limit_redis.py`.
+- **Safe user-facing OTP errors (`services/email_service.py`)**: never expose `EMAIL_PROVIDER`, `BREVO_API_KEY`, or `BREVO_SENDER_EMAIL` to clients; log technical reasons server-side only.
+- **Local-window prompt injection detection (`engine/detectors.py`)**: evaluated benign/defensive context strictly inside the same local sentence/line as each match so unrelated educational text cannot dampen malicious instructions in the same prompt.
+- **Trusted proxy `X-Forwarded-For` (`core/middleware.py`)**: only honors forwarded client IP headers from IPs listed in `TRUSTED_PROXY_IPS`.
+- **Docker Compose (`docker-compose.yml`) & PostgreSQL-only CI (`.github/workflows/ci.yml`)**: added `postgres:16`, `redis:7-alpine`, `api`, and `web` services; CI runs full backend migrations + tests against PostgreSQL 16 + Redis 7.
+
 ## [2.1.0] - 2026-12-26
 
 ### Fixed & Hardened

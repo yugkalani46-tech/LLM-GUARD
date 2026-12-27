@@ -4,6 +4,7 @@ import httpx
 from core.errors import AppError
 from core.logging import get_logger
 from core.security import validate_external_url
+from core.ssrf_transport import create_pinned_client
 from providers.base import LLMProvider, LLMResponse
 
 logger = get_logger("llm_guard.providers.openai")
@@ -95,13 +96,8 @@ def _post_with_retry(url: str, headers: Dict[str, str], json: Dict[str, Any], pr
     last_exc: Optional[Exception] = None
     for attempt in range(2):
         try:
-            resp = httpx.post(
-                url,
-                headers=headers,
-                json=json,
-                timeout=timeout,
-                follow_redirects=False,
-            )
+            with create_pinned_client(timeout=timeout) as client:
+                resp = client.post(url, headers=headers, json=json)
             if 300 <= resp.status_code < 400:
                 raise AppError(400, "ssrf_redirect_blocked", "Upstream provider redirects are blocked for security.")
             if resp.status_code in (502, 503, 504) and attempt == 0:

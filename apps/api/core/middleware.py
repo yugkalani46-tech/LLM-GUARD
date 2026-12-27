@@ -4,7 +4,7 @@ import time
 import uuid
 from collections import defaultdict, deque
 from threading import Lock
-from typing import Deque, Dict
+from typing import Any, Deque, Dict, Optional, Protocol
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -14,6 +14,43 @@ from core.config import get_settings
 from core.logging import get_logger, request_id_ctx
 
 logger = get_logger("llm_guard.http")
+
+
+class RateLimitBackendUnavailable(RuntimeError):
+    """Raised when the configured distributed rate-limit backend cannot be reached."""
+
+
+class RateLimiterProtocol(Protocol):
+    limit: int
+
+    def allow(self, key: str) -> tuple[bool, int]: ...
+
+
+_SLIDING_WINDOW_LUA = """
+local key = KEYS[1]
+local now_ms = tonumber(ARGV[1])
+local window_ms = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local member = ARGV[4]
+
+local cutoff = now_ms - window_ms
+redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
+local current = redis.call('ZCARD', key)
+if current >= limit then
+    local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+    local retry_after = 1
+    if #oldest >= 2 then
+        local oldest_ts = tonumber(oldest[2])
+        local remaining_ms = window_ms - (now_ms - oldest_ts)
+        retry_after = math.max(1, math.ceil(remaining_ms / 1000))
+    end
+    redis.call('PEXPIRE', key, window_ms)
+    return {0, retry_after}
+end
+redis.call('ZADD', key, now_ms, member)
+redis.call('PEXPIRE', key, window_ms)
+return {1, 0}
+"""
 
 _AUTH_RATE_LIMIT_PATHS = {
     "/v1/auth/login",
@@ -67,8 +104,86 @@ class SlidingWindowRateLimiter:
             return True, 0
 
 
-rate_limiter = SlidingWindowRateLimiter(limit_per_minute=get_settings().RATE_LIMIT_PER_MINUTE)
-login_rate_limiter = SlidingWindowRateLimiter(limit_per_minute=get_settings().LOGIN_RATE_LIMIT_PER_MINUTE)
+class RedisSlidingWindowRateLimiter:
+    """Distributed atomic sliding-window rate limiter backed by Redis Lua scripting.
+
+    Never falls back to an in-memory limiter: connection errors raise
+    RateLimitBackendUnavailable so middleware fails closed with HTTP 503.
+    """
+
+    def __init__(
+        self,
+        redis_client: Any,
+        limit_per_minute: int = 120,
+        key_prefix: str = "lg:rl:",
+        window_seconds: float = 60.0,
+    ) -> None:
+        self._client = redis_client
+        self.limit = limit_per_minute
+        self.window_seconds = window_seconds
+        self.window_ms = int(window_seconds * 1000)
+        self.key_prefix = key_prefix
+        self._script = self._client.register_script(_SLIDING_WINDOW_LUA)
+
+    def allow(self, key: str) -> tuple[bool, int]:
+        now_ms = int(time.time() * 1000)
+        member = f"{now_ms}:{uuid.uuid4().hex}"
+        redis_key = f"{self.key_prefix}{key}"
+        try:
+            result = self._script(
+                keys=[redis_key],
+                args=[now_ms, self.window_ms, self.limit, member],
+            )
+            allowed = bool(int(result[0]))
+            retry_after = int(result[1])
+            return allowed, retry_after
+        except Exception as exc:
+            logger.error("Redis rate limiter error: %s", type(exc).__name__)
+            raise RateLimitBackendUnavailable("Distributed rate-limit backend is unavailable.") from exc
+
+
+def create_redis_client(redis_url: str) -> Any:
+    import redis
+
+    return redis.Redis.from_url(
+        redis_url,
+        socket_connect_timeout=2.0,
+        socket_timeout=2.0,
+        decode_responses=True,
+    )
+
+
+def build_rate_limiters(
+    *,
+    redis_url: Optional[str] = None,
+    redis_client: Optional[Any] = None,
+    limit_per_minute: Optional[int] = None,
+    login_limit_per_minute: Optional[int] = None,
+) -> tuple[RateLimiterProtocol, RateLimiterProtocol]:
+    settings = get_settings()
+    rl_limit = limit_per_minute if limit_per_minute is not None else settings.RATE_LIMIT_PER_MINUTE
+    login_limit = (
+        login_limit_per_minute if login_limit_per_minute is not None else settings.LOGIN_RATE_LIMIT_PER_MINUTE
+    )
+    effective_url = redis_url if redis_url is not None else settings.REDIS_URL
+    if redis_client is not None:
+        return (
+            RedisSlidingWindowRateLimiter(redis_client, limit_per_minute=rl_limit, key_prefix="lg:rl:api:"),
+            RedisSlidingWindowRateLimiter(redis_client, limit_per_minute=login_limit, key_prefix="lg:rl:auth:"),
+        )
+    if effective_url:
+        client = create_redis_client(effective_url)
+        return (
+            RedisSlidingWindowRateLimiter(client, limit_per_minute=rl_limit, key_prefix="lg:rl:api:"),
+            RedisSlidingWindowRateLimiter(client, limit_per_minute=login_limit, key_prefix="lg:rl:auth:"),
+        )
+    return (
+        SlidingWindowRateLimiter(limit_per_minute=rl_limit),
+        SlidingWindowRateLimiter(limit_per_minute=login_limit),
+    )
+
+
+rate_limiter, login_rate_limiter = build_rate_limiters()
 
 
 def _payload_too_large_response(max_bytes: int, rid: str) -> JSONResponse:
@@ -142,16 +257,38 @@ class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
 
             # 2. Rate limiting (never rate-limit CORS preflight OPTIONS, /health, or /ready)
             if request.method != "OPTIONS" and norm_path not in ("/health", "/v1/health", "/ready", "/v1/ready"):
-                client_ip = request.client.host if request.client else "unknown"
-                if norm_path in _AUTH_RATE_LIMIT_PATHS:
-                    allowed, retry_after = login_rate_limiter.allow(f"auth:{client_ip}")
+                peer_ip = request.client.host if request.client else "unknown"
+                forwarded_for = request.headers.get("x-forwarded-for", "")
+                if forwarded_for and peer_ip in settings.trusted_proxy_list:
+                    client_ip = forwarded_for.split(",", 1)[0].strip() or peer_ip
                 else:
-                    # Rate-limit by client IP (cannot be bypassed by spoofing random X-API-Key headers)
-                    allowed, retry_after = rate_limiter.allow(f"ip:{client_ip}")
-                    api_key_hdr = request.headers.get("x-api-key", "").strip()
-                    if allowed and api_key_hdr.startswith("lg_live_"):
-                        key_digest = hashlib.sha256(api_key_hdr.encode("utf-8")).hexdigest()[:16]
-                        allowed, retry_after = rate_limiter.allow(f"key:{key_digest}")
+                    client_ip = peer_ip
+                try:
+                    if norm_path in _AUTH_RATE_LIMIT_PATHS:
+                        allowed, retry_after = login_rate_limiter.allow(f"auth:{client_ip}")
+                    else:
+                        # Rate-limit by client IP (cannot be bypassed by spoofing random X-API-Key headers)
+                        allowed, retry_after = rate_limiter.allow(f"ip:{client_ip}")
+                        api_key_hdr = request.headers.get("x-api-key", "").strip()
+                        if allowed and api_key_hdr.startswith("lg_live_"):
+                            key_digest = hashlib.sha256(api_key_hdr.encode("utf-8")).hexdigest()[:16]
+                            allowed, retry_after = rate_limiter.allow(f"key:{key_digest}")
+                except RateLimitBackendUnavailable:
+                    return JSONResponse(
+                        status_code=503,
+                        content={
+                            "error": {
+                                "code": "rate_limit_unavailable",
+                                "message": "Service temporarily unavailable. Please retry shortly.",
+                                "details": None,
+                            },
+                            "request_id": rid,
+                        },
+                        headers={
+                            "X-Request-ID": rid,
+                            "Retry-After": "5",
+                        },
+                    )
                 if not allowed:
                     return JSONResponse(
                         status_code=429,

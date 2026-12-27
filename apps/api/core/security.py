@@ -337,11 +337,8 @@ def generate_otp_code() -> str:
 def issue_otp_token(db: Session, user_id: str, purpose: str) -> str:
     settings = get_settings()
 
-    # Serialize OTP issuance per user via owner-row lock (covers first issuance too on PostgreSQL)
-    owner_q = db.query(User).filter(User.id == user_id)
-    if not settings.is_sqlite:
-        owner_q = owner_q.with_for_update()
-    owner_q.first()
+    # Serialize OTP issuance per user via PostgreSQL owner-row lock (covers first issuance too)
+    db.query(User).filter(User.id == user_id).with_for_update().first()
 
     # Capture timestamp AFTER acquiring lock so lock waits never skew cooldown or expiry
     now = datetime.now(timezone.utc)
@@ -394,11 +391,9 @@ def issue_otp_token(db: Session, user_id: str, purpose: str) -> str:
 
 
 def verify_otp_token(db: Session, user_id: str, purpose: str, otp_input: str) -> VerificationToken:
-    settings = get_settings()
     # Match lock order with issue_otp_token and reset_password: always lock User before VerificationToken
-    if not settings.is_sqlite:
-        db.query(User).filter(User.id == user_id).with_for_update().first()
-    row_q = (
+    db.query(User).filter(User.id == user_id).with_for_update().first()
+    row = (
         db.query(VerificationToken)
         .filter(
             VerificationToken.user_id == user_id,
@@ -406,10 +401,9 @@ def verify_otp_token(db: Session, user_id: str, purpose: str, otp_input: str) ->
             VerificationToken.used_at.is_(None),
         )
         .order_by(VerificationToken.created_at.desc())
+        .with_for_update()
+        .first()
     )
-    if not settings.is_sqlite:
-        row_q = row_q.with_for_update()
-    row = row_q.first()
     # Capture timestamp AFTER both blocking reads so expiry check cannot use a stale pre-lock clock
     now = datetime.now(timezone.utc)
     if not row:

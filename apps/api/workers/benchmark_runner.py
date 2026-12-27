@@ -83,10 +83,7 @@ def execute_benchmark_run(run_id: str, db: Optional[Session] = None) -> None:
     owns_session = db is None
     session = db or SessionLocal()
     try:
-        settings = get_settings()
-        query = session.query(BenchmarkRun).filter(BenchmarkRun.id == run_id)
-        if not settings.is_sqlite:
-            query = query.with_for_update(skip_locked=True)
+        query = session.query(BenchmarkRun).filter(BenchmarkRun.id == run_id).with_for_update(skip_locked=True)
         run = query.first()
         if not run or run.status not in ("queued", "running"):
             return

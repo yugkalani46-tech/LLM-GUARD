@@ -9,7 +9,8 @@ LLM Guard is a modular-monolith security firewall and red-team benchmarking plat
 - **Modular Monolith** (no microservices):
   - **Frontend (`apps/web`)**: Next.js (App Router) + TypeScript + Tailwind CSS — dark-first cybersecurity SaaS UI across 9 pages.
   - **Backend (`apps/api`)**: Python + FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic.
-  - **Database**: PostgreSQL (primary, with `SKIP LOCKED` job queue) and SQLite support for zero-config local development and testing.
+  - **Database**: PostgreSQL 16/18 ONLY (no SQLite support or fallback; `SKIP LOCKED` job queue and row-level OTP locking).
+  - **Rate Limiting**: Redis-backed atomic Lua-scripted sliding-window counters (`REDIS_URL`), failing closed with HTTP `503` if Redis is unreachable.
   - **Security Engine (`apps/api/engine`)**: Pure, deterministic, zero-I/O library shared identically by the API, Firewall Playground, and Red-Team Benchmark.
   - **LLM Provider Abstraction (`apps/api/providers`)**: Adapter interface including a deterministic Mock Provider and OpenAI-compatible adapter.
   - **Benchmark Engine (`apps/api/workers`)**: Database-backed job queue (`SKIP LOCKED` on PostgreSQL) executing red-team datasets in dry-run mode (never calling external LLMs).
@@ -66,24 +67,25 @@ npm test
 
 ## Email OTP Verification (Development vs. Production)
 
-### Email Provider Configuration
-For development or production email verification (`EMAIL_PROVIDER=brevo`, `resend`, or `smtp`):
-1. Ensure `apps/api/.env` configures a real email provider (e.g. Brevo Transactional API v3):
+### Email Provider Configuration (Brevo API v3 Only)
+LLM Guard uses **Brevo Transactional Email API v3** as its sole transactional email provider:
+1. Configure `apps/api/.env`:
    ```env
    APP_ENV=development
+   DATABASE_URL=postgresql+psycopg://postgres:<password>@localhost:5432/llm_guard
+   REDIS_URL=redis://localhost:6379/0
    EMAIL_PROVIDER=brevo
    BREVO_API_KEY=xkeysib-...
    BREVO_SENDER_EMAIL=noreply@your-domain.example
    BREVO_SENDER_NAME=LLM GUARD
    ```
-   - **Brevo (Transactional API v3)**: set `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY=xkeysib-...`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`.
-   - **Resend**: set `EMAIL_PROVIDER=resend`, `EMAIL_API_KEY=re_...`, `EMAIL_FROM=noreply@yourdomain.com`.
-   - **SMTP**: set `EMAIL_PROVIDER=smtp`, `SMTP_HOST=...`, `SMTP_PORT=587`, `SMTP_USER=...`, `SMTP_PASSWORD=...`, `EMAIL_FROM=noreply@yourdomain.com`.
+   - `BREVO_API_KEY` must be a Transactional API v3 key (`xkeysib-...`), **not** an SMTP relay key (`xsmtpsib-...`).
+   - Run local PostgreSQL and Redis easily via `docker compose up -d postgres redis`.
 2. Start the backend (`uvicorn main:app --host 0.0.0.0 --port 8000`) and frontend (`npm run start`).
 3. Click **Sign In → Create workspace account** and submit your name, email, and password.
 4. Retrieve the cryptographically random 6-digit OTP sent to your inbox and submit it on the **Verify Email OTP** screen (`POST /v1/auth/verify-email`) to activate your account before signing in.
 
-> **Security Note:** Hardcoded or bypass OTP fallbacks (`ENABLE_DEV_OTP` / `DEV_OTP_CODE`) are permanently removed. OTPs are stored strictly as HMAC-SHA256 hashes, expire in **5 minutes** (or `OTP_EXPIRY_SECONDS`), enforce a **5-attempt** lockout and a **60-second** resend cooldown, and prevent reuse. Unverified accounts cannot sign in (`403 email_not_verified`). Production deployments (`APP_ENV=production`) refuse to start without a 32+ char `JWT_SECRET`, a valid Fernet `CREDENTIAL_ENCRYPTION_KEY`, and a configured email provider (`brevo`, `resend`, or `smtp`), and require `ALLOW_MOCK_PROVIDER=false`.
+> **Security Note:** Hardcoded or bypass OTP fallbacks (`ENABLE_DEV_OTP` / `DEV_OTP_CODE`) are permanently removed. OTPs are stored strictly as HMAC-SHA256 hashes, expire in **5 minutes** (or `OTP_EXPIRY_SECONDS`), enforce a **5-attempt** lockout and a **60-second** resend cooldown, and prevent reuse. Unverified accounts cannot sign in (`403 email_not_verified`). Production deployments (`APP_ENV=production`) refuse to start without a PostgreSQL `DATABASE_URL`, a 32+ char `JWT_SECRET`, a valid Fernet `CREDENTIAL_ENCRYPTION_KEY`, `EMAIL_PROVIDER=brevo` with an `xkeysib-...` API v3 key and sender email, and `ALLOW_MOCK_PROVIDER=false`.
 >
 > **Upgrade Note (`CREDENTIAL_ENCRYPTION_KEY`):** Existing installations must retain their previous explicit `CREDENTIAL_ENCRYPTION_KEY` — or, if the installation previously derived the key from `JWT_SECRET`, export and preserve that exact URL-safe base64 SHA-256 derivation (`base64.urlsafe_b64encode(hashlib.sha256(JWT_SECRET.encode("utf-8")).digest()).decode("ascii")`). Generating a brand-new key is only for fresh installations or deployments that re-encrypt stored provider credentials; otherwise decryption raises `credential_decrypt_failed`.
 
@@ -95,4 +97,4 @@ For development or production email verification (`EMAIL_PROVIDER=brevo`, `resen
 - **Correlated Security Event Persistence**: Each guarded chat transaction records separate `direction="input"` and `direction="output"` `SecurityEvent` rows linked by a shared `request_id`. Filter logs by direction via `GET /v1/events?direction=output`.
 - **OpenAI Drop-In Proxy (`/v1/chat/completions`)**: Supports multi-turn `system`/`developer`/`user`/`assistant`/`tool` messages, text content-part arrays, `tools`/`tool_choice`, `temperature`, `max_tokens`, `usage` accounting, post-inspection `stream=True` SSE responses, and explicit HTTP 200/202/403/413/422/502/504 status codes.
 - **4-Decision Benchmark Evaluation**: Computes binary metrics (`tp`, `fp`, `tn`, `fn`, `precision`, `recall`, `f1`, `accuracy`, `false_positive_rate`, `false_negative_rate`, `detection_rate = recall`) alongside multi-class `decision_accuracy` and a 4x4 confusion matrix (`ALLOW`, `SANITIZE`, `REVIEW`, `BLOCK`).
-- **SSRF & Runtime Hardening**: Validates external provider URLs at both save-time and request-time (blocking private/reserved IPs, IPv4-mapped IPv6 bypasses, DNS rebinding, and HTTP 3xx redirects), enforces streaming request body size caps, uses atomic CAS refresh-token rotation with reuse revocation, and enforces CSRF and RBAC/scope boundaries.
+- **SSRF, Socket-Level DNS Pinning & Runtime Hardening**: `core/ssrf_transport.py` subclasses `httpcore.NetworkBackend` to resolve and validate every IP once and connect outbound TCP sockets directly to the validated numeric IP (preventing DNS rebinding TOCTOU while keeping hostname-based TLS verification, SNI, and HTTP `Host` headers intact). Blocks loopback, private, link-local, multicast, reserved, unspecified, metadata, CGNAT (`100.64.0.0/10`), IPv4-mapped IPv6, mixed public/private DNS responses, Unix sockets, and HTTP 3xx redirects across OpenAI, Anthropic, and Gemini providers. Enforces streaming request body size caps, Redis-backed distributed Lua-scripted sliding-window rate limiting (fail-closed HTTP `503` when unreachable), HttpOnly cookie-only browser auth with double-submit CSRF protection, atomic CAS refresh-token rotation with reuse revocation, and RBAC/scope boundaries.

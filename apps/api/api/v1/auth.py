@@ -104,9 +104,7 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
     _set_auth_cookies(response, access_token, refresh_token)
 
     return {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
-        "token_type": "bearer",
+        "token_type": "cookie",
         "expires_in": get_settings().ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "user": {
             "id": user.id,
@@ -237,9 +235,7 @@ def refresh_session(
     db.commit()
     _set_auth_cookies(response, access_token, new_refresh)
     return {
-        "access_token": access_token,
-        "refresh_token": new_refresh,
-        "token_type": "bearer",
+        "token_type": "cookie",
         "expires_in": get_settings().ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "request_id": request_id_ctx.get("-"),
     }
@@ -285,11 +281,7 @@ def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
 
 @router.post("/reset-password")
 def reset_password(body: ResetPasswordRequest, response: Response, db: Session = Depends(get_db)):
-    settings = get_settings()
-    user_q = db.query(User).filter(User.email == body.email.lower())
-    if not settings.is_sqlite:
-        user_q = user_q.with_for_update()
-    user = user_q.first()
+    user = db.query(User).filter(User.email == body.email.lower()).with_for_update().first()
     if not user or not user.is_active or not user.email_verified:
         raise AppError(400, "invalid_otp", "Invalid or expired recovery code.")
     verify_otp_token(db, user.id, "password_reset", body.otp)
