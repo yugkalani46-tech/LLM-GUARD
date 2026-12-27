@@ -76,10 +76,12 @@ def test_ssrf_blocks_dns_rebinding_and_unresolved_at_request_time(monkeypatch):
 def test_config_production_requirements():
     fernet_key = Fernet.generate_key().decode("ascii")
     pg_url = "postgresql+psycopg://postgres:secret@localhost:5432/llm_guard"
+    redis_url = "redis://localhost:6379/0"
 
     s = Settings(
         APP_ENV="production",
         DATABASE_URL=pg_url,
+        REDIS_URL=redis_url,
         JWT_SECRET="a" * 40,
         CREDENTIAL_ENCRYPTION_KEY=fernet_key,
         ALLOW_MOCK_PROVIDER=False,
@@ -104,6 +106,7 @@ def test_config_production_requirements():
         Settings(
             APP_ENV="production",
             DATABASE_URL="",
+            REDIS_URL=redis_url,
             JWT_SECRET="a" * 40,
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
             ALLOW_MOCK_PROVIDER=False,
@@ -112,11 +115,36 @@ def test_config_production_requirements():
             BREVO_SENDER_EMAIL="noreply@example.org",
         )
 
+    # Missing REDIS_URL must be rejected in production
+    with pytest.raises(ValueError, match="REDIS_URL"):
+        Settings(
+            APP_ENV="production",
+            DATABASE_URL=pg_url,
+            REDIS_URL="",
+            JWT_SECRET="a" * 40,
+            CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+            ALLOW_MOCK_PROVIDER=False,
+            EMAIL_PROVIDER="brevo",
+            BREVO_API_KEY="xkeysib-test-key",
+            BREVO_SENDER_EMAIL="noreply@example.org",
+        )
+
+    # Invalid REDIS_URL scheme must be rejected
+    with pytest.raises(ValueError, match="redis://"):
+        Settings(
+            APP_ENV="development",
+            DATABASE_URL=pg_url,
+            REDIS_URL="http://localhost:6379/0",
+            JWT_SECRET="a" * 40,
+            CREDENTIAL_ENCRYPTION_KEY=fernet_key,
+        )
+
     # Brevo SMTP relay key (xsmtpsib-...) must be rejected in production
     with pytest.raises(ValueError, match="xkeysib"):
         Settings(
             APP_ENV="production",
             DATABASE_URL=pg_url,
+            REDIS_URL=redis_url,
             JWT_SECRET="a" * 40,
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
             ALLOW_MOCK_PROVIDER=False,
@@ -129,6 +157,7 @@ def test_config_production_requirements():
         Settings(
             APP_ENV="production",
             DATABASE_URL=pg_url,
+            REDIS_URL=redis_url,
             JWT_SECRET="",
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
             ALLOW_MOCK_PROVIDER=False,
@@ -141,6 +170,7 @@ def test_config_production_requirements():
         Settings(
             APP_ENV="production",
             DATABASE_URL=pg_url,
+            REDIS_URL=redis_url,
             JWT_SECRET="a" * 40,
             CREDENTIAL_ENCRYPTION_KEY=fernet_key,
             ALLOW_MOCK_PROVIDER=False,

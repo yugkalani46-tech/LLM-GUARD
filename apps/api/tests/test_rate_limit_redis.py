@@ -15,7 +15,7 @@ from core.middleware import RateLimitBackendUnavailable, RedisSlidingWindowRateL
 
 
 class _FakeRedisScript:
-    """Thread-safe in-memory equivalent of _SLIDING_WINDOW_LUA for unit testing."""
+    """Thread-safe in-memory equivalent of _SLIDING_WINDOW_LUA using server TIME."""
 
     def __init__(self, store: "_FakeRedis") -> None:
         self._store = store
@@ -24,10 +24,11 @@ class _FakeRedisScript:
         if not self._store.available:
             raise ConnectionError("Redis connection lost")
         key = keys[0]
-        now_ms = int(args[0])
-        window_ms = int(args[1])
-        limit = int(args[2])
-        member = str(args[3])
+        window_ms = int(args[0])
+        limit = int(args[1])
+        nonce = str(args[2])
+        now_ms = int(time.time() * 1000)
+        member = f"{now_ms}:{nonce}"
         cutoff = now_ms - window_ms
 
         with self._store._lock:
@@ -51,6 +52,7 @@ class _FakeRedis:
         self.available = True
 
     def register_script(self, script: str):
+        assert "redis.call('TIME')" in script
         assert "ZREMRANGEBYSCORE" in script
         assert "ZCARD" in script
         assert "ZADD" in script
@@ -128,21 +130,95 @@ def test_redis_unavailability_fails_closed_and_recovers(monkeypatch):
     assert resp_ok.status_code == 200
 
 
-@pytest.mark.skipif(not os.environ.get("REDIS_URL"), reason="Live REDIS_URL not configured in this environment")
-def test_live_redis_multi_instance_sharing():
-    import redis
+def test_production_forbids_in_memory_fallback(monkeypatch):
+    from core.config import get_settings
 
-    client = redis.Redis.from_url(os.environ["REDIS_URL"], decode_responses=True)
+    monkeypatch.setattr(get_settings(), "APP_ENV", "production")
+    monkeypatch.setattr(get_settings(), "REDIS_URL", "")
+    with pytest.raises(RuntimeError, match="forbidden in production"):
+        middleware.build_rate_limiters(redis_url="", redis_client=None)
+
+
+def test_two_fastapi_instances_share_redis_rate_limit(monkeypatch):
+    from main import app as app_a
+    from main import app as app_b
+
+    shared_redis = _FakeRedis()
+    limiter = RedisSlidingWindowRateLimiter(shared_redis, limit_per_minute=2, key_prefix="lg:rl:2app:")
+    monkeypatch.setattr(middleware, "rate_limiter", limiter)
+
+    client_a = TestClient(app_a)
+    client_b = TestClient(app_b)
+
+    assert client_a.get("/v1/engine/status").status_code == 200
+    assert client_b.get("/v1/engine/status").status_code == 200
+    blocked = client_a.get("/v1/engine/status")
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "rate_limit_exceeded"
+    assert int(blocked.headers.get("Retry-After", "0")) >= 1
+
+
+@pytest.mark.skipif(not os.environ.get("REDIS_URL"), reason="Live REDIS_URL not configured in this environment")
+def test_live_redis_multi_instance_sharing(monkeypatch):
+    import redis
+    from main import app as app_a
+    from main import app as app_b
+
+    client = redis.Redis.from_url(os.environ["REDIS_URL"], decode_responses=True, socket_connect_timeout=2, socket_timeout=2)
     client.ping()
     prefix = f"lg:rl:live:{uuid.uuid4().hex[:8]}:"
-    inst_a = RedisSlidingWindowRateLimiter(client, limit_per_minute=3, key_prefix=prefix)
-    inst_b = RedisSlidingWindowRateLimiter(client, limit_per_minute=3, key_prefix=prefix)
     try:
+        # 1. Two independent instances share counters using real Redis Lua + server TIME
+        inst_a = RedisSlidingWindowRateLimiter(client, limit_per_minute=3, key_prefix=prefix)
+        inst_b = RedisSlidingWindowRateLimiter(client, limit_per_minute=3, key_prefix=prefix)
         assert inst_a.allow("k1")[0] is True
         assert inst_b.allow("k1")[0] is True
         assert inst_a.allow("k1")[0] is True
         allowed, retry_after = inst_b.allow("k1")
         assert allowed is False
         assert retry_after >= 1
+
+        # 2. Concurrent requests on real Redis cannot bypass limit
+        conc_limiter = RedisSlidingWindowRateLimiter(client, limit_per_minute=5, key_prefix=prefix)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(lambda _: conc_limiter.allow("conc")[0], range(20)))
+        assert results.count(True) == 5
+        assert results.count(False) == 15
+
+        # 3. Expired entries leave the active window on real Redis
+        exp_limiter = RedisSlidingWindowRateLimiter(
+            client, limit_per_minute=2, key_prefix=prefix, window_seconds=0.25
+        )
+        assert exp_limiter.allow("exp")[0] is True
+        assert exp_limiter.allow("exp")[0] is True
+        assert exp_limiter.allow("exp")[0] is False
+        time.sleep(0.35)
+        assert exp_limiter.allow("exp")[0] is True
+
+        # 4. Two FastAPI TestClient instances share live Redis rate limit
+        http_limiter = RedisSlidingWindowRateLimiter(client, limit_per_minute=2, key_prefix=f"{prefix}http:")
+        monkeypatch.setattr(middleware, "rate_limiter", http_limiter)
+        c_a = TestClient(app_a)
+        c_b = TestClient(app_b)
+        assert c_a.get("/v1/engine/status").status_code == 200
+        assert c_b.get("/v1/engine/status").status_code == 200
+        blocked = c_a.get("/v1/engine/status")
+        assert blocked.status_code == 429
+        assert blocked.json()["error"]["code"] == "rate_limit_exceeded"
+        assert int(blocked.headers.get("Retry-After", "0")) >= 1
+
+        # 5. Unreachable Redis fails closed (503) and recovers when pointed back to live Redis
+        dead_client = redis.Redis.from_url("redis://127.0.0.1:6399/0", socket_connect_timeout=0.3, socket_timeout=0.3)
+        dead_limiter = RedisSlidingWindowRateLimiter(dead_client, limit_per_minute=2, key_prefix=f"{prefix}dead:")
+        monkeypatch.setattr(middleware, "rate_limiter", dead_limiter)
+        down_resp = c_a.get("/v1/engine/status")
+        assert down_resp.status_code == 503
+        assert down_resp.json()["error"]["code"] == "rate_limit_unavailable"
+        assert down_resp.headers.get("Retry-After") == "5"
+
+        recovery_limiter = RedisSlidingWindowRateLimiter(client, limit_per_minute=2, key_prefix=f"{prefix}rec:")
+        monkeypatch.setattr(middleware, "rate_limiter", recovery_limiter)
+        assert c_a.get("/v1/engine/status").status_code == 200
     finally:
-        client.delete(f"{prefix}k1")
+        for suffix in ("k1", "conc", "exp", "http:ip:testclient", "rec:ip:testclient"):
+            client.delete(f"{prefix}{suffix}")

@@ -25,15 +25,20 @@ class RateLimiterProtocol(Protocol):
 
     def allow(self, key: str) -> tuple[bool, int]: ...
 
+    def reset(self) -> None: ...
+
 
 _SLIDING_WINDOW_LUA = """
 local key = KEYS[1]
-local now_ms = tonumber(ARGV[1])
-local window_ms = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
-local member = ARGV[4]
+local window_ms = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+local nonce = ARGV[3]
 
+local t = redis.call('TIME')
+local now_ms = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
+local member = tostring(now_ms) .. ':' .. nonce
 local cutoff = now_ms - window_ms
+
 redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
 local current = redis.call('ZCARD', key)
 if current >= limit then
@@ -103,6 +108,10 @@ class SlidingWindowRateLimiter:
             q.append(now)
             return True, 0
 
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
 
 class RedisSlidingWindowRateLimiter:
     """Distributed atomic sliding-window rate limiter backed by Redis Lua scripting.
@@ -126,13 +135,12 @@ class RedisSlidingWindowRateLimiter:
         self._script = self._client.register_script(_SLIDING_WINDOW_LUA)
 
     def allow(self, key: str) -> tuple[bool, int]:
-        now_ms = int(time.time() * 1000)
-        member = f"{now_ms}:{uuid.uuid4().hex}"
+        nonce = uuid.uuid4().hex
         redis_key = f"{self.key_prefix}{key}"
         try:
             result = self._script(
                 keys=[redis_key],
-                args=[now_ms, self.window_ms, self.limit, member],
+                args=[self.window_ms, self.limit, nonce],
             )
             allowed = bool(int(result[0]))
             retry_after = int(result[1])
@@ -140,6 +148,12 @@ class RedisSlidingWindowRateLimiter:
         except Exception as exc:
             logger.error("Redis rate limiter error: %s", type(exc).__name__)
             raise RateLimitBackendUnavailable("Distributed rate-limit backend is unavailable.") from exc
+
+    def reset(self) -> None:
+        """Delete only keys belonging to this limiter's prefix (for test isolation)."""
+        keys = list(self._client.scan_iter(match=f"{self.key_prefix}*"))
+        if keys:
+            self._client.delete(*keys)
 
 
 def create_redis_client(redis_url: str) -> Any:
@@ -176,6 +190,10 @@ def build_rate_limiters(
         return (
             RedisSlidingWindowRateLimiter(client, limit_per_minute=rl_limit, key_prefix="lg:rl:api:"),
             RedisSlidingWindowRateLimiter(client, limit_per_minute=login_limit, key_prefix="lg:rl:auth:"),
+        )
+    if settings.APP_ENV == "production":
+        raise RuntimeError(
+            "In-memory rate limiting is forbidden in production. Configure REDIS_URL."
         )
     return (
         SlidingWindowRateLimiter(limit_per_minute=rl_limit),
@@ -342,6 +360,13 @@ class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+            response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+            response.headers["Cross-Origin-Resource-Policy"] = "same-site"
+            if norm_path not in ("/docs", "/redoc", "/openapi.json"):
+                response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+            if settings.APP_ENV == "production":
+                response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
             logger.info(
                 "%s %s -> %s (%.2fms)",

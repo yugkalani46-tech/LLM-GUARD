@@ -1,7 +1,8 @@
 import ipaddress
 import socket
+import ssl
 import typing
-from typing import Iterable, List, Optional
+from typing import Iterable, Iterator, List, Optional
 
 import httpcore
 import httpx
@@ -75,7 +76,7 @@ def resolve_and_validate_ips(host: str, port: int) -> List[str]:
 
 
 class PinnedSSRFNetworkBackend(httpcore.NetworkBackend):
-    """httpcore NetworkBackend that pins outbound TCP sockets to validated public IPs.
+    """Public httpcore.NetworkBackend that pins outbound TCP sockets to validated public IPs.
 
     Because connect_tcp receives a numeric IP literal after validation, the OS socket
     layer never performs a second DNS resolution — eliminating DNS rebinding (TOCTOU).
@@ -123,13 +124,130 @@ class PinnedSSRFNetworkBackend(httpcore.NetworkBackend):
         self._inner.sleep(seconds)
 
 
+class _PinnedResponseStream(httpx.SyncByteStream):
+    """Public httpx.SyncByteStream wrapper around an httpcore response stream."""
+
+    def __init__(self, httpcore_stream: typing.Iterable[bytes]) -> None:
+        self._stream = httpcore_stream
+
+    def __iter__(self) -> Iterator[bytes]:
+        try:
+            yield from self._stream
+        except httpcore.ReadTimeout as exc:
+            raise httpx.ReadTimeout(str(exc)) from exc
+        except httpcore.ReadError as exc:
+            raise httpx.ReadError(str(exc)) from exc
+        except httpcore.RemoteProtocolError as exc:
+            raise httpx.RemoteProtocolError(str(exc)) from exc
+        except httpcore.NetworkError as exc:
+            raise httpx.NetworkError(str(exc)) from exc
+
+    def close(self) -> None:
+        close_fn = getattr(self._stream, "close", None)
+        if callable(close_fn):
+            close_fn()
+
+
+def _map_httpcore_exception(exc: Exception, request: httpx.Request) -> Optional[httpx.HTTPError]:
+    """Translate public httpcore exceptions to public httpx exceptions (preserving AppError)."""
+    if isinstance(exc, httpcore.ConnectTimeout):
+        return httpx.ConnectTimeout(str(exc), request=request)
+    if isinstance(exc, httpcore.ReadTimeout):
+        return httpx.ReadTimeout(str(exc), request=request)
+    if isinstance(exc, httpcore.WriteTimeout):
+        return httpx.WriteTimeout(str(exc), request=request)
+    if isinstance(exc, httpcore.PoolTimeout):
+        return httpx.PoolTimeout(str(exc), request=request)
+    if isinstance(exc, httpcore.ConnectError):
+        return httpx.ConnectError(str(exc), request=request)
+    if isinstance(exc, httpcore.ReadError):
+        return httpx.ReadError(str(exc), request=request)
+    if isinstance(exc, httpcore.WriteError):
+        return httpx.WriteError(str(exc), request=request)
+    if isinstance(exc, httpcore.RemoteProtocolError):
+        return httpx.RemoteProtocolError(str(exc), request=request)
+    if isinstance(exc, httpcore.UnsupportedProtocol):
+        return httpx.UnsupportedProtocol(str(exc), request=request)
+    if isinstance(exc, httpcore.NetworkError):
+        return httpx.NetworkError(str(exc), request=request)
+    if isinstance(exc, httpcore.TimeoutException):
+        return httpx.TimeoutException(str(exc), request=request)
+    if isinstance(exc, httpcore.ProtocolError):
+        return httpx.ProtocolError(str(exc), request=request)
+    return None
+
+
+class PinnedSSRFTransport(httpx.BaseTransport):
+    """httpx.BaseTransport built strictly on public httpx and httpcore APIs.
+
+    Passes PinnedSSRFNetworkBackend directly to httpcore.ConnectionPool's public
+    `network_backend=` constructor parameter — zero private httpx attributes
+    are accessed or mutated.
+    """
+
+    def __init__(
+        self,
+        *,
+        backend: Optional[httpcore.NetworkBackend] = None,
+        ssl_context: Optional[ssl.SSLContext] = None,
+        max_connections: int = 100,
+        max_keepalive_connections: int = 20,
+        keepalive_expiry: float = 5.0,
+    ) -> None:
+        ctx = ssl_context if ssl_context is not None else ssl.create_default_context()
+        # Enforce certificate & hostname verification unconditionally
+        ctx.check_hostname = True
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        self.pool = httpcore.ConnectionPool(
+            ssl_context=ctx,
+            max_connections=max_connections,
+            max_keepalive_connections=max_keepalive_connections,
+            keepalive_expiry=keepalive_expiry,
+            retries=0,
+            network_backend=PinnedSSRFNetworkBackend(backend),
+        )
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        core_url = httpcore.URL(
+            scheme=request.url.raw_scheme,
+            host=request.url.raw_host,
+            port=request.url.port,
+            target=request.url.raw_path,
+        )
+        core_req = httpcore.Request(
+            method=request.method,
+            url=core_url,
+            headers=request.headers.raw,
+            content=request.stream,
+            extensions=request.extensions,
+        )
+        try:
+            core_resp = self.pool.handle_request(core_req)
+        except AppError:
+            raise
+        except Exception as exc:
+            mapped = _map_httpcore_exception(exc, request)
+            if mapped is not None:
+                raise mapped from exc
+            raise
+
+        return httpx.Response(
+            status_code=core_resp.status,
+            headers=core_resp.headers,
+            stream=_PinnedResponseStream(core_resp.stream),
+            extensions=core_resp.extensions,
+            request=request,
+        )
+
+    def close(self) -> None:
+        self.pool.close()
+
+
 def create_pinned_transport(
     backend: Optional[httpcore.NetworkBackend] = None,
-) -> httpx.HTTPTransport:
-    """Create an httpx.HTTPTransport with TLS verification enabled and socket-level DNS pinning."""
-    transport = httpx.HTTPTransport(verify=True, trust_env=False, retries=0)
-    transport._pool._network_backend = PinnedSSRFNetworkBackend(backend)  # type: ignore[attr-defined]
-    return transport
+) -> PinnedSSRFTransport:
+    """Create a public-API PinnedSSRFTransport with verified TLS and socket-level DNS pinning."""
+    return PinnedSSRFTransport(backend=backend)
 
 
 def create_pinned_client(

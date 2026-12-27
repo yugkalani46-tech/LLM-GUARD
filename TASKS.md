@@ -84,7 +84,8 @@
 - [x] **Completed and verified**: Consolidated email delivery on Brevo Transactional API v3 (`xkeysib-...` only), removed Resend/SMTP, and sanitized user-facing OTP errors
 - [x] **Completed and verified**: Removed `access_token` / `refresh_token` from `/v1/auth/login` and `/v1/auth/refresh` JSON bodies (HttpOnly cookies only)
 - [x] **Completed and verified**: Implemented HTTPX socket-level DNS pinning (`apps/api/core/ssrf_transport.py`) across OpenAI, Anthropic, and Gemini providers with regression tests (`tests/test_ssrf_pinning.py`)
-- [x] **Completed and verified**: Implemented Redis Lua-scripted distributed sliding-window rate limiting (`apps/api/core/middleware.py`, `redis>=5.0.0`) with fail-closed HTTP `503` and unit/concurrency tests (`tests/test_rate_limit_redis.py`)
+- [x] **Completed and verified**: Implemented Redis Lua-scripted distributed sliding-window rate limiting (`apps/api/core/middleware.py`, `redis>=5.0.0`) with Redis server `TIME`, mandatory `REDIS_URL` in production, forbidden production in-memory fallback, fail-closed HTTP `503`, and unit/concurrency/multi-app tests (`tests/test_rate_limit_redis.py`)
+- [x] **Completed and verified**: Fixed `ruff` lint errors (`test_ssrf_pinning.py`, `benchmark_runner.py`), isolated HTTPX `_pool._network_backend` with compatibility guard + TLS SNI verification test, routed Brevo API v3 through `create_pinned_client()`, and removed `ALLOW_EPHEMERAL_DEV_STORE` escape hatch from production serverless route
 - [ ] **Implemented, pending CI verification**: Live Redis integration test (`test_live_redis_multi_instance_sharing` skipped locally because `redis-server` is not installed; configured to run in CI `redis:7-alpine`)
 - [ ] **Blocked by external configuration**: Live Brevo API v3 check returned HTTP `403` on `GET /v3/account` (verify API key IP allowlist / permissions and rotate any keys pasted in chat); live OpenAI / Anthropic / Gemini end-to-end tests require real provider credentials
 

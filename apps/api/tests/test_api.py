@@ -39,8 +39,8 @@ from workers.benchmark_runner import (  # noqa: E402
 @pytest.fixture(autouse=True)
 def _reset_state(monkeypatch):
     Base.metadata.create_all(bind=engine)
-    login_rate_limiter._hits.clear()
-    rate_limiter._hits.clear()
+    login_rate_limiter.reset()
+    rate_limiter.reset()
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("ALLOW_MOCK_PROVIDER", "true")
     get_settings.cache_clear()
@@ -392,7 +392,7 @@ def test_workspace_rbac_isolation_and_api_key_scope_escalation_denial():
                 u.email_verified = True
             db.commit()
 
-        login_rate_limiter._hits.clear()
+        login_rate_limiter.reset()
         v_login = client.post("/v1/auth/login", json={"email": viewer_email, "password": "ViewerPassword123!"})
         assert v_login.status_code == 200
         v_tok = client.cookies.get("lg_access_token")

@@ -93,10 +93,19 @@ class Settings(BaseSettings):
             else:
                 raise ValueError("CREDENTIAL_ENCRYPTION_KEY must be set via environment variable.")
 
-        # Strict Brevo-only email provider enforcement in production
+        # Validate Redis URL scheme whenever provided
+        redis_url = (self.REDIS_URL or "").strip()
+        if redis_url:
+            if not (redis_url.startswith("redis://") or redis_url.startswith("rediss://")):
+                raise ValueError("REDIS_URL must start with redis:// or rediss://.")
+            self.REDIS_URL = redis_url
+
+        # Strict Brevo-only email provider & mandatory Redis enforcement in production
         if self.APP_ENV == "production":
             if self.ALLOW_MOCK_PROVIDER:
                 raise ValueError("ALLOW_MOCK_PROVIDER must be false in production.")
+            if not self.REDIS_URL:
+                raise ValueError("Production mode requires REDIS_URL for distributed rate limiting.")
             if self.EMAIL_PROVIDER != "brevo":
                 raise ValueError("Production mode requires EMAIL_PROVIDER=brevo.")
             if not self.BREVO_API_KEY or not self.BREVO_SENDER_EMAIL:

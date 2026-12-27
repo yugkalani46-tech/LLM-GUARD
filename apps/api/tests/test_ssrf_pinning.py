@@ -4,7 +4,6 @@ import socket
 from typing import Iterable, List, Optional
 
 import httpcore
-import httpx
 import pytest
 
 from core.errors import AppError
@@ -19,10 +18,11 @@ from providers.openai_provider import OpenAICompatibleProvider
 
 
 class _RecordingStream(httpcore.NetworkStream):
-    def __init__(self, response_bytes: bytes) -> None:
+    def __init__(self, response_bytes: bytes, tls_hostnames: Optional[List[Optional[str]]] = None) -> None:
         self._buf = response_bytes
         self._pos = 0
         self.closed = False
+        self._tls_hostnames = tls_hostnames
 
     def read(self, max_bytes: int, timeout: Optional[float] = None) -> bytes:
         if self._pos >= len(self._buf):
@@ -38,6 +38,8 @@ class _RecordingStream(httpcore.NetworkStream):
         self.closed = True
 
     def start_tls(self, ssl_context, server_hostname: Optional[str] = None, timeout: Optional[float] = None):
+        if self._tls_hostnames is not None:
+            self._tls_hostnames.append(server_hostname)
         return self
 
     def get_extra_info(self, info: str):
@@ -47,6 +49,7 @@ class _RecordingStream(httpcore.NetworkStream):
 class _RecordingBackend(httpcore.NetworkBackend):
     def __init__(self, raw_http_response: bytes = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok") -> None:
         self.connections: List[tuple[str, int]] = []
+        self.tls_hostnames: List[Optional[str]] = []
         self._raw = raw_http_response
 
     def connect_tcp(
@@ -58,7 +61,7 @@ class _RecordingBackend(httpcore.NetworkBackend):
         socket_options: Optional[Iterable] = None,
     ) -> httpcore.NetworkStream:
         self.connections.append((host, port))
-        return _RecordingStream(self._raw)
+        return _RecordingStream(self._raw, tls_hostnames=self.tls_hostnames)
 
     def connect_unix_socket(self, path: str, timeout: Optional[float] = None, socket_options=None):
         raise AssertionError("connect_unix_socket must never be called")
@@ -232,3 +235,66 @@ def test_all_providers_use_pinned_client_and_block_redirects(monkeypatch):
     assert e3.value.code == "ssrf_redirect_blocked"
 
     assert created_clients["count"] == 3
+
+
+def test_tls_sni_and_host_header_retain_original_hostname(monkeypatch):
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_addrinfo(["93.184.216.34"]))
+    recorder = _RecordingBackend()
+    client = create_pinned_client(backend=recorder)
+    try:
+        resp = client.get("https://api.example.com/v1/chat/completions")
+        assert resp.status_code == 200
+        # Socket connects to pinned numeric IP, NOT hostname
+        assert recorder.connections == [("93.184.216.34", 443)]
+        # TLS SNI / cert hostname verification MUST retain the original hostname
+        assert recorder.tls_hostnames == ["api.example.com"]
+        assert resp.request.headers["host"] == "api.example.com"
+    finally:
+        client.close()
+
+
+def test_pinned_transport_uses_public_apis_and_enforces_tls_verification(monkeypatch):
+    import inspect
+    import ssl
+    import httpx
+    import core.ssrf_transport as st
+
+    # Verify source contains NO private _pool or _network_backend attribute mutations
+    src = inspect.getsource(st)
+    assert "._pool" not in src
+    assert "._network_backend" not in src
+    assert "_transports" not in src
+
+    transport = st.create_pinned_transport()
+    try:
+        assert isinstance(transport, httpx.BaseTransport)
+        assert isinstance(transport.pool, httpcore.ConnectionPool)
+    finally:
+        transport.close()
+
+    # Even if a caller passes a weakened SSLContext, PinnedSSRFTransport forces strict verification
+    weak_ctx = ssl.create_default_context()
+    weak_ctx.check_hostname = False
+    weak_ctx.verify_mode = ssl.CERT_NONE
+    strict_transport = st.PinnedSSRFTransport(ssl_context=weak_ctx)
+    try:
+        assert weak_ctx.check_hostname is True
+        assert weak_ctx.verify_mode == ssl.CERT_REQUIRED
+    finally:
+        strict_transport.close()
+
+    # Verify httpcore timeout maps to public httpx.ReadTimeout
+    class _TimeoutBackend(httpcore.NetworkBackend):
+        def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+            raise httpcore.ReadTimeout("simulated read timeout")
+
+        def connect_unix_socket(self, path, timeout=None, socket_options=None):
+            raise AssertionError("unreachable")
+
+        def sleep(self, seconds):
+            return None
+
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_addrinfo(["93.184.216.34"]))
+    with st.create_pinned_client(backend=_TimeoutBackend()) as client:
+        with pytest.raises(httpx.ReadTimeout):
+            client.get("https://api.example.com/test")

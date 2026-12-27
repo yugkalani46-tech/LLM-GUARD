@@ -42,8 +42,8 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
     return handleEngineStatus(rid);
   }
 
-  // Fail closed in production when BACKEND_INTERNAL_URL is missing unless demo store is explicitly opted in
-  if (process.env.NODE_ENV === "production" && process.env.ALLOW_EPHEMERAL_DEV_STORE !== "true") {
+  // Fail closed unconditionally in production when BACKEND_INTERNAL_URL is missing
+  if (process.env.NODE_ENV === "production") {
     return errJson(
       503,
       "backend_not_configured",

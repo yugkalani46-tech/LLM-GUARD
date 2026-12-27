@@ -230,6 +230,8 @@ def add_member(
     auth: AuthContext = Depends(require_permission("members:write")),
     db: Session = Depends(get_db),
 ):
+    if body.role == "owner" and auth.role != "owner":
+        raise AppError(403, "forbidden", "Only a workspace owner can invite or assign the owner role.")
     email = body.email.lower()
     user = db.query(User).filter(User.email == email).first()
     if not user:

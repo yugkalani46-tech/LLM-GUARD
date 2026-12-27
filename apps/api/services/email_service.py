@@ -6,6 +6,7 @@ import httpx
 from core.config import get_settings
 from core.errors import AppError
 from core.logging import get_logger
+from core.ssrf_transport import create_pinned_client
 
 logger = get_logger("llm_guard.email")
 
@@ -103,23 +104,29 @@ class BrevoEmailProvider(EmailProvider):
 
         subject, html, text = _build_otp_content(otp, purpose)
         try:
-            resp = httpx.post(
-                "https://api.brevo.com/v3/smtp/email",
-                headers={
-                    "api-key": self.api_key,
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                },
-                json={
-                    "sender": {"name": self.sender_name, "email": self.sender_email},
-                    "to": [{"email": to_email}],
-                    "subject": subject,
-                    "htmlContent": html,
-                    "textContent": text,
-                },
-                timeout=15.0,
-                follow_redirects=False,
-            )
+            with create_pinned_client(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+                resp = client.post(
+                    "https://api.brevo.com/v3/smtp/email",
+                    headers={
+                        "api-key": self.api_key,
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                    },
+                    json={
+                        "sender": {"name": self.sender_name, "email": self.sender_email},
+                        "to": [{"email": to_email}],
+                        "subject": subject,
+                        "htmlContent": html,
+                        "textContent": text,
+                    },
+                )
+        except AppError as exc:
+            logger.error("Brevo email delivery blocked/failed at transport layer: code=%s", exc.code)
+            raise AppError(
+                502,
+                "email_delivery_failed",
+                "We couldn't send your verification code. Please try again later.",
+            ) from exc
         except httpx.TimeoutException as exc:
             logger.error("Brevo email delivery timed out")
             raise AppError(

@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from sqlalchemy.orm import Session
 
-from core.config import get_settings
 from core.database import SessionLocal
 from engine import ENGINE_VERSION, inspect_text
 from models.entities import BenchmarkCase, BenchmarkResult, BenchmarkRun, PolicyVersion
