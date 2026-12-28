@@ -1,3 +1,5 @@
+import { APP_VERSION, ENGINE_VERSION } from "./version.ts";
+
 export const READY_TIMEOUT_MS = 4000;
 
 export interface ReadinessResult {
@@ -37,7 +39,8 @@ export async function checkBackendReadiness(
       body: JSON.stringify({
         status: "not_ready",
         checks: { backend: "unconfigured" },
-        engine_version: "2.0.0",
+        app_version: APP_VERSION,
+        engine_version: ENGINE_VERSION,
       }),
       contentType: "application/json",
     };
@@ -61,7 +64,8 @@ export async function checkBackendReadiness(
       body: JSON.stringify({
         status: "not_ready",
         checks: { backend: "unreachable" },
-        engine_version: "2.0.0",
+        app_version: APP_VERSION,
+        engine_version: ENGINE_VERSION,
       }),
       contentType: "application/json",
     };

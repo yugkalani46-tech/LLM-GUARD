@@ -6,7 +6,7 @@ const ENDPOINTS = [
   { method: "POST", path: "/v1/inspect/output", auth: "API Key / JWT", desc: "Inspect LLM output for PII, secrets, XSS, or system prompt leakage." },
   { method: "POST", path: "/v1/guard/chat", auth: "API Key / JWT", desc: "Full guarded chat lifecycle: input inspect -> sanitize/reinspect -> LLM -> output inspect." },
   { method: "POST", path: "/v1/chat/completions", auth: "API Key / JWT", desc: "OpenAI-compatible drop-in proxy: change base_url in OpenAI SDK, LangChain, or LlamaIndex." },
-  { method: "GET", path: "/v1/engine/status", auth: "Public", desc: "Engine version (2.0.0), active defense layers, and live ML classifier metrics." },
+  { method: "GET", path: "/v1/engine/status", auth: "Public", desc: "Product release version (2.3.0), engine ruleset version (2.0.0), active defense layers, and live ML classifier metrics." },
   { method: "POST", path: "/v1/playground/analyze", auth: "JWT (Analyst/Dev)", desc: "Detailed inspection returning per-category scores, ML probability, findings, and sanitized diff." },
   { method: "GET", path: "/v1/policies", auth: "JWT", desc: "List workspace policies and active versions." },
   { method: "GET", path: "/v1/events", auth: "JWT", desc: "Cursor-paginated security event logs with search and filters." },

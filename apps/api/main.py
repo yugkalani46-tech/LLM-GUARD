@@ -53,7 +53,7 @@ async def lifespan(_app: FastAPI):
 _docs_on = settings.api_docs_enabled
 app = FastAPI(
     title="LLM Guard API",
-    version="2.3.0",
+    version=settings.APP_VERSION,
     description="Security Firewall & Red-Team Benchmark API for LLM Applications",
     docs_url="/docs" if _docs_on else None,
     redoc_url="/redoc" if _docs_on else None,
@@ -85,7 +85,8 @@ app.include_router(v1_router)
 def root():
     return {
         "service": "LLM Guard API",
-        "version": "2.3.0",
+        "version": settings.APP_VERSION,
+        "app_version": settings.APP_VERSION,
         "engine_version": ENGINE_VERSION,
         "docs_url": "/docs" if settings.api_docs_enabled else None,
         "health_url": "/health",
@@ -100,6 +101,7 @@ def root():
 def health():
     return {
         "status": "ok",
+        "app_version": settings.APP_VERSION,
         "engine_version": ENGINE_VERSION,
         "request_id": request_id_ctx.get("-"),
     }
@@ -145,6 +147,7 @@ def ready():
             "redis": redis_status,
             "security_engine": "ok" if engine_ok else "error",
         },
+        "app_version": settings.APP_VERSION,
         "engine_version": ENGINE_VERSION,
         "request_id": request_id_ctx.get("-"),
     }

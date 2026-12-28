@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { APP_RELEASE_LABEL, APP_VERSION } from "@/lib/version";
 
 const PRIMARY_NAV = [
   { href: "/", label: "Overview", icon: Shield },
@@ -132,7 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div>
             <div className="text-sm font-semibold tracking-tight text-slate-100">LLM Guard</div>
-            <div className="text-[11px] font-mono text-slate-500">SECURITY FIREWALL</div>
+            <div className="text-[11px] font-mono text-slate-500">v{APP_VERSION} · FIREWALL</div>
           </div>
         </div>
 
@@ -160,6 +161,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-emerald-400" aria-hidden="true" />
                 <span className="font-semibold text-sm">LLM Guard</span>
+                <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-400">
+                  v{APP_VERSION}
+                </span>
               </div>
               <button
                 type="button"
@@ -193,7 +197,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <Activity className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-              <span className="hidden sm:inline font-mono">ENGINE v2.0.0</span>
+              <span className="hidden sm:inline font-mono text-slate-200">{APP_RELEASE_LABEL}</span>
+              <span className="inline sm:hidden font-mono text-slate-200">v{APP_VERSION}</span>
               {workspace && (
                 <>
                   <span className="text-slate-600">/</span>

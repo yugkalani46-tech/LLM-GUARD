@@ -18,6 +18,7 @@ import {
   Sparkles,
   Terminal,
 } from "lucide-react";
+import { APP_VERSION } from "@/lib/version";
 import { useAuth } from "@/components/AuthContext";
 import { ApiError, apiFetch } from "@/lib/api";
 
@@ -170,7 +171,7 @@ export default function LoginPage() {
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-300">
               <Activity className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                ENGINE v{engineStatus?.engine_version || "2.0.0"} ·{" "}
+                LLM GUARD v{APP_VERSION} ·{" "}
                 {engineStatus?.ml_model?.loaded ? "ML SHIELD ONLINE" : "DEFENSE-IN-DEPTH"}
               </span>
             </div>

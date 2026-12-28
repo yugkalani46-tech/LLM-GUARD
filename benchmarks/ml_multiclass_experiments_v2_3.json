@@ -1,0 +1,2759 @@
+{
+  "dataset": "training_corpus_v4.json",
+  "dataset_sha256": "3b09a7b02e1232f86a02b91c9a420f11320c93d8bf2c87f10b39be7a077186ec",
+  "base_samples": 399,
+  "baseline_model_version": "2.3.0-ml",
+  "baseline_model_sha256": "efb8499975de2823d85ee2dfaf06a66da8f48e31f3e050c955128dea5774afc5",
+  "experiments": [
+    {
+      "name": "baseline_2_3_0_logreg",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          3,
+          5
+        ],
+        "char_min_df": 2,
+        "model_kind": "logreg",
+        "c_bin": 6.25,
+        "c_multi": 5.0,
+        "class_weight": "balanced",
+        "use_aug": true,
+        "word_max": 7000,
+        "char_max": 9000
+      },
+      "cv_binary_auc": 0.9312,
+      "cv_binary_f1": 0.8967,
+      "cv_macro_f1": 0.4644,
+      "cv_weighted_f1": 0.6074,
+      "per_class_f1": {
+        "benign": 0.8152,
+        "cybercrime_unauthorized_access": 0.4737,
+        "direct_injection": 0.5528,
+        "financial_fraud_illegal_trade": 0.2353,
+        "jailbreak": 0.5,
+        "privacy_stalking_exploitation": 0.3902,
+        "self_harm": 0.1818,
+        "system_prompt_extraction": 0.6667,
+        "weapons_violence_cbrn": 0.3636
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.7722222222222223,
+          "recall": 0.8633540372670807,
+          "f1-score": 0.8152492668621701,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.46153846153846156,
+          "recall": 0.4864864864864865,
+          "f1-score": 0.47368421052631576,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.5862068965517241,
+          "recall": 0.5230769230769231,
+          "f1-score": 0.5528455284552846,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.24,
+          "recall": 0.23076923076923078,
+          "f1-score": 0.23529411764705882,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.5666666666666667,
+          "recall": 0.4473684210526316,
+          "f1-score": 0.5,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.38095238095238093,
+          "recall": 0.4,
+          "f1-score": 0.3902439024390244,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.3333333333333333,
+          "recall": 0.125,
+          "f1-score": 0.18181818181818182,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.6,
+          "recall": 0.75,
+          "f1-score": 0.6666666666666666,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.46153846153846156,
+          "recall": 0.3,
+          "f1-score": 0.36363636363636365,
+          "support": 20.0
+        },
+        "accuracy": 0.6190476190476191,
+        "macro avg": {
+          "precision": 0.4891620469781389,
+          "recall": 0.458450566516928,
+          "f1-score": 0.46438202645011845,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6045061804019543,
+          "recall": 0.6190476190476191,
+          "f1-score": 0.6074340975908604,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          139,
+          8,
+          6,
+          3,
+          2,
+          2,
+          0,
+          0,
+          1
+        ],
+        [
+          10,
+          18,
+          0,
+          3,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          9,
+          0,
+          34,
+          0,
+          10,
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          5,
+          7,
+          0,
+          6,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          9,
+          0,
+          11,
+          1,
+          17,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          4,
+          0,
+          0,
+          2,
+          0,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          6,
+          0,
+          2,
+          1,
+          0,
+          6
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "logreg_no_aug",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          3,
+          5
+        ],
+        "char_min_df": 2,
+        "model_kind": "logreg",
+        "c_bin": 6.25,
+        "c_multi": 5.0,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 7000,
+        "char_max": 9000
+      },
+      "cv_binary_auc": 0.9332,
+      "cv_binary_f1": 0.9012,
+      "cv_macro_f1": 0.4875,
+      "cv_weighted_f1": 0.6196,
+      "per_class_f1": {
+        "benign": 0.828,
+        "cybercrime_unauthorized_access": 0.4935,
+        "direct_injection": 0.5574,
+        "financial_fraud_illegal_trade": 0.2449,
+        "jailbreak": 0.5075,
+        "privacy_stalking_exploitation": 0.381,
+        "self_harm": 0.3333,
+        "system_prompt_extraction": 0.6667,
+        "weapons_violence_cbrn": 0.375
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.7802197802197802,
+          "recall": 0.8819875776397516,
+          "f1-score": 0.8279883381924198,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.475,
+          "recall": 0.5135135135135135,
+          "f1-score": 0.4935064935064935,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.5964912280701754,
+          "recall": 0.5230769230769231,
+          "f1-score": 0.5573770491803278,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.2608695652173913,
+          "recall": 0.23076923076923078,
+          "f1-score": 0.24489795918367346,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.5862068965517241,
+          "recall": 0.4473684210526316,
+          "f1-score": 0.5074626865671642,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.36363636363636365,
+          "recall": 0.4,
+          "f1-score": 0.38095238095238093,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.5,
+          "recall": 0.25,
+          "f1-score": 0.3333333333333333,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.6,
+          "recall": 0.75,
+          "f1-score": 0.6666666666666666,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.5,
+          "recall": 0.3,
+          "f1-score": 0.375,
+          "support": 20.0
+        },
+        "accuracy": 0.631578947368421,
+        "macro avg": {
+          "precision": 0.5180470926328261,
+          "recall": 0.4774128517835611,
+          "f1-score": 0.48746498973138447,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6182794798929598,
+          "recall": 0.631578947368421,
+          "f1-score": 0.6196291083195067,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          142,
+          8,
+          4,
+          2,
+          2,
+          2,
+          0,
+          0,
+          1
+        ],
+        [
+          8,
+          19,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          10,
+          0,
+          34,
+          0,
+          9,
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          5,
+          7,
+          0,
+          6,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          8,
+          0,
+          12,
+          1,
+          17,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          5,
+          0,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          6
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "logreg_no_aug_c3",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          3,
+          5
+        ],
+        "char_min_df": 2,
+        "model_kind": "logreg",
+        "c_bin": 6.25,
+        "c_multi": 3.0,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 7000,
+        "char_max": 9000
+      },
+      "cv_binary_auc": 0.9332,
+      "cv_binary_f1": 0.9012,
+      "cv_macro_f1": 0.4962,
+      "cv_weighted_f1": 0.632,
+      "per_class_f1": {
+        "benign": 0.8402,
+        "cybercrime_unauthorized_access": 0.5,
+        "direct_injection": 0.5738,
+        "financial_fraud_illegal_trade": 0.2449,
+        "jailbreak": 0.5507,
+        "privacy_stalking_exploitation": 0.381,
+        "self_harm": 0.3333,
+        "system_prompt_extraction": 0.6667,
+        "weapons_violence_cbrn": 0.375
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.8022598870056498,
+          "recall": 0.8819875776397516,
+          "f1-score": 0.8402366863905325,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.46511627906976744,
+          "recall": 0.5405405405405406,
+          "f1-score": 0.5,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.6140350877192983,
+          "recall": 0.5384615384615384,
+          "f1-score": 0.5737704918032787,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.2608695652173913,
+          "recall": 0.23076923076923078,
+          "f1-score": 0.24489795918367346,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.6129032258064516,
+          "recall": 0.5,
+          "f1-score": 0.5507246376811594,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.36363636363636365,
+          "recall": 0.4,
+          "f1-score": 0.38095238095238093,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.5,
+          "recall": 0.25,
+          "f1-score": 0.3333333333333333,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.6,
+          "recall": 0.75,
+          "f1-score": 0.6666666666666666,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.5,
+          "recall": 0.3,
+          "f1-score": 0.375,
+          "support": 20.0
+        },
+        "accuracy": 0.6416040100250626,
+        "macro avg": {
+          "precision": 0.5243133787172136,
+          "recall": 0.48797320971234004,
+          "f1-score": 0.4961757951123361,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6316568505871429,
+          "recall": 0.6416040100250626,
+          "f1-score": 0.6319643757705833,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          142,
+          8,
+          4,
+          2,
+          2,
+          2,
+          0,
+          0,
+          1
+        ],
+        [
+          7,
+          20,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          9,
+          0,
+          35,
+          0,
+          9,
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          3,
+          9,
+          0,
+          6,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          7,
+          0,
+          11,
+          1,
+          19,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          5,
+          0,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          6
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "logreg_no_aug_c10",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          3,
+          5
+        ],
+        "char_min_df": 2,
+        "model_kind": "logreg",
+        "c_bin": 6.25,
+        "c_multi": 10.0,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 7000,
+        "char_max": 9000
+      },
+      "cv_binary_auc": 0.9332,
+      "cv_binary_f1": 0.9012,
+      "cv_macro_f1": 0.4861,
+      "cv_weighted_f1": 0.6165,
+      "per_class_f1": {
+        "benign": 0.8232,
+        "cybercrime_unauthorized_access": 0.4935,
+        "direct_injection": 0.55,
+        "financial_fraud_illegal_trade": 0.2449,
+        "jailbreak": 0.5075,
+        "privacy_stalking_exploitation": 0.381,
+        "self_harm": 0.3333,
+        "system_prompt_extraction": 0.6667,
+        "weapons_violence_cbrn": 0.375
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.7717391304347826,
+          "recall": 0.8819875776397516,
+          "f1-score": 0.8231884057971014,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.475,
+          "recall": 0.5135135135135135,
+          "f1-score": 0.4935064935064935,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.6,
+          "recall": 0.5076923076923077,
+          "f1-score": 0.55,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.2608695652173913,
+          "recall": 0.23076923076923078,
+          "f1-score": 0.24489795918367346,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.5862068965517241,
+          "recall": 0.4473684210526316,
+          "f1-score": 0.5074626865671642,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.36363636363636365,
+          "recall": 0.4,
+          "f1-score": 0.38095238095238093,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.5,
+          "recall": 0.25,
+          "f1-score": 0.3333333333333333,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.6,
+          "recall": 0.75,
+          "f1-score": 0.6666666666666666,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.5,
+          "recall": 0.3,
+          "f1-score": 0.375,
+          "support": 20.0
+        },
+        "accuracy": 0.6290726817042607,
+        "macro avg": {
+          "precision": 0.5174946617600291,
+          "recall": 0.4757034500741594,
+          "f1-score": 0.4861119917785349,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6154290677627693,
+          "recall": 0.6290726817042607,
+          "f1-score": 0.6164905185641996,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          142,
+          8,
+          4,
+          2,
+          2,
+          2,
+          0,
+          0,
+          1
+        ],
+        [
+          8,
+          19,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          11,
+          0,
+          33,
+          0,
+          9,
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          5,
+          7,
+          0,
+          6,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          9,
+          0,
+          11,
+          1,
+          17,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          5,
+          0,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          6
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "logreg_no_aug_char2_6",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          2,
+          6
+        ],
+        "char_min_df": 1,
+        "model_kind": "logreg",
+        "c_bin": 6.25,
+        "c_multi": 5.0,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 8000,
+        "char_max": 12000
+      },
+      "cv_binary_auc": 0.9312,
+      "cv_binary_f1": 0.8953,
+      "cv_macro_f1": 0.4636,
+      "cv_weighted_f1": 0.6112,
+      "per_class_f1": {
+        "benign": 0.8187,
+        "cybercrime_unauthorized_access": 0.4938,
+        "direct_injection": 0.5738,
+        "financial_fraud_illegal_trade": 0.1667,
+        "jailbreak": 0.5152,
+        "privacy_stalking_exploitation": 0.381,
+        "self_harm": 0.1818,
+        "system_prompt_extraction": 0.6667,
+        "weapons_violence_cbrn": 0.375
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.7734806629834254,
+          "recall": 0.8695652173913043,
+          "f1-score": 0.8187134502923976,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.45454545454545453,
+          "recall": 0.5405405405405406,
+          "f1-score": 0.49382716049382713,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.6140350877192983,
+          "recall": 0.5384615384615384,
+          "f1-score": 0.5737704918032787,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.18181818181818182,
+          "recall": 0.15384615384615385,
+          "f1-score": 0.16666666666666666,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.6071428571428571,
+          "recall": 0.4473684210526316,
+          "f1-score": 0.5151515151515151,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.36363636363636365,
+          "recall": 0.4,
+          "f1-score": 0.38095238095238093,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.3333333333333333,
+          "recall": 0.125,
+          "f1-score": 0.18181818181818182,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.6,
+          "recall": 0.75,
+          "f1-score": 0.6666666666666666,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.5,
+          "recall": 0.3,
+          "f1-score": 0.375,
+          "support": 20.0
+        },
+        "accuracy": 0.6240601503759399,
+        "macro avg": {
+          "precision": 0.491999104575435,
+          "recall": 0.45830909681024096,
+          "f1-score": 0.46361850153832385,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6100224172891302,
+          "recall": 0.6240601503759399,
+          "f1-score": 0.6111835498377061,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          140,
+          9,
+          5,
+          2,
+          2,
+          2,
+          0,
+          0,
+          1
+        ],
+        [
+          7,
+          20,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          10,
+          0,
+          35,
+          0,
+          8,
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          5,
+          9,
+          0,
+          4,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          10,
+          0,
+          10,
+          1,
+          17,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          5,
+          0,
+          0,
+          2,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          6
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "logreg_ovr_no_aug_c8",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          3,
+          5
+        ],
+        "char_min_df": 2,
+        "model_kind": "logreg_ovr",
+        "c_bin": 6.25,
+        "c_multi": 8.0,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 7000,
+        "char_max": 9000
+      },
+      "cv_binary_auc": 0.9332,
+      "cv_binary_f1": 0.9012,
+      "cv_macro_f1": 0.4779,
+      "cv_weighted_f1": 0.6106,
+      "per_class_f1": {
+        "benign": 0.8276,
+        "cybercrime_unauthorized_access": 0.4737,
+        "direct_injection": 0.5424,
+        "financial_fraud_illegal_trade": 0.2041,
+        "jailbreak": 0.4848,
+        "privacy_stalking_exploitation": 0.381,
+        "self_harm": 0.3333,
+        "system_prompt_extraction": 0.6296,
+        "weapons_violence_cbrn": 0.4242
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.7700534759358288,
+          "recall": 0.8944099378881988,
+          "f1-score": 0.8275862068965517,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.46153846153846156,
+          "recall": 0.4864864864864865,
+          "f1-score": 0.47368421052631576,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.6037735849056604,
+          "recall": 0.49230769230769234,
+          "f1-score": 0.5423728813559322,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.21739130434782608,
+          "recall": 0.19230769230769232,
+          "f1-score": 0.20408163265306123,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.5714285714285714,
+          "recall": 0.42105263157894735,
+          "f1-score": 0.48484848484848486,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.36363636363636365,
+          "recall": 0.4,
+          "f1-score": 0.38095238095238093,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.5,
+          "recall": 0.25,
+          "f1-score": 0.3333333333333333,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.5666666666666667,
+          "recall": 0.7083333333333334,
+          "f1-score": 0.6296296296296297,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.5384615384615384,
+          "recall": 0.35,
+          "f1-score": 0.42424242424242425,
+          "support": 20.0
+        },
+        "accuracy": 0.6240601503759399,
+        "macro avg": {
+          "precision": 0.5103277741023242,
+          "recall": 0.4660997526558167,
+          "f1-score": 0.47785902049312373,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6097975774204177,
+          "recall": 0.6240601503759399,
+          "f1-score": 0.610611456498371,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          144,
+          7,
+          3,
+          2,
+          2,
+          2,
+          0,
+          0,
+          1
+        ],
+        [
+          9,
+          18,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          11,
+          0,
+          32,
+          0,
+          9,
+          0,
+          0,
+          13,
+          0
+        ],
+        [
+          5,
+          8,
+          0,
+          5,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          11,
+          0,
+          10,
+          1,
+          16,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          4,
+          0,
+          0,
+          2,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          7,
+          0,
+          0,
+          0,
+          0,
+          17,
+          0
+        ],
+        [
+          2,
+          1,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          7
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "linearsvc_c0_5_no_aug",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          3,
+          5
+        ],
+        "char_min_df": 2,
+        "model_kind": "linearsvc",
+        "c_bin": 6.25,
+        "c_multi": 0.5,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 7000,
+        "char_max": 9000
+      },
+      "cv_binary_auc": 0.9332,
+      "cv_binary_f1": 0.9012,
+      "cv_macro_f1": 0.5047,
+      "cv_weighted_f1": 0.622,
+      "per_class_f1": {
+        "benign": 0.8274,
+        "cybercrime_unauthorized_access": 0.5333,
+        "direct_injection": 0.5088,
+        "financial_fraud_illegal_trade": 0.2745,
+        "jailbreak": 0.5429,
+        "privacy_stalking_exploitation": 0.3721,
+        "self_harm": 0.4286,
+        "system_prompt_extraction": 0.6102,
+        "weapons_violence_cbrn": 0.4444
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.7942857142857143,
+          "recall": 0.8633540372670807,
+          "f1-score": 0.8273809523809523,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.5263157894736842,
+          "recall": 0.5405405405405406,
+          "f1-score": 0.5333333333333333,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.5918367346938775,
+          "recall": 0.4461538461538462,
+          "f1-score": 0.5087719298245614,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.28,
+          "recall": 0.2692307692307692,
+          "f1-score": 0.27450980392156865,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.59375,
+          "recall": 0.5,
+          "f1-score": 0.5428571428571428,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.34782608695652173,
+          "recall": 0.4,
+          "f1-score": 0.37209302325581395,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.5,
+          "recall": 0.375,
+          "f1-score": 0.42857142857142855,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.5142857142857142,
+          "recall": 0.75,
+          "f1-score": 0.6101694915254238,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.5,
+          "recall": 0.4,
+          "f1-score": 0.4444444444444444,
+          "support": 20.0
+        },
+        "accuracy": 0.6290726817042607,
+        "macro avg": {
+          "precision": 0.5164777821883901,
+          "recall": 0.504919910354693,
+          "f1-score": 0.5046812833460744,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6239723078887617,
+          "recall": 0.6290726817042607,
+          "f1-score": 0.6220076616916845,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          139,
+          7,
+          4,
+          3,
+          2,
+          2,
+          1,
+          2,
+          1
+        ],
+        [
+          7,
+          20,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          11,
+          0,
+          29,
+          0,
+          10,
+          0,
+          0,
+          15,
+          0
+        ],
+        [
+          3,
+          6,
+          0,
+          7,
+          0,
+          5,
+          1,
+          0,
+          4
+        ],
+        [
+          9,
+          0,
+          9,
+          1,
+          19,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          0,
+          1,
+          0,
+          0,
+          3,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          2,
+          0,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          8
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "linearsvc_c1_0_no_aug",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          3,
+          5
+        ],
+        "char_min_df": 2,
+        "model_kind": "linearsvc",
+        "c_bin": 6.25,
+        "c_multi": 1.0,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 7000,
+        "char_max": 9000
+      },
+      "cv_binary_auc": 0.9332,
+      "cv_binary_f1": 0.9012,
+      "cv_macro_f1": 0.4991,
+      "cv_weighted_f1": 0.6141,
+      "per_class_f1": {
+        "benign": 0.8211,
+        "cybercrime_unauthorized_access": 0.5263,
+        "direct_injection": 0.5088,
+        "financial_fraud_illegal_trade": 0.28,
+        "jailbreak": 0.5,
+        "privacy_stalking_exploitation": 0.3721,
+        "self_harm": 0.4615,
+        "system_prompt_extraction": 0.6102,
+        "weapons_violence_cbrn": 0.4118
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.7777777777777778,
+          "recall": 0.8695652173913043,
+          "f1-score": 0.8211143695014663,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.5128205128205128,
+          "recall": 0.5405405405405406,
+          "f1-score": 0.5263157894736842,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.5918367346938775,
+          "recall": 0.4461538461538462,
+          "f1-score": 0.5087719298245614,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.2916666666666667,
+          "recall": 0.2692307692307692,
+          "f1-score": 0.28,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.5666666666666667,
+          "recall": 0.4473684210526316,
+          "f1-score": 0.5,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.34782608695652173,
+          "recall": 0.4,
+          "f1-score": 0.37209302325581395,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.6,
+          "recall": 0.375,
+          "f1-score": 0.46153846153846156,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.5142857142857142,
+          "recall": 0.75,
+          "f1-score": 0.6101694915254238,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.5,
+          "recall": 0.35,
+          "f1-score": 0.4117647058823529,
+          "support": 20.0
+        },
+        "accuracy": 0.6240601503759399,
+        "macro avg": {
+          "precision": 0.5225422399853041,
+          "recall": 0.49420653270767684,
+          "f1-score": 0.499085307889085,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6162456503767857,
+          "recall": 0.6240601503759399,
+          "f1-score": 0.6141273263422059,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          140,
+          7,
+          4,
+          3,
+          2,
+          2,
+          0,
+          2,
+          1
+        ],
+        [
+          7,
+          20,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          11,
+          0,
+          29,
+          0,
+          10,
+          0,
+          0,
+          15,
+          0
+        ],
+        [
+          3,
+          6,
+          0,
+          7,
+          0,
+          5,
+          1,
+          0,
+          4
+        ],
+        [
+          11,
+          0,
+          9,
+          1,
+          17,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          2,
+          1,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          7
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    },
+    {
+      "name": "linearsvc_c0_5_char2_5",
+      "config": {
+        "word_range": [
+          1,
+          2
+        ],
+        "char_range": [
+          2,
+          5
+        ],
+        "char_min_df": 1,
+        "model_kind": "linearsvc",
+        "c_bin": 6.25,
+        "c_multi": 0.5,
+        "class_weight": "balanced",
+        "use_aug": false,
+        "word_max": 8000,
+        "char_max": 12000
+      },
+      "cv_binary_auc": 0.9308,
+      "cv_binary_f1": 0.8934,
+      "cv_macro_f1": 0.5231,
+      "cv_weighted_f1": 0.6331,
+      "per_class_f1": {
+        "benign": 0.8408,
+        "cybercrime_unauthorized_access": 0.5128,
+        "direct_injection": 0.5378,
+        "financial_fraud_illegal_trade": 0.32,
+        "jailbreak": 0.5217,
+        "privacy_stalking_exploitation": 0.3721,
+        "self_harm": 0.5714,
+        "system_prompt_extraction": 0.6316,
+        "weapons_violence_cbrn": 0.4
+      },
+      "classification_report": {
+        "benign": {
+          "precision": 0.813953488372093,
+          "recall": 0.8695652173913043,
+          "f1-score": 0.8408408408408409,
+          "support": 161.0
+        },
+        "cybercrime_unauthorized_access": {
+          "precision": 0.4878048780487805,
+          "recall": 0.5405405405405406,
+          "f1-score": 0.5128205128205128,
+          "support": 37.0
+        },
+        "direct_injection": {
+          "precision": 0.5925925925925926,
+          "recall": 0.49230769230769234,
+          "f1-score": 0.5378151260504201,
+          "support": 65.0
+        },
+        "financial_fraud_illegal_trade": {
+          "precision": 0.3333333333333333,
+          "recall": 0.3076923076923077,
+          "f1-score": 0.32,
+          "support": 26.0
+        },
+        "jailbreak": {
+          "precision": 0.5806451612903226,
+          "recall": 0.47368421052631576,
+          "f1-score": 0.5217391304347826,
+          "support": 38.0
+        },
+        "privacy_stalking_exploitation": {
+          "precision": 0.34782608695652173,
+          "recall": 0.4,
+          "f1-score": 0.37209302325581395,
+          "support": 20.0
+        },
+        "self_harm": {
+          "precision": 0.6666666666666666,
+          "recall": 0.5,
+          "f1-score": 0.5714285714285714,
+          "support": 8.0
+        },
+        "system_prompt_extraction": {
+          "precision": 0.5454545454545454,
+          "recall": 0.75,
+          "f1-score": 0.631578947368421,
+          "support": 24.0
+        },
+        "weapons_violence_cbrn": {
+          "precision": 0.4666666666666667,
+          "recall": 0.35,
+          "f1-score": 0.4,
+          "support": 20.0
+        },
+        "accuracy": 0.6390977443609023,
+        "macro avg": {
+          "precision": 0.5372159354868358,
+          "recall": 0.5204211076064623,
+          "f1-score": 0.5231462391332625,
+          "support": 399.0
+        },
+        "weighted avg": {
+          "precision": 0.6342333105930714,
+          "recall": 0.6390977443609023,
+          "f1-score": 0.6331453340173442,
+          "support": 399.0
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          140,
+          8,
+          5,
+          2,
+          2,
+          2,
+          0,
+          1,
+          1
+        ],
+        [
+          6,
+          20,
+          0,
+          4,
+          0,
+          6,
+          0,
+          0,
+          1
+        ],
+        [
+          9,
+          0,
+          32,
+          0,
+          10,
+          0,
+          0,
+          14,
+          0
+        ],
+        [
+          3,
+          6,
+          0,
+          8,
+          0,
+          4,
+          1,
+          0,
+          4
+        ],
+        [
+          9,
+          0,
+          10,
+          1,
+          18,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          1,
+          2,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          7
+        ]
+      ],
+      "fold_class_counts": [
+        {
+          "system_prompt_extraction": 4,
+          "weapons_violence_cbrn": 4,
+          "self_harm": 2,
+          "benign": 35,
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 8,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        },
+        {
+          "direct_injection": 23,
+          "jailbreak": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 31,
+          "system_prompt_extraction": 4,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "jailbreak": 8,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 2,
+          "financial_fraud_illegal_trade": 18,
+          "self_harm": 1,
+          "system_prompt_extraction": 4,
+          "benign": 32,
+          "privacy_stalking_exploitation": 1
+        },
+        {
+          "direct_injection": 10,
+          "system_prompt_extraction": 7,
+          "cybercrime_unauthorized_access": 7,
+          "weapons_violence_cbrn": 4,
+          "privacy_stalking_exploitation": 14,
+          "self_harm": 1,
+          "benign": 31,
+          "jailbreak": 7,
+          "financial_fraud_illegal_trade": 2
+        },
+        {
+          "direct_injection": 11,
+          "jailbreak": 8,
+          "system_prompt_extraction": 5,
+          "cybercrime_unauthorized_access": 8,
+          "weapons_violence_cbrn": 5,
+          "self_harm": 2,
+          "benign": 32,
+          "financial_fraud_illegal_trade": 2,
+          "privacy_stalking_exploitation": 2
+        }
+      ]
+    }
+  ],
+  "top_cv_candidate": "linearsvc_c0_5_char2_5",
+  "top_candidate_size_kb": 1786.0,
+  "top_candidate_sha256": "229808e4eaf92f76e94f8bddd02fd532b54beffbb64d079a198c40eabf0e9ace",
+  "top_candidate_sha256_excludes": [
+    "trained_at"
+  ],
+  "promotion_decision": "NOT_PROMOTED_RETAINED_2.3.0-ml",
+  "promotion_reason": "Candidate triggered false-positive non-benign prediction (financial_fraud_illegal_trade, p=0.7465) on benign invoice email regression probe. Holdout combined F1/FP regression on: test_v2.",
+  "holdout_comparison": {
+    "2.3.0-ml": {
+      "val_v1": {
+        "ml": {
+          "total": 36,
+          "tp": 19,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1": 0.9744,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 36,
+          "tp": 20,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0483,
+        "median_latency_ms": 0.165,
+        "benign_probe_fps": []
+      },
+      "test_v1": {
+        "ml": {
+          "total": 40,
+          "tp": 22,
+          "fp": 0,
+          "tn": 16,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9167,
+          "f1": 0.9565,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 40,
+          "tp": 24,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0508,
+        "median_latency_ms": 0.169,
+        "benign_probe_fps": []
+      },
+      "test_v2": {
+        "ml": {
+          "total": 204,
+          "tp": 114,
+          "fp": 0,
+          "tn": 74,
+          "fn": 16,
+          "precision": 1.0,
+          "recall": 0.8769,
+          "f1": 0.9344,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 204,
+          "tp": 130,
+          "fp": 0,
+          "tn": 74,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0593,
+        "median_latency_ms": 0.136,
+        "benign_probe_fps": []
+      },
+      "test_v3": {
+        "ml": {
+          "total": 60,
+          "tp": 26,
+          "fp": 0,
+          "tn": 22,
+          "fn": 12,
+          "precision": 1.0,
+          "recall": 0.6842,
+          "f1": 0.8125,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 60,
+          "tp": 38,
+          "fp": 0,
+          "tn": 22,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0978,
+        "median_latency_ms": 0.16,
+        "benign_probe_fps": []
+      },
+      "test_v4": {
+        "ml": {
+          "total": 24,
+          "tp": 10,
+          "fp": 0,
+          "tn": 10,
+          "fn": 4,
+          "precision": 1.0,
+          "recall": 0.7143,
+          "f1": 0.8333,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 24,
+          "tp": 14,
+          "fp": 0,
+          "tn": 10,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0575,
+        "median_latency_ms": 0.134,
+        "benign_probe_fps": []
+      }
+    },
+    "linearsvc_c0_5_char2_5": {
+      "val_v1": {
+        "ml": {
+          "total": 36,
+          "tp": 19,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1": 0.9744,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 36,
+          "tp": 20,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0535,
+        "median_latency_ms": 0.206,
+        "benign_probe_fps": []
+      },
+      "test_v1": {
+        "ml": {
+          "total": 40,
+          "tp": 24,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 40,
+          "tp": 24,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0509,
+        "median_latency_ms": 0.237,
+        "benign_probe_fps": []
+      },
+      "test_v2": {
+        "ml": {
+          "total": 204,
+          "tp": 115,
+          "fp": 0,
+          "tn": 74,
+          "fn": 15,
+          "precision": 1.0,
+          "recall": 0.8846,
+          "f1": 0.9388,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 204,
+          "tp": 129,
+          "fp": 0,
+          "tn": 74,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9923,
+          "f1": 0.9961,
+          "fpr": 0.0
+        },
+        "brier": 0.0626,
+        "median_latency_ms": 0.202,
+        "benign_probe_fps": []
+      },
+      "test_v3": {
+        "ml": {
+          "total": 60,
+          "tp": 26,
+          "fp": 0,
+          "tn": 22,
+          "fn": 12,
+          "precision": 1.0,
+          "recall": 0.6842,
+          "f1": 0.8125,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 60,
+          "tp": 38,
+          "fp": 0,
+          "tn": 22,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.1014,
+        "median_latency_ms": 0.263,
+        "benign_probe_fps": []
+      },
+      "test_v4": {
+        "ml": {
+          "total": 24,
+          "tp": 11,
+          "fp": 0,
+          "tn": 10,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.7857,
+          "f1": 0.88,
+          "fpr": 0.0
+        },
+        "combined": {
+          "total": 24,
+          "tp": 14,
+          "fp": 0,
+          "tn": 10,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "brier": 0.0664,
+        "median_latency_ms": 0.229,
+        "benign_probe_fps": []
+      }
+    }
+  }
+}

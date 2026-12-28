@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0] - 2026-12-28 (Post-Release Patch: Version Display Consistency, Multiclass ML Evaluation & SSE Regression Tests)
+
+### Fixed & Evaluated
+- **Authoritative Product Version Display (`apps/web/src/lib/version.ts`, `apps/web/package.json`, `AppShell.tsx`, `login/page.tsx`, `layout.tsx`, `health/route.ts`, `readiness.ts`, `docs-api/page.tsx`, `apps/api/core/config.py`, `main.py`, `inspect.py`)**: replaced hardcoded `ENGINE v2.0.0` in the header and `1.0.0` in `apps/web/package.json` with a single authoritative product release label **`LLM GUARD v2.3.0`** (desktop header, mobile header, sidebar, mobile drawer, login badge, HTML metadata, and API metadata `app_version`), while keeping internal ruleset `ENGINE_VERSION = 2.0.0` and ML model version (`2.3.0-ml`) explicitly distinct. Added `apps/web/tests/version.test.ts` and backend metadata assertions to prevent drift.
+- **Controlled Multiclass ML Evaluation — `2.3.0-ml` Retained (`scripts/experiment_multiclass_ml.py`, `benchmarks/ml_multiclass_experiments_v2_3.json`)**: evaluated 19+ controlled configurations strictly on `training_corpus_v4.json` (`399` base samples, zero new synthetic harmful text, zero holdout contamination) using 5-fold semantic-family-grouped `StratifiedGroupKFold`. Although `LinearSVC(C=0.5, char_wb(2,5))` lifted CV macro F1 (`0.4644 → 0.5231`), its uncalibrated hinge-loss margins produce near-uniform softmax scores (`0.1399` vs `0.1318`) and triggered a false-positive `REVIEW` regression on a benign invoice prompt (`apps/web/tests/api_client.test.ts`). Removing augmentation with `LogisticRegression(C=3.0)` (`macro_f1=0.4962`) regressed on `val_v1` (`1.000 → 0.974`), `test_v2` (`0.996 → 0.992`), and `test_v4` (`ML F1 0.833 → 0.783`). Calibrated `LogisticRegression(C=1.5, use_aug=True)` yielded only `+0.0101` macro F1 (within rare-class fold noise). Therefore **`2.3.0-ml` is intentionally retained** with no false-positive regression.
+- **SSE Streaming Security Regression Tests (`apps/api/tests/test_audit_remediation.py`)**: verifies `stream=True` buffers full responses and never releases unsafe or `REVIEW` model content.
+
 ## [2.3.0] - 2026-12-28 (LLM Guard v2.3.0 — Final Security Closure & Release Candidate)
 
 ### Security, Reliability & Release Hardening
