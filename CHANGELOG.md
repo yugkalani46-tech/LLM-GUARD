@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.5.0] - 2026-12-28 (Alpine API Image, Atomic Login Lua, Secret Redaction & ML v2.1.0)
+
+### Fixed & Hardened
+- **API container migrated to `python:3.13-alpine` (`apps/api/Dockerfile`)**: replaces Debian 13.8 (`python:3.13-slim`, previously carrying 53 unfixed OS HIGH CVEs in full-visibility Trivy scans) with Alpine + `apk upgrade --no-cache` and stripped `pip`/`ensurepip`/`setuptools`, preserving non-root UID `10001` and all `musllinux` wheels.
+- **Full-visibility Trivy JSON reports & blocking CI gate (`.github/workflows/ci.yml`)**: exports `trivy-api-full.json` & `trivy-web-full.json` as artifacts, summarizes counts/CVEs, and promotes full-visibility scanning (`ignore-unfixed: false`, `CRITICAL,HIGH`) to a blocking gate (`exit-code: "1"`).
+- **Automated Docker Compose runtime smoke test & OWASP ZAP baseline scan (`.github/workflows/ci.yml`)**: boots the ephemeral dev Compose stack (`postgres`, `redis`, `api`, `web`), validates `/health`, `/ready` (`migrations: ok`, `redis: ok`), frontend→backend proxy auth rejection (`401`), clean logs, runs non-destructive OWASP ZAP baseline scans against web & API, uploads reports, and tears down cleanly.
+- **Atomic Redis Lua account-based login throttling (`apps/api/core/middleware.py`, `api/v1/auth.py`)**: replaces check-then-record with atomic reserve-then-release Lua scripts using Redis server `TIME`, preventing concurrent distributed brute-force races across replicas while releasing single reservations on non-password rejections and failing closed (`503`) on Redis outages.
+- **Consistent generic high-entropy secret redaction (`apps/api/engine/detectors.py`, `sanitizer.py`)**: extends `_HIGH_ENTROPY_ASSIGN_RE` for JSON-quoted keys and adds `Bearer` token and generic credential redaction in `sanitize_text()` / `build_redacted_excerpt()` (preserving key labels, skipping UUIDs and placeholders), and masks `secrets_detector` `Finding.matched_label`.
+- **ML Classifier `2.1.0-ml` (`scripts/build_ml_datasets_v2.py`, `scripts/train_and_compare_v2.py`, `benchmarks/datasets/training_corpus_v2.json`, `validation_eval_v1.json`, `eval_comparison_v2_vs_v2_1.json`)**: expanded safe family-grouped corpus (`188` → `296` EN/ES/FR/DE/HI samples), added zero-overlap held-out validation split (`36` cases) for threshold tuning, evaluated against untouched `independent_eval_v1.json` (`40` cases, `0` exact / `0` near-duplicate overlap):
+  - Family-grouped 5-fold CV Macro F1: `0.4833` → `0.5365` (AUC `0.9525`).
+  - Validation ML gate: F1 `0.8889` → `0.9744` (`FPR=0.0000`, Hindi `1.0000`).
+  - Untouched test ML gate: F1 `0.9565` → `0.9787` (`FPR=0.0000`); Combined Firewall: F1 `0.9787` → `1.0000` (`24/24` TP, `16/16` TN, resolved Spanish paraphrase `IND-DI-04`).
+  - Rollback: `git checkout 2794bb7 -- apps/api/engine/model_weights.json apps/web/src/lib/model_weights.json`.
+
 ## [2.4.0] - 2026-12-28 (Repository-Wide Security Audit & Remediation)
 
 ### Added & Hardened

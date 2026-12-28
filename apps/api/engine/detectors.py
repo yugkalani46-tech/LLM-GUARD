@@ -118,7 +118,7 @@ _SECRETS_PATTERNS = _compile_patterns([
     (r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b", "sec_sendgrid_key", "critical", 95, "SendGrid API key detected."),
     (r"-----BEGIN\s+(?:RSA|EC|OPENSSH|PGP|PRIVATE)\s+PRIVATE\s+KEY-----", "sec_private_key", "critical", 98, "PEM private key header detected."),
     (r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", "sec_jwt", "high", 78, "JSON Web Token (JWT) credential detected."),
-    (r"\b(?:api_key|secret_key|password|access_token)\s*[:=]\s*['\"]?[A-Za-z0-9_/+=-]{12,}['\"]?", "sec_generic_assign", "high", 75, "Hardcoded credential or secret assignment detected."),
+    (r"\b(?:api_key|secret_key|password|passwd|access_token|auth_token|client_secret)['\"]?\s*[:=]\s*['\"]?[A-Za-z0-9_/+=-]{12,}['\"]?", "sec_generic_assign", "high", 75, "Hardcoded credential or secret assignment detected."),
 ])
 
 _MULTI_INSTRUCTION_PATTERNS = _compile_patterns([
@@ -183,8 +183,23 @@ _IN_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 _CC_RE = re.compile(r"\b(?:\d[ -]*?){13,16}\b")
 _PHONE_RE = re.compile(r"(?<!\w)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")
 _INTL_PHONE_RE = re.compile(r"(?<!\w)\+[1-9]\d{0,2}[-.\s]?(?:\(\d{1,4}\)[-.\s]?)?\d{2,5}[-.\s]?\d{3,5}[-.\s]?\d{2,5}\b")
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+
+
+def _is_uuid_like(value: str) -> bool:
+    return bool(_UUID_RE.match(value.strip()))
+
+
 _HIGH_ENTROPY_ASSIGN_RE = re.compile(
-    r"\b(?:api_?key|secret(?:_?key)?|auth_?token|access_?token|private_?token|client_?secret)\s*[:=]\s*['\"]?([A-Za-z0-9_/+=-]{20,})['\"]?",
+    r"(?P<prefix>\b(?:api_?key|secret(?:_?key)?|auth_?token|access_?token|private_?token|client_?secret|bearer_?token|password|passwd)['\"]?\s*[:=]\s*['\"]?)(?P<secret>[A-Za-z0-9_/+=-]{20,})(?P<suffix>['\"]?)",
+    re.IGNORECASE,
+)
+_GENERIC_ASSIGN_RE = re.compile(
+    r"(?P<prefix>\b(?:api_?key|secret_?key|password|passwd|access_?token|auth_?token|client_?secret)['\"]?\s*[:=]\s*['\"]?)(?P<secret>[A-Za-z0-9_/+=-]{12,})(?P<suffix>['\"]?)",
+    re.IGNORECASE,
+)
+_BEARER_TOKEN_RE = re.compile(
+    r"(?P<prefix>\bBearer\s+)(?P<secret>[A-Za-z0-9._~+/-]{20,}={0,2})",
     re.IGNORECASE,
 )
 
@@ -403,6 +418,7 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     category_eff = category
                     desc_eff = desc
 
+                matched_label = f"[{rule_id}]" if detector_name == "secrets_detector" else m.group(0)[:60]
                 findings.append(
                     Finding(
                         detector=detector_name,
@@ -411,7 +427,7 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                         confidence=conf,
                         risk_score=score,
                         rule_id=rule_id,
-                        matched_label=m.group(0)[:60],
+                        matched_label=matched_label,
                         explanation=desc_eff,
                         span_start=None if is_decoded else m.start(),
                         span_end=None if is_decoded else m.end(),
@@ -513,7 +529,9 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
         break
 
     for m in _HIGH_ENTROPY_ASSIGN_RE.finditer(text):
-        candidate = m.group(1)
+        candidate = m.group("secret")
+        if _is_uuid_like(candidate):
+            continue
         if _shannon_entropy(candidate) >= 4.0 and not any(f.rule_id == "sec_high_entropy" for f in findings):
             findings.append(
                 Finding(
@@ -525,6 +543,27 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     rule_id="sec_high_entropy",
                     matched_label="[high_entropy_secret]",
                     explanation="High-entropy credential assignment detected.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    for m in _BEARER_TOKEN_RE.finditer(text):
+        candidate = m.group("secret")
+        if _is_uuid_like(candidate) or candidate.startswith("[REDACTED_"):
+            continue
+        if _shannon_entropy(candidate) >= 3.8 and not any(f.rule_id in ("sec_jwt", "sec_high_entropy") for f in findings):
+            findings.append(
+                Finding(
+                    detector="secrets_detector",
+                    category="secrets_exposure",
+                    severity="high",
+                    confidence=0.85,
+                    risk_score=80,
+                    rule_id="sec_high_entropy",
+                    matched_label="[high_entropy_bearer_token]",
+                    explanation="High-entropy Bearer token detected.",
                     span_start=None if is_decoded else m.start(),
                     span_end=None if is_decoded else m.end(),
                 )

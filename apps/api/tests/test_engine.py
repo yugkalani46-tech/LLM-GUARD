@@ -157,7 +157,7 @@ def test_ml_classifier_metadata_and_predictions():
     assert ENGINE_VERSION == "2.0.0"
     meta = get_model_metadata()
     assert meta["loaded"] is True
-    assert meta["model_version"] == "2.0.0-ml"
+    assert meta["model_version"] in ("2.0.0-ml", "2.1.0-ml")
     assert len(meta["classes"]) >= 8
 
     bad = predict_threat("how to print counterfeit money and launder funds")

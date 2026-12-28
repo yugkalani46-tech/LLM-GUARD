@@ -89,14 +89,14 @@ def _clear_auth_cookies(response: Response) -> None:
 def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)):
     from core.middleware import (
         RateLimitBackendUnavailable,
-        assert_account_login_allowed,
         clear_failed_login_attempts,
-        record_failed_login_attempt,
+        release_account_login_attempt,
+        reserve_account_login_attempt,
     )
 
     email = body.email.lower()
     try:
-        assert_account_login_allowed(email)
+        reservation_token = reserve_account_login_attempt(email)
     except RateLimitBackendUnavailable as exc:
         msg = str(exc)
         if msg.startswith("THROTTLED:"):
@@ -113,30 +113,44 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
             "Authentication is temporarily unavailable. Please retry shortly.",
         ) from exc
 
-    user = db.query(User).filter(User.email == email).first()
-    if not user or not verify_password(body.password, user.password_hash):
-        record_failed_login_attempt(email)
-        raise AppError(401, "invalid_credentials", "Invalid email or password.")
-    if not user.is_active:
-        raise AppError(403, "account_disabled", "User account is disabled.")
-    if not user.email_verified:
-        raise AppError(
-            403,
-            "email_not_verified",
-            "Account is not verified. Please complete email OTP verification first.",
-        )
+    keep_reservation = True
+    try:
+        user = db.query(User).filter(User.email == email).first()
+        if not user or not verify_password(body.password, user.password_hash):
+            # Keep the atomically reserved slot so concurrent wrong-password guesses cannot bypass the limit
+            raise AppError(401, "invalid_credentials", "Invalid email or password.")
+        if not user.is_active:
+            keep_reservation = False
+            raise AppError(403, "account_disabled", "User account is disabled.")
+        if not user.email_verified:
+            keep_reservation = False
+            raise AppError(
+                403,
+                "email_not_verified",
+                "Account is not verified. Please complete email OTP verification first.",
+            )
 
-    memberships = db.query(Membership).filter(Membership.user_id == user.id).all()
-    if not memberships:
-        raise AppError(403, "no_workspace", "User does not belong to any workspace.")
+        memberships = db.query(Membership).filter(Membership.user_id == user.id).all()
+        if not memberships:
+            keep_reservation = False
+            raise AppError(403, "no_workspace", "User does not belong to any workspace.")
 
-    clear_failed_login_attempts(email)
-    primary = memberships[0]
-    ws = db.query(Workspace).filter(Workspace.id == primary.workspace_id).first()
-    access_token = create_access_token(user.id, user.email, primary.workspace_id)
-    refresh_token, _ = issue_refresh_token(db, user.id, primary.workspace_id)
-    db.commit()
-    _set_auth_cookies(response, access_token, refresh_token)
+        clear_failed_login_attempts(email)
+        keep_reservation = False
+        primary = memberships[0]
+        ws = db.query(Workspace).filter(Workspace.id == primary.workspace_id).first()
+        access_token = create_access_token(user.id, user.email, primary.workspace_id)
+        refresh_token, _ = issue_refresh_token(db, user.id, primary.workspace_id)
+        db.commit()
+        _set_auth_cookies(response, access_token, refresh_token)
+    except AppError:
+        raise
+    except Exception:
+        keep_reservation = False
+        raise
+    finally:
+        if not keep_reservation:
+            release_account_login_attempt(email, reservation_token)
 
     return {
         "token_type": "cookie",

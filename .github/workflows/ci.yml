@@ -124,38 +124,126 @@ jobs:
         run: |
           pip install --quiet pip-audit
           pip-audit -r apps/api/requirements.txt --progress-spinner off
-      - name: Trivy full visibility — including unfixed (API image)
+      - name: Trivy full JSON export — including unfixed (API image)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-api:ci
-          format: table
+          format: json
+          output: trivy-api-full.json
           exit-code: "0"
           severity: CRITICAL,HIGH
           ignore-unfixed: false
-      - name: Trivy full visibility — including unfixed (Web image)
+      - name: Trivy full JSON export — including unfixed (Web image)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-web:ci
-          format: table
+          format: json
+          output: trivy-web-full.json
           exit-code: "0"
           severity: CRITICAL,HIGH
           ignore-unfixed: false
-      - name: Trivy gate — fixable CRITICAL/HIGH (API image)
+      - name: Summarize full Trivy JSON reports
+        run: |
+          python3 - <<'PY'
+          import json
+          for name, path in (("API", "trivy-api-full.json"), ("WEB", "trivy-web-full.json")):
+              data = json.load(open(path))
+              counts = {"CRITICAL": 0, "HIGH": 0}
+              fixable = 0
+              rows = []
+              for r in data.get("Results", []):
+                  rtype = r.get("Type", "")
+                  for v in r.get("Vulnerabilities") or []:
+                      sev = v.get("Severity", "")
+                      if sev in counts:
+                          counts[sev] += 1
+                      fv = v.get("FixedVersion") or "unfixed"
+                      if fv != "unfixed":
+                          fixable += 1
+                      rows.append((sev, rtype, v.get("PkgName"), v.get("InstalledVersion"), fv, v.get("VulnerabilityID")))
+              print(f"=== {name} FULL TRIVY: CRITICAL={counts['CRITICAL']} HIGH={counts['HIGH']} FIXABLE={fixable} ===")
+              for row in rows[:40]:
+                  print("  ", " | ".join(str(x) for x in row))
+          PY
+      - name: Upload Trivy JSON reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-reports
+          path: |
+            trivy-api-full.json
+            trivy-web-full.json
+          retention-days: 30
+      - name: Trivy full-visibility gate — CRITICAL/HIGH incl. unfixed (API image)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-api:ci
           format: table
           exit-code: "1"
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
-      - name: Trivy gate — fixable CRITICAL/HIGH (Web image)
+          ignore-unfixed: false
+      - name: Trivy full-visibility gate — CRITICAL/HIGH incl. unfixed (Web image)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-web:ci
           format: table
           exit-code: "1"
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
+          ignore-unfixed: false
+      - name: Print built image sizes
+        run: docker images --format "{{.Repository}}:{{.Tag}} -> {{.Size}}" llm-guard-api:ci llm-guard-web:ci
+      - name: Runtime Compose smoke test & OWASP ZAP baseline scan
+        env:
+          POSTGRES_PASSWORD: ci_smoke_password_123
+          JWT_SECRET: ci-smoke-jwt-secret-at-least-32-chars-long-ok
+          EMAIL_PROVIDER: "none"
+        run: |
+          set -e
+          docker compose -f docker-compose.yml up -d --build
+          trap 'docker compose -f docker-compose.yml down -v --remove-orphans' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/ready && curl -sf http://127.0.0.1:3000/health; then
+              echo ""
+              echo "API & Web ready!"
+              break
+            fi
+            sleep 3
+          done
+          curl -sf http://127.0.0.1:8000/health
+          echo ""
+          curl -sf http://127.0.0.1:8000/ready | grep -q '"migrations":"ok"'
+          curl -sf http://127.0.0.1:8000/ready | grep -q '"redis":"ok"'
+          curl -sf http://127.0.0.1:3000/health | grep -q '"status":"ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:3000/v1/inspect)" = "401"
+          ! docker compose -f docker-compose.yml logs api | grep -q "Traceback"
+          echo "Runtime Compose smoke checks PASSED."
+          mkdir -p zap-reports
+          docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:3000 -J zap-web.json -r zap-web.html -I || true
+          docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:8000 -J zap-api.json -r zap-api.html -I || true
+          python3 - <<'PY'
+          import json
+          for label, p in (("WEB", "zap-reports/zap-web.json"), ("API", "zap-reports/zap-api.json")):
+              try:
+                  d = json.load(open(p))
+                  alerts = [a for s in d.get("site", []) for a in s.get("alerts", [])]
+                  by_risk = {}
+                  for a in alerts:
+                      r = a.get("riskdesc", "Unknown").split(" ")[0]
+                      by_risk[r] = by_risk.get(r, 0) + 1
+                  print(f"=== ZAP {label}: {len(alerts)} alerts | {by_risk} ===")
+                  for a in alerts:
+                      print("  ", a.get("riskdesc"), "|", a.get("alert"))
+              except Exception as e:
+                  print(f"=== ZAP {label} error: {e} ===")
+          PY
+      - name: Upload OWASP ZAP baseline reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: zap-baseline-reports
+          path: zap-reports/
+          retention-days: 30
       - name: Generate CycloneDX SBOM (API image)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

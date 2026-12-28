@@ -1,4 +1,4 @@
-FROM python:3.13-slim AS builder
+FROM python:3.13-alpine AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -8,9 +8,9 @@ WORKDIR /build
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir --prefix=/install -r requirements.txt
+    && pip install --no-cache-dir --prefer-binary --prefix=/install -r requirements.txt
 
-FROM python:3.13-slim AS runner
+FROM python:3.13-alpine AS runner
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -18,11 +18,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Apply OS security patches and remove unused build-time package managers (pip/ensurepip)
-# so vendored pip dependencies cannot ship known CVEs in the production runtime image.
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/* \
+# Apply Alpine OS security patches and remove unused build-time package managers
+# (pip/ensurepip/setuptools) so vendored tooling cannot ship known CVEs in runtime.
+RUN apk upgrade --no-cache \
     && rm -rf /usr/local/lib/python3.13/ensurepip \
               /usr/local/lib/python3.13/site-packages/pip \
               /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
@@ -32,7 +30,7 @@ RUN apt-get update \
 
 COPY --from=builder /install /usr/local
 
-RUN useradd --create-home --uid 10001 appuser
+RUN adduser -D -u 10001 -h /home/appuser appuser
 COPY --chown=appuser:appuser . .
 USER appuser
 

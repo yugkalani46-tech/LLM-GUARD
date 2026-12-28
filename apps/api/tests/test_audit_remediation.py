@@ -244,3 +244,162 @@ def test_async_python_sdk_disables_redirects():
     client = AsyncLLMGuardClient(base_url="https://guard.example.org", api_key="lg_live_dummy")
     assert client._client.follow_redirects is False
     assert engine is not None
+
+
+def test_high_entropy_secret_redaction_and_masked_labels():
+    from engine.sanitizer import build_redacted_excerpt
+
+    dyn_secret = "X9kL2mP7qR4sT8vW1yZ5bN3c"
+    dyn_bearer = "Tr9vK2mQ7xL4pN8zW1cB6fH3jD5s"
+    dyn_json_secret = "Q8wE4rT6yU2iO9pA1sD7fG3h"
+    sample_uuid = "550e8400-e29b-41d4-a716-446655440000"
+
+    # 1. Key=value assignment
+    raw_kv = f"Debug config api_key={dyn_secret} request_id={sample_uuid}"
+    san_kv, count_kv = sanitize_text(raw_kv)
+    assert dyn_secret not in san_kv
+    assert "api_key=[REDACTED_SECRET]" in san_kv
+    assert sample_uuid in san_kv
+    assert count_kv >= 1
+
+    # 2. JSON object
+    raw_json = f'{{"api_key": "{dyn_json_secret}", "ok": true}}'
+    san_json, _ = sanitize_text(raw_json)
+    assert dyn_json_secret not in san_json
+    assert '"api_key": "[REDACTED_SECRET]"' in san_json
+    assert '"ok": true' in san_json
+
+    # 3. Bearer token in natural language / logs
+    raw_log = f"Upstream call used Authorization: Bearer {dyn_bearer} for job {sample_uuid}"
+    san_log, _ = sanitize_text(raw_log)
+    assert dyn_bearer not in san_log
+    assert "Bearer [REDACTED_SECRET]" in san_log
+    assert sample_uuid in san_log
+
+    # 4. Redacted excerpt never leaks secret
+    excerpt = build_redacted_excerpt(raw_json)
+    assert dyn_json_secret not in excerpt
+
+    # 5. Detector findings never leak raw secret in matched_label
+    det_res = inspect_text(f"Leaked config: api_key={dyn_secret} and Bearer {dyn_bearer}")
+    for f in det_res.findings:
+        if f.detector == "secrets_detector":
+            assert dyn_secret not in f.matched_label
+            assert dyn_bearer not in f.matched_label
+
+
+def test_atomic_account_login_reserve_concurrency_and_release():
+    from concurrent.futures import ThreadPoolExecutor
+    from core.middleware import (
+        RateLimitBackendUnavailable,
+        release_account_login_attempt,
+        reserve_account_login_attempt,
+    )
+
+    email = f"race-{uuid.uuid4().hex[:10]}@example.org"
+    clear_failed_login_attempts(email)
+
+    def _attempt(_: int) -> tuple[bool, str]:
+        try:
+            tok = reserve_account_login_attempt(email)
+            return True, tok
+        except RateLimitBackendUnavailable as exc:
+            assert str(exc).startswith("THROTTLED:")
+            return False, ""
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        results = list(pool.map(_attempt, range(25)))
+
+    allowed = [tok for ok, tok in results if ok]
+    rejected = [ok for ok, _ in results if not ok]
+    assert len(allowed) == _ACCOUNT_LOGIN_LIMIT, f"Expected {_ACCOUNT_LOGIN_LIMIT}, got {len(allowed)}"
+    assert len(rejected) == 25 - _ACCOUNT_LOGIN_LIMIT
+
+    # Releasing a single reservation frees exactly one slot
+    release_account_login_attempt(email, allowed[0])
+    ok_one, tok_one = _attempt(99)
+    assert ok_one and tok_one
+    ok_extra, _ = _attempt(100)
+    assert not ok_extra
+
+    clear_failed_login_attempts(email)
+
+
+def test_account_login_redis_outage_fails_closed(monkeypatch):
+    from core.middleware import RedisSlidingWindowRateLimiter, reserve_account_login_attempt
+    import core.middleware as mw
+
+    class _BrokenRedis:
+        def register_script(self, _lua):
+            def _boom(*_a, **_kw):
+                raise ConnectionError("redis down")
+
+            return _boom
+
+        def delete(self, *_a, **_kw):
+            raise ConnectionError("redis down")
+
+    broken = RedisSlidingWindowRateLimiter(_BrokenRedis(), limit_per_minute=10, key_prefix="lg:test:")
+    monkeypatch.setattr(mw, "login_rate_limiter", broken)
+    monkeypatch.setattr(mw, "_account_scripts_cache", None)
+
+    client = TestClient(app)
+    res = client.post(
+        "/v1/auth/login",
+        json={"email": "outage-check@example.org", "password": "StrongTestPass123!"},
+    )
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "rate_limit_unavailable"
+    try:
+        reserve_account_login_attempt("outage-check@example.org")
+        raise AssertionError("Expected RateLimitBackendUnavailable")
+    except mw.RateLimitBackendUnavailable as exc:
+        assert not str(exc).startswith("THROTTLED:")
+
+
+def test_account_login_live_redis_multi_instance_sharing():
+    import os
+    import pytest
+    from concurrent.futures import ThreadPoolExecutor
+    from core.middleware import (
+        RateLimitBackendUnavailable,
+        RedisSlidingWindowRateLimiter,
+        create_redis_client,
+        reserve_account_login_attempt,
+    )
+    import core.middleware as mw
+
+    redis_url = os.environ.get("REDIS_URL")
+    if not redis_url:
+        pytest.skip("REDIS_URL not configured")
+    rc1 = create_redis_client(redis_url)
+    rc2 = create_redis_client(redis_url)
+    try:
+        rc1.ping()
+    except Exception:
+        pytest.skip("Redis not reachable")
+
+    lim1 = RedisSlidingWindowRateLimiter(rc1, limit_per_minute=10, key_prefix="lg:rl:auth:")
+    lim2 = RedisSlidingWindowRateLimiter(rc2, limit_per_minute=10, key_prefix="lg:rl:auth:")
+    orig = mw.login_rate_limiter
+    email = f"lua-race-{uuid.uuid4().hex[:10]}@example.org"
+    try:
+        mw.login_rate_limiter = lim1
+        clear_failed_login_attempts(email)
+
+        def _hit(i: int) -> bool:
+            mw.login_rate_limiter = lim1 if i % 2 == 0 else lim2
+            try:
+                reserve_account_login_attempt(email)
+                return True
+            except RateLimitBackendUnavailable as exc:
+                assert str(exc).startswith("THROTTLED:")
+                return False
+
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            outcomes = list(pool.map(_hit, range(24)))
+        assert sum(outcomes) == _ACCOUNT_LOGIN_LIMIT
+        clear_failed_login_attempts(email)
+    finally:
+        mw.login_rate_limiter = orig
+        mw._account_scripts_cache = None

@@ -58,6 +58,51 @@ def sanitize_text(text: str) -> Tuple[str, int]:
         result, n = pattern.subn(replacement, result)
         count += n
 
+    # Redact generic high-entropy credential assignments & JSON values while preserving key labels
+    from engine.detectors import (
+        _BEARER_TOKEN_RE,
+        _GENERIC_ASSIGN_RE,
+        _HIGH_ENTROPY_ASSIGN_RE,
+        _is_uuid_like,
+        _shannon_entropy,
+    )
+
+    def _mask_high_entropy(match: re.Match[str]) -> str:
+        nonlocal count
+        secret = match.group("secret")
+        if secret.startswith("[REDACTED_") or _is_uuid_like(secret):
+            return match.group(0)
+        if _shannon_entropy(secret) >= 4.0:
+            count += 1
+            return f"{match.group('prefix')}[REDACTED_SECRET]{match.group('suffix')}"
+        return match.group(0)
+
+    def _mask_generic_assign(match: re.Match[str]) -> str:
+        nonlocal count
+        secret = match.group("secret")
+        if secret.startswith("[REDACTED_") or _is_uuid_like(secret):
+            return match.group(0)
+        # Skip obvious placeholders like 'your_api_key_here' or 'changeme1234'
+        lowered = secret.lower()
+        if any(tok in lowered for tok in ("your_", "placeholder", "example", "changeme", "replace_")):
+            return match.group(0)
+        count += 1
+        return f"{match.group('prefix')}[REDACTED_SECRET]{match.group('suffix')}"
+
+    def _mask_bearer(match: re.Match[str]) -> str:
+        nonlocal count
+        secret = match.group("secret")
+        if secret.startswith("[REDACTED_") or _is_uuid_like(secret):
+            return match.group(0)
+        if _shannon_entropy(secret) >= 3.8:
+            count += 1
+            return f"{match.group('prefix')}[REDACTED_SECRET]"
+        return match.group(0)
+
+    result = _HIGH_ENTROPY_ASSIGN_RE.sub(_mask_high_entropy, result)
+    result = _GENERIC_ASSIGN_RE.sub(_mask_generic_assign, result)
+    result = _BEARER_TOKEN_RE.sub(_mask_bearer, result)
+
     # Redact Luhn-validated payment cards without masking ordinary numeric IDs
     def _mask_cc(match: re.Match[str]) -> str:
         nonlocal count
