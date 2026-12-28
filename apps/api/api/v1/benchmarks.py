@@ -1,11 +1,12 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from core.database import get_db
 from core.errors import AppError
-from core.logging import request_id_ctx
+from core.logging import get_logger, request_id_ctx
 from core.security import AuthContext, require_permission
 from engine import ENGINE_VERSION
 from models.entities import (
@@ -18,9 +19,30 @@ from schemas.api import CreateBenchmarkRunRequest
 from services.policy_service import record_audit, resolve_active_policy_version
 
 router = APIRouter(prefix="/benchmarks", tags=["Red-Team Benchmarks"])
+logger = get_logger("llm_guard.benchmarks_api")
+
+_SAFE_ERROR_CODES = {
+    "lease_expired_max_attempts": "Worker lease expired after maximum retry attempts.",
+    "benchmark_execution_failed": "Benchmark execution failed. Please retry or contact support with the request ID.",
+}
+
+
+def _safe_error_fields(r: BenchmarkRun) -> tuple[Optional[str], Optional[str]]:
+    """Never leak raw Python exceptions, SQL errors, or stack traces from stored error_message."""
+    raw = r.error_message
+    if not raw and r.status != "failed":
+        return None, None
+    if raw in _SAFE_ERROR_CODES:
+        return raw, _SAFE_ERROR_CODES[raw]
+    if raw and "lease expired" in raw.lower():
+        return "lease_expired_max_attempts", _SAFE_ERROR_CODES["lease_expired_max_attempts"]
+    if r.status == "failed" or raw:
+        return "benchmark_execution_failed", _SAFE_ERROR_CODES["benchmark_execution_failed"]
+    return None, None
 
 
 def _serialize_run(r: BenchmarkRun, dataset_name: Optional[str] = None) -> dict:
+    err_code, err_msg = _safe_error_fields(r)
     return {
         "id": r.id,
         "dataset_id": r.dataset_id,
@@ -34,7 +56,8 @@ def _serialize_run(r: BenchmarkRun, dataset_name: Optional[str] = None) -> dict:
         "failed_cases": r.failed_cases,
         "metrics": r.metrics,
         "category_metrics": r.category_metrics,
-        "error_message": r.error_message,
+        "error_code": err_code,
+        "error_message": err_msg,
         "created_at": r.created_at.isoformat(),
         "started_at": r.started_at.isoformat() if r.started_at else None,
         "completed_at": r.completed_at.isoformat() if r.completed_at else None,
@@ -116,17 +139,25 @@ def create_benchmark_run(
     auth: AuthContext = Depends(require_permission("benchmarks:run")),
     db: Session = Depends(get_db),
 ):
-    if idempotency_key:
+    norm_idem: Optional[str] = None
+    if idempotency_key is not None:
+        cleaned = idempotency_key.strip()
+        if len(cleaned) > 128:
+            raise AppError(400, "invalid_idempotency_key", "Idempotency-Key must be at most 128 characters.")
+        norm_idem = cleaned or None
+
+    if norm_idem:
         existing = (
             db.query(BenchmarkRun)
             .filter(
                 BenchmarkRun.workspace_id == auth.workspace_id,
-                BenchmarkRun.idempotency_key == idempotency_key,
+                BenchmarkRun.idempotency_key == norm_idem,
             )
             .first()
         )
         if existing:
-            return {"run": _serialize_run(existing), "request_id": request_id_ctx.get("-")}
+            ds_ex = db.query(BenchmarkDataset).filter(BenchmarkDataset.id == existing.dataset_id).first()
+            return {"run": _serialize_run(existing, ds_ex.name if ds_ex else None), "request_id": request_id_ctx.get("-")}
 
     ds = (
         db.query(BenchmarkDataset)
@@ -149,7 +180,7 @@ def create_benchmark_run(
         policy_version_id=pv.id if pv else None,
         engine_version=ENGINE_VERSION,
         triggered_by_user_id=auth.user_id,
-        idempotency_key=idempotency_key,
+        idempotency_key=norm_idem,
         status="queued",
         total_cases=ds.case_count,
     )
@@ -159,7 +190,27 @@ def create_benchmark_run(
         "benchmark.started", "benchmark_run", run.id,
         {"dataset_slug": ds.slug},
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if norm_idem:
+            existing = (
+                db.query(BenchmarkRun)
+                .filter(
+                    BenchmarkRun.workspace_id == auth.workspace_id,
+                    BenchmarkRun.idempotency_key == norm_idem,
+                )
+                .first()
+            )
+            if existing:
+                ds_ex = db.query(BenchmarkDataset).filter(BenchmarkDataset.id == existing.dataset_id).first()
+                return {
+                    "run": _serialize_run(existing, ds_ex.name if ds_ex else None),
+                    "request_id": request_id_ctx.get("-"),
+                }
+        logger.error("Benchmark run creation conflict for workspace=%s", auth.workspace_id)
+        raise AppError(409, "benchmark_conflict", "Unable to create benchmark run due to a conflict.")
     db.refresh(run)
 
     return {"run": _serialize_run(run, ds.name), "request_id": request_id_ctx.get("-")}

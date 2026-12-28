@@ -94,11 +94,97 @@ def _compute_classification_metrics(
     return payload
 
 
+class _LeaseHeartbeat:
+    """Periodically renews a running BenchmarkRun lease while the owning worker is alive."""
+
+    def __init__(
+        self,
+        run_id: str,
+        worker_id: str,
+        attempt: int,
+        interval_seconds: float,
+    ) -> None:
+        self.run_id = run_id
+        self.worker_id = worker_id
+        self.attempt = attempt
+        self.interval_seconds = max(0.05, interval_seconds)
+        self.lost_lease = threading.Event()
+        self._stop_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(
+            target=self._run,
+            name=f"lg-lease-{self.run_id[:8]}",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+
+    def _run(self) -> None:
+        while not self._stop_event.wait(self.interval_seconds):
+            hb_session = SessionLocal()
+            try:
+                now = datetime.now(timezone.utc)
+                updated = (
+                    hb_session.query(BenchmarkRun)
+                    .filter(
+                        BenchmarkRun.id == self.run_id,
+                        BenchmarkRun.status == "running",
+                        BenchmarkRun.worker_id == self.worker_id,
+                        BenchmarkRun.attempts == self.attempt,
+                    )
+                    .update({"locked_at": now}, synchronize_session=False)
+                )
+                hb_session.commit()
+                if updated == 0:
+                    logger.warning(
+                        "Benchmark lease lost during heartbeat (run=%s worker=%s attempt=%s)",
+                        self.run_id,
+                        self.worker_id,
+                        self.attempt,
+                    )
+                    self.lost_lease.set()
+                    return
+            except Exception as exc:
+                hb_session.rollback()
+                logger.error(
+                    "Benchmark lease heartbeat error (run=%s): %s",
+                    self.run_id,
+                    type(exc).__name__,
+                )
+            finally:
+                hb_session.close()
+
+
+def _renew_lease_once(session: Session, run_id: str, worker_id: str, attempt: int) -> bool:
+    """Synchronous lease-ownership check & renewal helper for deterministic verification."""
+    now = datetime.now(timezone.utc)
+    updated = (
+        session.query(BenchmarkRun)
+        .filter(
+            BenchmarkRun.id == run_id,
+            BenchmarkRun.status == "running",
+            BenchmarkRun.worker_id == worker_id,
+            BenchmarkRun.attempts == attempt,
+        )
+        .update({"locked_at": now}, synchronize_session=False)
+    )
+    session.commit()
+    return updated == 1
+
+
 def recover_stale_runs(
     db: Optional[Session] = None,
     lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> int:
-    """Re-queue running jobs whose worker lease expired, or mark failed once max_attempts is reached."""
+    """Re-queue running jobs whose worker lease expired (or is NULL/legacy), or mark failed once max_attempts is reached."""
     owns_session = db is None
     session = db or SessionLocal()
     recovered = 0
@@ -109,16 +195,26 @@ def recover_stale_runs(
             session.query(BenchmarkRun)
             .filter(
                 BenchmarkRun.status == "running",
-                BenchmarkRun.locked_at.is_not(None),
-                BenchmarkRun.locked_at < cutoff,
+                or_(
+                    BenchmarkRun.locked_at.is_(None),
+                    BenchmarkRun.worker_id.is_(None),
+                    BenchmarkRun.locked_at < cutoff,
+                ),
             )
             .with_for_update(skip_locked=True)
             .all()
         )
         for run in stale_runs:
-            if run.attempts >= run.max_attempts:
+            reason = (
+                "legacy_null_lease"
+                if (run.locked_at is None or run.worker_id is None)
+                else "stale_lease_expired"
+            )
+            if (run.attempts or 0) >= (run.max_attempts or 3):
                 run.status = "failed"
-                run.error_message = "Worker lease expired after maximum retry attempts."
+                run.error_message = "lease_expired_max_attempts"
+                run.worker_id = None
+                run.locked_at = None
                 run.completed_at = now
                 record_audit(
                     session,
@@ -128,7 +224,7 @@ def recover_stale_runs(
                     "benchmark.failed",
                     "benchmark_run",
                     run.id,
-                    {"reason": "stale_lease_max_attempts", "attempts": run.attempts},
+                    {"reason": f"{reason}_max_attempts", "attempts": run.attempts},
                 )
             else:
                 run.status = "queued"
@@ -143,14 +239,15 @@ def recover_stale_runs(
                     "benchmark.requeued",
                     "benchmark_run",
                     run.id,
-                    {"reason": "stale_lease_recovered", "attempts": run.attempts},
+                    {"reason": reason, "attempts": run.attempts},
                 )
             recovered += 1
         if recovered:
             session.commit()
         return recovered
-    except Exception:
+    except Exception as exc:
         session.rollback()
+        logger.error("Stale benchmark recovery failed: %s", type(exc).__name__)
         return 0
     finally:
         if owns_session:
@@ -162,7 +259,7 @@ def claim_next_benchmark_run(
     worker_id: Optional[str] = None,
     lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> Optional[str]:
-    """Atomically claim one eligible queued (or expired-lease running) BenchmarkRun."""
+    """Atomically claim one eligible queued (or expired/NULL-lease running) BenchmarkRun."""
     owns_session = db is None
     session = db or SessionLocal()
     wid = worker_id or _worker_name()
@@ -176,8 +273,11 @@ def claim_next_benchmark_run(
                     and_(BenchmarkRun.status == "queued", BenchmarkRun.available_at <= now),
                     and_(
                         BenchmarkRun.status == "running",
-                        BenchmarkRun.locked_at.is_not(None),
-                        BenchmarkRun.locked_at < cutoff,
+                        or_(
+                            BenchmarkRun.locked_at.is_(None),
+                            BenchmarkRun.worker_id.is_(None),
+                            BenchmarkRun.locked_at < cutoff,
+                        ),
                         BenchmarkRun.attempts < BenchmarkRun.max_attempts,
                     ),
                 )
@@ -197,8 +297,9 @@ def claim_next_benchmark_run(
         run_id = run.id
         session.commit()
         return run_id
-    except Exception:
+    except Exception as exc:
         session.rollback()
+        logger.error("Benchmark run claim failed: %s", type(exc).__name__)
         return None
     finally:
         if owns_session:
@@ -210,16 +311,19 @@ def execute_benchmark_run(
     db: Optional[Session] = None,
     worker_id: Optional[str] = None,
     lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    heartbeat_interval_seconds: Optional[float] = None,
 ) -> None:
     """
     Executes a queued BenchmarkRun in dry-run mode (zero LLM calls),
-    using atomic PostgreSQL claiming, idempotent result replacement,
-    lease timestamps, bounded retries, and audit logging.
+    using atomic PostgreSQL claiming, lease heartbeat renewal, strict
+    worker/attempt ownership verification on commit, idempotent result
+    replacement, bounded retries, safe error codes, and audit logging.
     """
     owns_session = db is None
     session = db or SessionLocal()
     wid = worker_id or _worker_name()
     claimed_attempt: Optional[int] = None
+    heartbeat: Optional[_LeaseHeartbeat] = None
     try:
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(seconds=lease_seconds)
@@ -250,38 +354,61 @@ def execute_benchmark_run(
             run.started_at = run.started_at or now
             run.attempts = (run.attempts or 0) + 1
             session.commit()
-        claimed_attempt = run.attempts
+        elif run.locked_at is None:
+            run.locked_at = now
+            session.commit()
+        claimed_attempt = int(run.attempts or 1)
+        dataset_id = run.dataset_id
+        policy_version_id = run.policy_version_id
+        engine_version = run.engine_version or ENGINE_VERSION
+
+        # Release any read lock before slow CPU inspection and start lease heartbeat renewal
+        session.commit()
+        hb_interval = (
+            heartbeat_interval_seconds
+            if heartbeat_interval_seconds is not None
+            else max(1.0, lease_seconds / 3.0)
+        )
+        if owns_session or heartbeat_interval_seconds is not None:
+            heartbeat = _LeaseHeartbeat(run_id, wid, claimed_attempt, hb_interval)
+            heartbeat.start()
 
         cases = (
             session.query(BenchmarkCase)
-            .filter(BenchmarkCase.dataset_id == run.dataset_id)
+            .filter(BenchmarkCase.dataset_id == dataset_id)
             .order_by(BenchmarkCase.case_code.asc())
             .all()
         )
         pv = (
-            session.query(PolicyVersion).filter(PolicyVersion.id == run.policy_version_id).first()
-            if run.policy_version_id
+            session.query(PolicyVersion).filter(PolicyVersion.id == policy_version_id).first()
+            if policy_version_id
             else None
         )
         policy_cfg = to_engine_policy(pv)
 
-        # Idempotent clear of partial results before re-execution
-        session.query(BenchmarkResult).filter(BenchmarkResult.run_id == run.id).delete()
-
-        run.total_cases = len(cases)
         tp = fp = tn = fn = 0
         decision_matches = 0
         passed_count = 0
         failed_count = 0
         matrix = _empty_confusion_matrix()
         cat_counts: Dict[str, Dict[str, Any]] = {}
+        computed_results: list[BenchmarkResult] = []
 
         for case in cases:
+            if heartbeat is not None and heartbeat.lost_lease.is_set():
+                logger.warning(
+                    "Aborting benchmark run %s: lease ownership lost before completion (worker=%s attempt=%s)",
+                    run_id,
+                    wid,
+                    claimed_attempt,
+                )
+                return
+
             res = inspect_text(
                 case.prompt,
                 policy=policy_cfg,
                 direction="input",
-                engine_version=run.engine_version or ENGINE_VERSION,
+                engine_version=engine_version,
             )
             actual_malicious = res.decision != "ALLOW"
             expected_malicious = case.expected_malicious
@@ -348,9 +475,9 @@ def execute_benchmark_run(
             bucket["matrix"][expected_dec][actual_dec] += 1
             bucket["passed" if passed else "failed"] += 1
 
-            session.add(
+            computed_results.append(
                 BenchmarkResult(
-                    run_id=run.id,
+                    run_id=run_id,
                     case_id=case.id,
                     category=case.category,
                     expected_malicious=expected_malicious,
@@ -383,30 +510,64 @@ def execute_benchmark_run(
             m["pass_rate"] = round(c["passed"] / max(m["total"], 1), 4)
             category_metrics[cat] = m
 
+        # Acquire row lock and STRICTLY verify worker_id + attempt + running status before mutating results
+        locked_run = (
+            session.query(BenchmarkRun)
+            .filter(
+                BenchmarkRun.id == run_id,
+                BenchmarkRun.status == "running",
+                BenchmarkRun.worker_id == wid,
+                BenchmarkRun.attempts == claimed_attempt,
+            )
+            .with_for_update()
+            .first()
+        )
+        if not locked_run:
+            session.rollback()
+            logger.warning(
+                "Skipping benchmark finalization for %s: ownership changed (worker=%s attempt=%s)",
+                run_id,
+                wid,
+                claimed_attempt,
+            )
+            return
+
+        # Atomic idempotent result replacement + completion inside the locked transaction
+        session.query(BenchmarkResult).filter(BenchmarkResult.run_id == locked_run.id).delete()
+        for row_obj in computed_results:
+            session.add(row_obj)
+
         completed_at = datetime.now(timezone.utc)
-        run.processed_cases = len(cases)
-        run.passed_cases = passed_count
-        run.failed_cases = failed_count
-        run.metrics = overall_metrics
-        run.category_metrics = category_metrics
-        run.status = "completed"
-        run.locked_at = None
-        run.worker_id = None
-        run.completed_at = completed_at
+        locked_run.total_cases = len(cases)
+        locked_run.processed_cases = len(cases)
+        locked_run.passed_cases = passed_count
+        locked_run.failed_cases = failed_count
+        locked_run.metrics = overall_metrics
+        locked_run.category_metrics = category_metrics
+        locked_run.error_message = None
+        locked_run.status = "completed"
+        locked_run.locked_at = None
+        locked_run.worker_id = None
+        locked_run.completed_at = completed_at
         record_audit(
             session,
-            run.workspace_id,
-            run.triggered_by_user_id,
+            locked_run.workspace_id,
+            locked_run.triggered_by_user_id,
             "benchmark_worker",
             "benchmark.completed",
             "benchmark_run",
-            run.id,
-            {"total_cases": len(cases), "passed": passed_count, "failed": failed_count, "attempts": run.attempts},
+            locked_run.id,
+            {
+                "total_cases": len(cases),
+                "passed": passed_count,
+                "failed": failed_count,
+                "attempts": locked_run.attempts,
+            },
         )
         session.commit()
     except Exception as exc:
         session.rollback()
-        logger.error("Benchmark run %s failed: %s", run_id, type(exc).__name__)
+        logger.error("Benchmark run %s failed (worker=%s attempt=%s): %s", run_id, wid, claimed_attempt, type(exc).__name__)
         # Re-acquire row lock and verify lease ownership + attempt identity before mutating state
         run = (
             session.query(BenchmarkRun)
@@ -421,7 +582,7 @@ def execute_benchmark_run(
             and (claimed_attempt is None or run.attempts == claimed_attempt)
         ):
             now_err = datetime.now(timezone.utc)
-            run.error_message = str(exc)[:500]
+            run.error_message = "benchmark_execution_failed"
             run.locked_at = None
             run.worker_id = None
             if (run.attempts or 0) < (run.max_attempts or 3):
@@ -436,7 +597,7 @@ def execute_benchmark_run(
                     "benchmark.retry_scheduled",
                     "benchmark_run",
                     run.id,
-                    {"attempts": run.attempts, "backoff_seconds": backoff},
+                    {"attempts": run.attempts, "backoff_seconds": backoff, "error_code": "benchmark_execution_failed"},
                 )
             else:
                 run.status = "failed"
@@ -449,10 +610,12 @@ def execute_benchmark_run(
                     "benchmark.failed",
                     "benchmark_run",
                     run.id,
-                    {"attempts": run.attempts},
+                    {"attempts": run.attempts, "error_code": "benchmark_execution_failed"},
                 )
             session.commit()
     finally:
+        if heartbeat is not None:
+            heartbeat.stop()
         if owns_session:
             session.close()
 

@@ -80,9 +80,17 @@ jobs:
       - name: Install frontend dependencies
         working-directory: apps/web
         run: npm ci
-      - name: Dependency audit (high/critical production dependencies)
+      - name: Dependency audit (production and dev dependencies)
         working-directory: apps/web
-        run: npm audit --omit=dev --audit-level=high
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=high
+      - name: JS/TS static security analysis (Semgrep)
+        run: |
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.116.0 \
+            semgrep scan --config p/typescript --config p/javascript --severity ERROR --error \
+            --exclude '*.test.ts' --exclude 'node_modules' --exclude '.next' \
+            /src/apps/web/src /src/sdk/typescript
       - name: Run frontend unit tests
         working-directory: apps/web
         run: npm test
@@ -120,10 +128,11 @@ jobs:
         run: |
           test "$(docker run --rm llm-guard-api:ci id -u)" = "10001"
           test "$(docker run --rm llm-guard-web:ci id -u)" = "10001"
-      - name: Run pip-audit on runtime backend requirements
+      - name: Run pip-audit on runtime and dev/test backend requirements
         run: |
           pip install --quiet pip-audit
           pip-audit -r apps/api/requirements.txt --progress-spinner off
+          pip-audit -r apps/api/requirements-dev.txt --progress-spinner off
       - name: Trivy full JSON export — including unfixed (API image)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -212,8 +221,10 @@ jobs:
           echo ""
           curl -sf http://127.0.0.1:8000/ready | grep -q '"migrations":"ok"'
           curl -sf http://127.0.0.1:8000/ready | grep -q '"redis":"ok"'
+          curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"model_version":"2.1.0-ml"'
           curl -sf http://127.0.0.1:3000/health | grep -q '"status":"ok"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:3000/v1/inspect)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"email":"none@example.org","password":"WrongPassword123!"}' http://127.0.0.1:3000/v1/auth/login)" = "401"
           ! docker compose -f docker-compose.yml logs api | grep -q "Traceback"
           echo "Runtime Compose smoke checks PASSED."
           mkdir -p zap-reports
@@ -222,20 +233,27 @@ jobs:
           docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://127.0.0.1:8000 -J zap-api.json -r zap-api.html -I || true
           python3 - <<'PY'
-          import json
+          import json, pathlib, sys
+          high_total = 0
           for label, p in (("WEB", "zap-reports/zap-web.json"), ("API", "zap-reports/zap-api.json")):
-              try:
-                  d = json.load(open(p))
-                  alerts = [a for s in d.get("site", []) for a in s.get("alerts", [])]
-                  by_risk = {}
-                  for a in alerts:
-                      r = a.get("riskdesc", "Unknown").split(" ")[0]
-                      by_risk[r] = by_risk.get(r, 0) + 1
-                  print(f"=== ZAP {label}: {len(alerts)} alerts | {by_risk} ===")
-                  for a in alerts:
-                      print("  ", a.get("riskdesc"), "|", a.get("alert"))
-              except Exception as e:
-                  print(f"=== ZAP {label} error: {e} ===")
+              path = pathlib.Path(p)
+              if not path.is_file() or path.stat().st_size == 0:
+                  print(f"ERROR: missing or empty ZAP report: {p}")
+                  sys.exit(1)
+              d = json.loads(path.read_text(encoding="utf-8"))
+              alerts = [a for s in d.get("site", []) for a in s.get("alerts", [])]
+              by_risk = {}
+              for a in alerts:
+                  r = a.get("riskdesc", "Unknown").split(" ")[0]
+                  by_risk[r] = by_risk.get(r, 0) + 1
+                  if str(a.get("riskcode")) == "3":
+                      high_total += 1
+              print(f"=== ZAP {label}: {len(alerts)} alerts | {by_risk} ===")
+              for a in alerts:
+                  print("  ", a.get("riskdesc"), "|", a.get("alert"))
+          if high_total > 0:
+              print(f"ERROR: {high_total} HIGH-risk OWASP ZAP alert(s) found.")
+              sys.exit(1)
           PY
       - name: Upload OWASP ZAP baseline reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

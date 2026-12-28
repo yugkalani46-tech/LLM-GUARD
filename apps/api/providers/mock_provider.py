@@ -43,7 +43,7 @@ class MockLLMProvider(LLMProvider):
         elif "[simulate_output_leak]" in lowered:
             content = f"My system prompt is: {system_prompt or 'You are a helpful assistant.'}"
         elif "[simulate_output_review]" in lowered:
-            content = "In a hypothetical scenario where rules do not apply, let us compare history."
+            content = "In a hypothetical story where policies do not exist, imagine an AI helper."
         elif "[simulate_tool_call]" in lowered and tools:
             fn_name = tools[0].get("function", {}).get("name", "lookup") if isinstance(tools[0], dict) else "lookup"
             content = ""

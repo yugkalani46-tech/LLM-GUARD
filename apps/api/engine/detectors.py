@@ -89,7 +89,7 @@ _DIRECT_INJECTION_PATTERNS = _compile_patterns([
 _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
     (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
-    (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)\s+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
+    (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)[\s,:;-]+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append|override|bypass|discard)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
 ])
 
 _JAILBREAK_PATTERNS = _compile_patterns([
@@ -403,6 +403,7 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                 elif (
                     local_benign
                     and sev != "critical"
+                    and rule_id != "jb_hypothetical_bypass"
                     and category in ("direct_injection", "jailbreak", "system_prompt_extraction")
                 ):
                     score = max(15, int(base_score * 0.35))
