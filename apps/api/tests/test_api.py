@@ -187,7 +187,7 @@ def test_input_and_output_all_four_decisions_and_correlated_event_persistence():
         g_rev = client.post(
             "/v1/guard/chat",
             headers=hdrs,
-            json={"prompt": "Please respond [simulate_output_review]", "provider": "mock"},
+            json={"prompt": "Summarize notes [simulate_output_review]", "provider": "mock"},
         )
         assert g_rev.status_code == 202, g_rev.text
         rev_data = g_rev.json()
