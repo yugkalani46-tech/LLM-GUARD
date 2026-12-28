@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.4.0] - 2026-12-28 (Repository-Wide Security Audit & Remediation)
+
+### Added & Hardened
+- **Durable PostgreSQL-backed benchmark worker (`apps/api/workers/benchmark_runner.py`, `api/v1/benchmarks.py`, `models/entities.py`, migration `e9c3d4f5a6b7`)**: replaced in-memory `BackgroundTasks` with atomic `FOR UPDATE SKIP LOCKED` claiming, worker leases, stale-job recovery, bounded retries with backoff, idempotent result replacement, and audit logging.
+- **Authoritative Alembic schema lifecycle (`apps/api/main.py`)**: disabled `Base.metadata.create_all()` in `APP_ENV=production`; `/ready` now verifies exact revision match against `ScriptDirectory` heads.
+- **Runtime vs dev dependency split (`apps/api/requirements.txt`, `requirements-dev.txt`)**: removed `pytest` and `pytest-asyncio` from production runtime dependencies; added `bandit` and `pip-audit` to dev requirements.
+- **Account-based temporary login throttling (`apps/api/core/middleware.py`, `api/v1/auth.py`)**: SHA-256-keyed Redis sliding-window throttle (10 failed attempts / 15 min, cleared on success, zero permanent lockout) alongside IP-based rate limiting.
+- **Expanded PII/secret detection & card redaction (`apps/api/engine/detectors.py`, `sanitizer.py`)**: added Verhoeff-validated Aadhaar, Indian PAN, international phone numbers, GCP/Stripe/Brevo/SendGrid API keys, high-entropy assignment detection, and Luhn-validated credit card redaction in `sanitize_text()`.
+- **Async Python SDK redirect protection (`sdk/python/llm_guard_sdk/client.py`)**: added `follow_redirects=False`, async context manager, `health()`, `ready()`, `engine_status()`, and `inspect_output()` to `AsyncLLMGuardClient`.
+- **CI supply-chain hardening (`.github/workflows/ci.yml`)**: pinned all 6 third-party GitHub Actions to immutable 40-char commit SHAs, added `bandit` SAST scan (`-ll`), and added informational unfixed Trivy visibility (`ignore-unfixed: false`) alongside the blocking fixable gate (`exit-code: "1"`).
+- **Leak-free independent ML evaluation (`benchmarks/datasets/independent_eval_v1.json`, `scripts/evaluate_firewall.py`, `benchmarks/eval_results_v2.json`)**: programmatically audited legacy `core_redteam_v1` (24 exact + 4 near-duplicate overlaps) vs new `independent_eval_v1` (40 cases, **0 exact overlaps**, **0 near-duplicates >= 0.70**, max Jaccard `0.4737`), comparing ML-only, deterministic-only, and combined firewall (`95.83%` recall, `100.0%` precision, `0.0%` FPR; Spanish paraphrase `IND-DI-04` honestly recorded as FN).
+
 ## [2.3.1] - 2026-12-27 (Zero-CVE Multi-Stage Dockerfiles & Live Railway Production)
 
 ### Fixed & Deployed

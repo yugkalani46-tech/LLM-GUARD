@@ -17,7 +17,8 @@ Include reproduction steps, affected endpoint/component, and impact. Never inclu
 - **CSP:** Per-request 128-bit cryptographic nonce for `script-src`, `style-src`, and `style-src-elem`, with **`style-src-attr 'none'`** (zero `'unsafe-inline'` in production; dynamic chart bars converted to SVG presentation attributes and login backdrop moved to CSS).
 
 - **Container Security:** Multi-stage non-root Dockerfiles (UID `10001`). Runtime images strip unused build-time package managers (`pip`/`ensurepip` in API; `npm`/`npx`/`corepack`/`yarn` + devDeps in Web) and apply OS security upgrades. Verified **0 HIGH, 0 CRITICAL** vulnerabilities on both images via Trivy (`exit-code: 1` enforced in CI).
-- **Automated CI Scans:** Gitleaks secret scanning, `pip-audit`, `npm audit --omit=dev --audit-level=high`, Trivy image scans (`CRITICAL,HIGH`, `exit-code: 1`), and CycloneDX SBOM artifact uploads.
+- **Automated CI Scans:** Immutable SHA-pinned GitHub Actions, Gitleaks secret scanning, `bandit` Python SAST, `pip-audit`, `npm audit --omit=dev --audit-level=high`, Trivy fixable gate (`CRITICAL,HIGH`, `exit-code: 1`) plus full unfixed visibility (`ignore-unfixed: false`), and CycloneDX SBOM artifact uploads.
+- **ML Evaluation Transparency:** Legacy `core_redteam_v1` has 24 exact normalized overlaps with `training_corpus_v1`; independent holdout metrics are measured separately on zero-overlap `benchmarks/datasets/independent_eval_v1.json` (saved in `benchmarks/eval_results_v2.json`).
 
 ## Known Limitations
 - **Streaming:** `stream=True` buffers and inspects the complete upstream response before emitting SSE so zero uninspected chunks can ever leak (it is **not** raw upstream token streaming).
