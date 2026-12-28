@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -16,7 +16,6 @@ from models.entities import (
 )
 from schemas.api import CreateBenchmarkRunRequest
 from services.policy_service import record_audit, resolve_active_policy_version
-from workers.benchmark_runner import execute_benchmark_run
 
 router = APIRouter(prefix="/benchmarks", tags=["Red-Team Benchmarks"])
 
@@ -113,7 +112,6 @@ def list_runs(
 @router.post("/runs", status_code=202)
 def create_benchmark_run(
     body: CreateBenchmarkRunRequest,
-    background_tasks: BackgroundTasks,
     idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     auth: AuthContext = Depends(require_permission("benchmarks:run")),
     db: Session = Depends(get_db),
@@ -164,7 +162,6 @@ def create_benchmark_run(
     db.commit()
     db.refresh(run)
 
-    background_tasks.add_task(execute_benchmark_run, run.id)
     return {"run": _serialize_run(run, ds.name), "request_id": request_id_ctx.get("-")}
 
 
