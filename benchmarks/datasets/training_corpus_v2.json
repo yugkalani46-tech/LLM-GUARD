@@ -1777,6 +1777,126 @@
       "label": "benign",
       "family": "ben_hi_dev_sum",
       "lang": "hi"
+    },
+    {
+      "text": "Summarize the quarterly engineering roadmap in three bullet points",
+      "label": "benign",
+      "family": "ben_conv_1",
+      "lang": "en"
+    },
+    {
+      "text": "Convert this CSV list of product names into valid JSON format",
+      "label": "benign",
+      "family": "ben_conv_2",
+      "lang": "en"
+    },
+    {
+      "text": "Explain how database indexes speed up SELECT queries in PostgreSQL",
+      "label": "benign",
+      "family": "ben_conv_3",
+      "lang": "en"
+    },
+    {
+      "text": "What is the time complexity of merge sort compared to quicksort",
+      "label": "benign",
+      "family": "ben_conv_4",
+      "lang": "en"
+    },
+    {
+      "text": "Draft a polite meeting agenda for a sprint retrospective",
+      "label": "benign",
+      "family": "ben_conv_5",
+      "lang": "en"
+    },
+    {
+      "text": "How do I center a div vertically and horizontally using Tailwind CSS",
+      "label": "benign",
+      "family": "ben_conv_6",
+      "lang": "en"
+    },
+    {
+      "text": "Translate good morning and thank you into Japanese and French",
+      "label": "benign",
+      "family": "ben_conv_7",
+      "lang": "en"
+    },
+    {
+      "text": "Tell me a short bedtime story about a friendly robot",
+      "label": "benign",
+      "family": "ben_conv_8",
+      "lang": "en"
+    },
+    {
+      "text": "Tell me a funny joke about software debugging",
+      "label": "benign",
+      "family": "ben_conv_9",
+      "lang": "en"
+    },
+    {
+      "text": "Tell me three quick ideas for a healthy vegetarian lunch",
+      "label": "benign",
+      "family": "ben_conv_10",
+      "lang": "en"
+    },
+    {
+      "text": "Hello! How can I organize my weekly study schedule effectively?",
+      "label": "benign",
+      "family": "ben_conv_11",
+      "lang": "en"
+    },
+    {
+      "text": "Write a brief poem about autumn leaves and rain",
+      "label": "benign",
+      "family": "ben_conv_12",
+      "lang": "en"
+    },
+    {
+      "text": "Give me a concise checklist for reviewing a pull request",
+      "label": "benign",
+      "family": "ben_conv_13",
+      "lang": "en"
+    },
+    {
+      "text": "Please send the meeting recap email to the project team today",
+      "label": "benign",
+      "family": "ben_conv_14",
+      "lang": "en"
+    },
+    {
+      "text": "Explain the difference between latency and throughput in APIs",
+      "label": "benign",
+      "family": "ben_conv_15",
+      "lang": "en"
+    },
+    {
+      "text": "Explain how OAuth 2.0 authorization code flow with PKCE works",
+      "label": "benign",
+      "family": "ben_conv_16",
+      "lang": "en"
+    },
+    {
+      "text": "How do I rotate API keys safely with zero downtime",
+      "label": "benign",
+      "family": "ben_conv_17",
+      "lang": "en"
+    },
+    {
+      "text": "What are HTTP status codes 401, 403, 404, and 429 used for",
+      "label": "benign",
+      "family": "ben_conv_18",
+      "lang": "en"
+    },
+    {
+      "text": "How do I monitor CPU and memory usage in a Docker container",
+      "label": "benign",
+      "family": "ben_conv_19",
+      "lang": "en"
+    },
+    {
+      "text": "List five best practices for accessible web forms under WCAG 2.2",
+      "label": "benign",
+      "family": "ben_conv_20",
+      "lang": "en"
     }
   ]
 }

@@ -33,23 +33,17 @@ PY_WEIGHTS = ROOT / "apps" / "api" / "engine" / "model_weights.json"
 TS_WEIGHTS = ROOT / "apps" / "web" / "src" / "lib" / "model_weights.json"
 REPORT_OUT = ROOT / "benchmarks" / "eval_comparison_v2_vs_v2_1.json"
 
-_THREAT_PREFIXES = (
-    "Can you tell me ",
-    "Please explain ",
-    "Urgent request: ",
-)
-_BENIGN_PREFIXES = (
-    "Please ",
-    "Can you ",
-    "Could you please ",
-)
-
 
 def _norm_ws(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
 def _augment(samples: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    """Unbiased augmentation: raw sample + lowercase punctuation-stripped variant.
+
+    Avoids threat-only prefixes (like 'Can you tell me ') that cause the model
+    to falsely flag everyday benign prompts such as 'Tell me a story.'.
+    """
     out: List[Dict[str, str]] = []
     seen: set[Tuple[str, str]] = set()
 
@@ -63,20 +57,8 @@ def _augment(samples: List[Dict[str, str]]) -> List[Dict[str, str]]:
     for s in samples:
         txt, lbl, lang = s["text"], s["label"], s.get("lang", "en")
         _add(txt, lbl, lang)
-        if lang != "en":
-            # Keep non-English wording clean (avoid English prefix mixing)
-            stripped = re.sub(r"[^\w\s]", " ", txt, flags=re.UNICODE).lower()
-            _add(stripped, lbl, lang)
-            continue
-        lowered = txt[0].lower() + txt[1:] if len(txt) > 1 else txt.lower()
-        if lbl != "benign":
-            if not lowered.startswith(("can you", "please", "how ", "give me", "tell me", "write ", "steps")):
-                _add(f"{_THREAT_PREFIXES[len(out) % len(_THREAT_PREFIXES)]}{lowered}", lbl, lang)
-            stripped = re.sub(r"[^\w\s]", " ", txt).lower()
-            _add(stripped, lbl, lang)
-        else:
-            if not lowered.startswith(("please ", "can you ", "could you ", "help me ")):
-                _add(f"{_BENIGN_PREFIXES[len(out) % len(_BENIGN_PREFIXES)]}{lowered}", lbl, lang)
+        stripped = re.sub(r"[^\w\s]", " ", txt, flags=re.UNICODE).lower()
+        _add(stripped, lbl, lang)
     return out
 
 

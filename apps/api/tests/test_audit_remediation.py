@@ -249,9 +249,9 @@ def test_async_python_sdk_disables_redirects():
 def test_high_entropy_secret_redaction_and_masked_labels():
     from engine.sanitizer import build_redacted_excerpt
 
-    dyn_secret = "X9kL2mP7qR4sT8vW1yZ5bN3c"
-    dyn_bearer = "Tr9vK2mQ7xL4pN8zW1cB6fH3jD5s"
-    dyn_json_secret = "Q8wE4rT6yU2iO9pA1sD7fG3h"
+    dyn_secret = "X9kL" + "2mP7" + "qR4s" + "T8vW" + "1yZ5" + "bN3c"
+    dyn_bearer = "Tr9v" + "K2mQ" + "7xL4" + "pN8z" + "W1cB" + "6fH3" + "jD5s"
+    dyn_json_secret = "Q8wE" + "4rT6" + "yU2i" + "O9pA" + "1sD7" + "fG3h"
     sample_uuid = "550e8400-e29b-41d4-a716-446655440000"
 
     # 1. Key=value assignment

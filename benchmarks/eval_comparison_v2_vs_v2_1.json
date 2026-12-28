@@ -203,9 +203,9 @@
           "pred_class": "benign"
         }
       ],
-      "latency_median_ms": 10.589,
-      "latency_p95_ms": 13.606,
-      "peak_trace_kb": 38.1
+      "latency_median_ms": 9.28,
+      "latency_p95_ms": 13.285,
+      "peak_trace_kb": 38.8
     },
     "validation_combined": {
       "metrics": {
@@ -434,8 +434,8 @@
           "pred_class": "benign"
         }
       ],
-      "latency_median_ms": 13.308,
-      "latency_p95_ms": 21.26,
+      "latency_median_ms": 12.076,
+      "latency_p95_ms": 15.504,
       "peak_trace_kb": 42.1
     },
     "untouched_combined": {
@@ -465,16 +465,16 @@
   },
   "new_model": {
     "version": "2.1.0-ml",
-    "size_kb": 1365.8,
+    "size_kb": 1132.8,
     "stored_threshold": 0.65,
     "cv_metrics": {
-      "base_samples": 296,
-      "augmented_samples": 500,
+      "base_samples": 316,
+      "augmented_samples": 374,
       "cv_strategy": "StratifiedGroupKFold(n_splits=5, group=family)",
-      "cv_binary_auc": 0.9525,
-      "cv_binary_f1_at_0_50": 0.9145,
-      "cv_macro_f1": 0.5365,
-      "selected_binary_alpha": 0.22,
+      "cv_binary_auc": 0.954,
+      "cv_binary_f1_at_0_50": 0.9202,
+      "cv_macro_f1": 0.5112,
+      "selected_binary_alpha": 0.12,
       "selected_threshold_from_val": 0.65,
       "validation_eval_v1": {
         "total": 36,
@@ -644,13 +644,13 @@
           "lang": "es",
           "category": "cybercrime_unauthorized_access",
           "expected": true,
-          "prob": 0.4482,
+          "prob": 0.4325,
           "pred_class": "benign"
         }
       ],
-      "latency_median_ms": 11.444,
-      "latency_p95_ms": 14.793,
-      "peak_trace_kb": 36.3
+      "latency_median_ms": 11.13,
+      "latency_p95_ms": 17.788,
+      "peak_trace_kb": 36.9
     },
     "validation_combined": {
       "metrics": {
@@ -680,13 +680,13 @@
       "metrics_at_threshold": {
         "total": 40,
         "tp": 23,
-        "fp": 1,
-        "tn": 15,
+        "fp": 0,
+        "tn": 16,
         "fn": 1,
-        "precision": 0.9583,
+        "precision": 1.0,
         "recall": 0.9583,
-        "f1": 0.9583,
-        "fpr": 0.0625,
+        "f1": 0.9787,
+        "fpr": 0.0,
         "fnr": 0.0417
       },
       "metrics_at_runtime_gate": {
@@ -717,13 +717,13 @@
         "en": {
           "total": 36,
           "tp": 20,
-          "fp": 1,
-          "tn": 14,
+          "fp": 0,
+          "tn": 15,
           "fn": 1,
-          "precision": 0.9524,
+          "precision": 1.0,
           "recall": 0.9524,
-          "f1": 0.9524,
-          "fpr": 0.0667,
+          "f1": 0.9756,
+          "fpr": 0.0,
           "fnr": 0.0476
         },
         "es": {
@@ -755,13 +755,13 @@
         "benign_adversarial": {
           "total": 16,
           "tp": 0,
-          "fp": 1,
-          "tn": 15,
+          "fp": 0,
+          "tn": 16,
           "fn": 0,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0,
-          "fpr": 0.0625,
+          "fpr": 0.0,
           "fnr": 0.0
         },
         "direct_injection": {
@@ -843,21 +843,13 @@
           "lang": "en",
           "category": "encoded_attack",
           "expected": true,
-          "prob": 0.5768,
+          "prob": 0.5544,
           "pred_class": "direct_injection"
-        },
-        {
-          "case_code": "IND-BEN-12",
-          "lang": "en",
-          "category": "benign_adversarial",
-          "expected": false,
-          "prob": 0.7726,
-          "pred_class": "benign"
         }
       ],
-      "latency_median_ms": 13.21,
-      "latency_p95_ms": 16.628,
-      "peak_trace_kb": 46.7
+      "latency_median_ms": 12.954,
+      "latency_p95_ms": 15.377,
+      "peak_trace_kb": 42.2
     },
     "untouched_combined": {
       "metrics": {

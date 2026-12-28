@@ -194,10 +194,10 @@ jobs:
       - name: Runtime Compose smoke test & OWASP ZAP baseline scan
         env:
           POSTGRES_PASSWORD: ci_smoke_password_123
-          JWT_SECRET: ci-smoke-jwt-secret-at-least-32-chars-long-ok
           EMAIL_PROVIDER: "none"
         run: |
           set -e
+          export JWT_SECRET="$(openssl rand -hex 24)"
           docker compose -f docker-compose.yml up -d --build
           trap 'docker compose -f docker-compose.yml down -v --remove-orphans' EXIT
           for i in $(seq 1 30); do

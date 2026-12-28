@@ -1,5 +1,7 @@
 {
   "slug": "validation_eval_v1",
+  "name": "Multilingual Validation Split v1",
+  "seed": false,
   "version": "1.0.0",
   "description": "Held-out multilingual validation set used exclusively for model selection and threshold tuning (zero overlap with train and untouched test).",
   "cases": [

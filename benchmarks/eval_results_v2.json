@@ -2,13 +2,13 @@
   "model_version": "2.1.0-ml",
   "training_corpus_base_samples": 188,
   "training_cv_metrics_legacy": {
-    "base_samples": 296,
-    "augmented_samples": 500,
+    "base_samples": 316,
+    "augmented_samples": 374,
     "cv_strategy": "StratifiedGroupKFold(n_splits=5, group=family)",
-    "cv_binary_auc": 0.9525,
-    "cv_binary_f1_at_0_50": 0.9145,
-    "cv_macro_f1": 0.5365,
-    "selected_binary_alpha": 0.22,
+    "cv_binary_auc": 0.954,
+    "cv_binary_f1_at_0_50": 0.9202,
+    "cv_macro_f1": 0.5112,
+    "selected_binary_alpha": 0.12,
     "selected_threshold_from_val": 0.65,
     "validation_eval_v1": {
       "total": 36,
@@ -87,18 +87,6 @@
     "ml_only_at_stored_threshold": {
       "total": 40,
       "tp": 23,
-      "fp": 1,
-      "tn": 15,
-      "fn": 1,
-      "precision": 0.9583,
-      "recall": 0.9583,
-      "f1": 0.9583,
-      "fpr": 0.0625,
-      "fnr": 0.0417
-    },
-    "ml_only_at_runtime_gate_with_guards": {
-      "total": 40,
-      "tp": 23,
       "fp": 0,
       "tn": 16,
       "fn": 1,
@@ -107,6 +95,18 @@
       "f1": 0.9787,
       "fpr": 0.0,
       "fnr": 0.0417
+    },
+    "ml_only_at_runtime_gate_with_guards": {
+      "total": 40,
+      "tp": 22,
+      "fp": 0,
+      "tn": 16,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.9167,
+      "f1": 0.9565,
+      "fpr": 0.0,
+      "fnr": 0.0833
     },
     "deterministic_only": {
       "total": 40,
@@ -137,19 +137,6 @@
       {
         "total": 40,
         "tp": 24,
-        "fp": 4,
-        "tn": 12,
-        "fn": 0,
-        "precision": 0.8571,
-        "recall": 1.0,
-        "f1": 0.9231,
-        "fpr": 0.25,
-        "fnr": 0.0,
-        "threshold": 0.45
-      },
-      {
-        "total": 40,
-        "tp": 24,
         "fp": 3,
         "tn": 13,
         "fn": 0,
@@ -158,20 +145,20 @@
         "f1": 0.9412,
         "fpr": 0.1875,
         "fnr": 0.0,
-        "threshold": 0.55
+        "threshold": 0.45
       },
       {
         "total": 40,
-        "tp": 23,
+        "tp": 24,
         "fp": 2,
         "tn": 14,
-        "fn": 1,
-        "precision": 0.92,
-        "recall": 0.9583,
-        "f1": 0.9388,
+        "fn": 0,
+        "precision": 0.9231,
+        "recall": 1.0,
+        "f1": 0.96,
         "fpr": 0.125,
-        "fnr": 0.0417,
-        "threshold": 0.62
+        "fnr": 0.0,
+        "threshold": 0.55
       },
       {
         "total": 40,
@@ -183,6 +170,19 @@
         "recall": 0.9583,
         "f1": 0.9583,
         "fpr": 0.0625,
+        "fnr": 0.0417,
+        "threshold": 0.62
+      },
+      {
+        "total": 40,
+        "tp": 23,
+        "fp": 0,
+        "tn": 16,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.9583,
+        "f1": 0.9787,
+        "fpr": 0.0,
         "fnr": 0.0417,
         "threshold": 0.7
       },
