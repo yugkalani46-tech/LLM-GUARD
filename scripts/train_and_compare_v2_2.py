@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import statistics
 import sys
 import time
@@ -221,20 +222,55 @@ def _semantic_family(text: str, label: str, existing_family: str) -> str:
     return f"fam_{label}"
 
 
+def _write_file_durable(path: Path, data: bytes) -> None:
+    tmp = path.with_name(f"{path.name}.tmp")
+    with tmp.open("wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+def _restore_from_backups_non_consuming(py_bak: Path, ts_bak: Path) -> None:
+    """Restore both target weight files via temporary copies without consuming .bak files,
+    so recovery stays retryable if interrupted between the two replacements."""
+    py_rtmp = PY_WEIGHTS.with_name(f"{PY_WEIGHTS.name}.restore.tmp")
+    ts_rtmp = TS_WEIGHTS.with_name(f"{TS_WEIGHTS.name}.restore.tmp")
+    shutil.copy2(py_bak, py_rtmp)
+    shutil.copy2(ts_bak, ts_rtmp)
+    os.replace(py_rtmp, PY_WEIGHTS)
+    os.replace(ts_rtmp, TS_WEIGHTS)
+    py_sha = sha256(PY_WEIGHTS.read_bytes()).hexdigest()
+    ts_sha = sha256(TS_WEIGHTS.read_bytes()).hexdigest()
+    if py_sha != ts_sha:
+        raise RuntimeError("Backup restore completed with mismatched Python/TypeScript SHA-256 digests.")
+
+
 def _recover_incomplete_promotion() -> None:
     """Recover from any interrupted prior promotion using the durable journal and backups."""
     py_bak = PY_WEIGHTS.with_suffix(".json.bak")
     ts_bak = TS_WEIGHTS.with_suffix(".json.bak")
+    tmp_journal = PROMOTION_JOURNAL.with_name(f"{PROMOTION_JOURNAL.name}.tmp")
+    tmp_journal.unlink(missing_ok=True)
     if PROMOTION_JOURNAL.exists():
-        journal = json.loads(PROMOTION_JOURNAL.read_text(encoding="utf-8"))
+        raw_journal = PROMOTION_JOURNAL.read_text(encoding="utf-8").strip()
+        try:
+            journal = json.loads(raw_journal) if raw_journal else {}
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                f"Corrupted promotion journal at {PROMOTION_JOURNAL}; inspect weights and backups manually."
+            ) from exc
         if journal.get("phase") == "replacing":
             if py_bak.exists() and ts_bak.exists():
-                os.replace(py_bak, PY_WEIGHTS)
-                os.replace(ts_bak, TS_WEIGHTS)
-                print("RECOVERED incomplete promotion from .bak backups.")
+                _restore_from_backups_non_consuming(py_bak, ts_bak)
+                PROMOTION_JOURNAL.unlink(missing_ok=True)
+                py_bak.unlink(missing_ok=True)
+                ts_bak.unlink(missing_ok=True)
+                print("RECOVERED incomplete promotion from non-consumed .bak backups.")
             else:
                 raise RuntimeError("Incomplete promotion journal found without .bak backups; inspect weights manually.")
-        PROMOTION_JOURNAL.unlink(missing_ok=True)
+        else:
+            PROMOTION_JOURNAL.unlink(missing_ok=True)
     py_bytes = PY_WEIGHTS.read_bytes()
     ts_bytes = TS_WEIGHTS.read_bytes()
     if sha256(py_bytes).hexdigest() != sha256(ts_bytes).hexdigest():
@@ -609,26 +645,24 @@ def main() -> None:
         tmp_ts.write_bytes(cand_bytes)
         assert sha256(tmp_py.read_bytes()).hexdigest() == expected_sha
         assert sha256(tmp_ts.read_bytes()).hexdigest() == expected_sha
-        PROMOTION_JOURNAL.write_text(
-            json.dumps({
-                "phase": "replacing",
-                "target_version": "2.2.0-ml",
-                "expected_sha256": expected_sha,
-                "baseline_version": old_model.model_version,
-            }, indent=2),
-            encoding="utf-8",
-        )
+        journal_bytes = json.dumps({
+            "phase": "replacing",
+            "target_version": "2.2.0-ml",
+            "expected_sha256": expected_sha,
+            "baseline_version": old_model.model_version,
+        }, indent=2).encode("utf-8")
+        _write_file_durable(PROMOTION_JOURNAL, journal_bytes)
         try:
             os.replace(tmp_py, PY_WEIGHTS)
             os.replace(tmp_ts, TS_WEIGHTS)
             assert sha256(PY_WEIGHTS.read_bytes()).hexdigest() == expected_sha
             assert sha256(TS_WEIGHTS.read_bytes()).hexdigest() == expected_sha
         except Exception:
-            if py_bak.exists():
-                os.replace(py_bak, PY_WEIGHTS)
-            if ts_bak.exists():
-                os.replace(ts_bak, TS_WEIGHTS)
-            PROMOTION_JOURNAL.unlink(missing_ok=True)
+            if py_bak.exists() and ts_bak.exists():
+                _restore_from_backups_non_consuming(py_bak, ts_bak)
+                PROMOTION_JOURNAL.unlink(missing_ok=True)
+                py_bak.unlink(missing_ok=True)
+                ts_bak.unlink(missing_ok=True)
             raise
         PROMOTION_JOURNAL.unlink(missing_ok=True)
         py_bak.unlink(missing_ok=True)

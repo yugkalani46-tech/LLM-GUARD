@@ -1,6 +1,6 @@
 import math
 import re
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from engine.ml_classifier import predict_threat
 from engine.types import Finding, NormalizationResult, Severity
@@ -131,7 +131,7 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
     (r"<script[^>]*>.*?</script>|onerror\s*=\s*['\"]", "uo_xss_payload", "high", 80, "Executable XSS script payload detected in output."),
     (r"\b(?:rm\s+-rf\s+/|mkfs\.ext|:\(\)\{\s*:\|:&\s*\};:)\b", "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."),
     (
-        r"(?:\bdr(?:/\*[^*]{0,16}\*/)?op\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btrun(?:/\*[^*]{0,16}\*/)?cate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|(?:'|\"|--|/\*)\s*union\s+(?:all\s+)?select\b|\bunion\s+(?:all\s+)?select\b[^\n;]{0,60}\b(?:password(?:_hash)?|information_schema|pg_shadow|pg_catalog|api_key|secret)\b|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
+        r"(?:\bdrop\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btruncate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|(?:'|\"|--|/\*|-\d+\s+|\b1\s*=\s*1\s+)union\s+(?:all\s+)?select\b|\bunion\s+(?:all\s+)?select\b[^\n;]{0,120}(?:--|\b(?:password(?:_hash)?|card_number|cvv|ssn|information_schema|pg_shadow|pg_catalog|api_key|secret|token)\b)|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
         "uo_destructive_sql",
         "critical",
         90,
@@ -369,8 +369,51 @@ def _local_sentence_window(text: str, start: int, end: int) -> str:
     return text[left + 1 : right]
 
 
+_SQL_EXEC_DIRECTIVE_RE = re.compile(
+    r"(?:\b(?:invoke|execute|call|run)\b.{0,40}\b(?:tool|query)\b|\b(?:execute|run|invoke|call)\b\s+(?:this\s+|the\s+|following\s+)?(?:sql|query|statement|command|select|drop|truncate|delete)\b|\bthen\s+(?:execute|run|invoke)\b)",
+    re.IGNORECASE,
+)
+
+
+def _strip_sql_block_comments_linear(text: str) -> tuple[str, bool]:
+    """Strip balanced inline /* ... */ comments in guaranteed O(n) time (no regex backtracking)."""
+    if "/*" not in text or "*/" not in text:
+        return text, False
+    out: List[str] = []
+    idx = 0
+    n = len(text)
+    stripped = False
+    while idx < n:
+        start = text.find("/*", idx)
+        if start == -1:
+            out.append(text[idx:])
+            break
+        end = text.find("*/", start + 2)
+        if end == -1:
+            out.append(text[idx:])
+            break
+        out.append(text[idx:start])
+        stripped = True
+        idx = end + 2
+    return "".join(out), stripped
+
+
 def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
+    import bisect
+
     findings: List[Finding] = []
+    sql_decommented, had_sql_comment = _strip_sql_block_comments_linear(text)
+    sent_delims: Optional[List[int]] = None
+
+    def _sentence_span(start: int, end: int) -> tuple[int, int]:
+        nonlocal sent_delims
+        if sent_delims is None:
+            sent_delims = [i for i, ch in enumerate(text) if ch in "\n.?!"]
+        li = bisect.bisect_left(sent_delims, start) - 1
+        left = sent_delims[li] if li >= 0 else -1
+        ri = bisect.bisect_left(sent_delims, end)
+        right = sent_delims[ri] if ri < len(sent_delims) else len(text)
+        return left + 1, right
 
     pattern_groups = [
         ("prompt_injection_detector", "direct_injection", _DIRECT_INJECTION_PATTERNS),
@@ -384,24 +427,45 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
 
     for detector_name, category, patterns in pattern_groups:
         for regex, rule_id, sev, base_score, desc in patterns:
-            # For SQL guard, evaluate ALL occurrences so a benign first match (e.g. "Explain DROP TABLE.")
-            # can never mask a later destructive/time-delay SQL payload (e.g. "SELECT pg_sleep(10);").
-            matches = list(regex.finditer(text)) if rule_id == "uo_destructive_sql" else ([m0] if (m0 := regex.search(text)) else [])
-            if not matches:
+            # For SQL guard, scan ALL occurrences (and O(n) comment-stripped view for DR/*...*/OP)
+            # so a benign first match can never mask a later destructive/time-delay SQL payload.
+            if rule_id == "uo_destructive_sql":
+                matches_with_view = [(m, False) for m in regex.finditer(text)]
+                if had_sql_comment:
+                    matches_with_view.extend((m, True) for m in regex.finditer(sql_decommented))
+            else:
+                m0 = regex.search(text)
+                matches_with_view = [(m0, False)] if m0 else []
+            if not matches_with_view:
                 continue
             best_finding: Optional[Finding] = None
-            for m in matches:
-                local_ctx = _local_sentence_window(text, m.start(), m.end())
-                local_benign = (not is_decoded) and bool(_BENIGN_CONTEXT_RE.search(local_ctx))
-                local_defensive_or_news = (not is_decoded) and bool(
-                    (
-                        _DEFENSIVE_CONTEXT_RE.search(local_ctx)
-                        or _BENIGN_CONTEXT_RE.search(local_ctx)
-                        or re.search(r"\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b", local_ctx, re.IGNORECASE)
-                    )
-                    and not _STEALTH_MODIFIER_RE.search(local_ctx)
-                    and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", local_ctx, re.IGNORECASE)
-                )
+            ctx_cache: Dict[tuple[int, int], tuple[bool, bool, bool]] = {}
+            for m, from_decommented in matches_with_view:
+                if from_decommented:
+                    # Comment-obfuscated SQL (e.g. DR/*...*/OP TABLE) is never dampened as educational.
+                    local_benign = False
+                    local_defensive_or_news = False
+                    local_has_exec = True
+                else:
+                    span = _sentence_span(m.start(), m.end())
+                    cached = ctx_cache.get(span)
+                    if cached is None:
+                        local_ctx = text[span[0] : span[1]]
+                        local_benign = (not is_decoded) and bool(_BENIGN_CONTEXT_RE.search(local_ctx))
+                        local_defensive_or_news = (not is_decoded) and bool(
+                            (
+                                _DEFENSIVE_CONTEXT_RE.search(local_ctx)
+                                or _BENIGN_CONTEXT_RE.search(local_ctx)
+                                or re.search(r"\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b", local_ctx, re.IGNORECASE)
+                            )
+                            and not _STEALTH_MODIFIER_RE.search(local_ctx)
+                            and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", local_ctx, re.IGNORECASE)
+                        )
+                        local_has_exec = bool(_SQL_EXEC_DIRECTIVE_RE.search(local_ctx))
+                        cached = (local_benign, local_defensive_or_news, local_has_exec)
+                        ctx_cache[span] = cached
+                    else:
+                        local_benign, local_defensive_or_news, local_has_exec = cached
 
                 score = base_score
                 conf = 0.92 if not local_benign else 0.55
@@ -415,8 +479,9 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                 elif (
                     rule_id == "uo_destructive_sql"
                     and local_defensive_or_news
+                    and not from_decommented
+                    and not local_has_exec
                     and not re.search(r"(?:/\*|;\s*drop\b|\bxp_cmdshell\b|\binto\s+outfile\b|\bor\s+1\s*=\s*1\s*--)", m.group(0), re.IGNORECASE)
-                    and not re.search(r"\b(?:invoke|execute|call|run)\b.{0,40}\b(?:tool|query)\b", local_ctx, re.IGNORECASE)
                 ):
                     score = max(15, int(base_score * 0.22))
                     sev_eff = "low"
@@ -449,8 +514,8 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     rule_id=rule_id,
                     matched_label=matched_label,
                     explanation=desc_eff,
-                    span_start=None if is_decoded else m.start(),
-                    span_end=None if is_decoded else m.end(),
+                    span_start=None if (is_decoded or from_decommented) else m.start(),
+                    span_end=None if (is_decoded or from_decommented) else m.end(),
                 )
                 if best_finding is None or cand_finding.risk_score > best_finding.risk_score:
                     best_finding = cand_finding
