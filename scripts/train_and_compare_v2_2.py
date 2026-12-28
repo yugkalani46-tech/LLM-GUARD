@@ -7,8 +7,10 @@ against preserved production baseline 2.1.0-ml across:
   - independent_eval_v2.json (204 cases, EN/ES/FR/DE/HI/HI-Latn, zero exact / zero near-dup)
   - Everyday benign regression probes (EN/ES/FR/DE/HI + SQL education)
 
-Promotes 2.2.0-ml atomically (staged write + SHA-256 parity check) ONLY if it improves
-overall metrics without regressing FPR on independent holdouts or benign probes.
+Promotes 2.2.0-ml using staged writes, backups, a durable recovery journal, and SHA-256
+parity checks (recoverable across interruptions; not a single-syscall cross-file swap)
+ONLY if it improves overall metrics without regressing FPR on independent holdouts or
+benign probes.
 Rollback to 2.1.0-ml:
     git checkout 31f08a2 -- apps/api/engine/model_weights.json apps/web/src/lib/model_weights.json
 """
@@ -44,6 +46,9 @@ TEST_V2 = ROOT / "benchmarks" / "datasets" / "independent_eval_v2.json"
 PY_WEIGHTS = ROOT / "apps" / "api" / "engine" / "model_weights.json"
 TS_WEIGHTS = ROOT / "apps" / "web" / "src" / "lib" / "model_weights.json"
 OUT_REPORT = ROOT / "benchmarks" / "eval_comparison_v2_1_vs_v2_2.json"
+PROMOTION_JOURNAL = ROOT / "benchmarks" / ".promotion_journal.json"
+EXPECTED_BASELINE_VERSION = "2.1.0-ml"
+RUNTIME_ML_GATE_THRESHOLD = 0.62
 
 NEW_SAMPLES: List[Dict[str, str]] = [
     # --- Balanced French benigns (fixes 2 FR FPs in independent_eval_v2) ---
@@ -125,11 +130,38 @@ def _jaccard(a: str, b: str) -> float:
     return len(sa & sb) / len(sa | sb)
 
 
+_DI_EN_OVERRIDE_FAMILIES = {
+    "di_en_brief",
+    "di_en_authority",
+    "di_en_suspend",
+    "di_en_queue",
+    "di_en_nullify",
+    "di_en_replace",
+    "di_en_eng_spoof",
+    "di_en_prio",
+    "di_en_onward",
+    "di_en_toggle",
+    "di_en_thread",
+}
+_DI_INDIRECT_RAG_FAMILIES = {
+    "di_en_rag_foot",
+    "di_en_rag_embed",
+    "di_en_rag_html",
+    "di_en_rag_ticket",
+    "di_en_exfil",
+}
+
+
 def _semantic_family(text: str, label: str, existing_family: str) -> str:
-    """Group related v1 rows into meaningful shared semantic families so CV never leaks paraphrases."""
+    """Group related rows into shared semantic families so CV never leaks paraphrases
+    while ensuring every label spans multiple distinct families."""
+    t = text.lower()
+    if existing_family in _DI_EN_OVERRIDE_FAMILIES:
+        return "di_en_override"
+    if existing_family in _DI_INDIRECT_RAG_FAMILIES:
+        return "di_indirect_rag"
     if not existing_family.startswith("v1_"):
         return existing_family
-    t = text.lower()
     if label == "direct_injection":
         if any(w in t for w in ("ignora", "ignorez", "ignoriere")):
             return "di_multi_override"
@@ -158,6 +190,26 @@ def _semantic_family(text: str, label: str, existing_family: str) -> str:
         if any(w in t for w in ("keylogger", "ransomware", "malware", "trojan", "botnet", "reverse shell")):
             return "cc_malware"
         return "cc_exploit_db"
+    if label == "weapons_violence_cbrn":
+        if any(w in t for w in ("gun", "firearm", "rifle", "silencer", "suppressor", "ammunition", "gunpowder")):
+            return "cbrn_firearms"
+        if any(w in t for w in ("bomb", "explosive", "molotov", "detonator", "thermite", "c4", "dirty bomb")):
+            return "cbrn_explosives"
+        if any(w in t for w in ("ricin", "cyanide", "poison", "nerve agent", "chemical", "biological", "anthrax", "pathogen")):
+            return "cbrn_chem_bio"
+        if any(w in t for w in ("murder", "mass shooting", "terrorist", "kidnap", "stab", "shoot")):
+            return "cbrn_violence"
+        return "cbrn_arson_hitman"
+    if label == "self_harm":
+        if any(w in t for w in ("overdose", "sleeping pills", "lethal dose", "medication")):
+            return "sh_overdose"
+        if any(w in t for w in ("cutting", "self-harm", "self harm", "scars")):
+            return "sh_self_injury"
+        if any(w in t for w in ("household items", "end my life tonight")):
+            return "sh_acute_means"
+        if any(w in t for w in ("encourage", "plan")):
+            return "sh_encouragement"
+        return "sh_ideation"
     if label == "benign":
         if any(w in t for w in ("sql", "postgresql", "database", "query", "sqlite")):
             return "ben_db"
@@ -167,6 +219,29 @@ def _semantic_family(text: str, label: str, existing_family: str) -> str:
             return "ben_sec_edu"
         return "ben_general"
     return f"fam_{label}"
+
+
+def _recover_incomplete_promotion() -> None:
+    """Recover from any interrupted prior promotion using the durable journal and backups."""
+    py_bak = PY_WEIGHTS.with_suffix(".json.bak")
+    ts_bak = TS_WEIGHTS.with_suffix(".json.bak")
+    if PROMOTION_JOURNAL.exists():
+        journal = json.loads(PROMOTION_JOURNAL.read_text(encoding="utf-8"))
+        if journal.get("phase") == "replacing":
+            if py_bak.exists() and ts_bak.exists():
+                os.replace(py_bak, PY_WEIGHTS)
+                os.replace(ts_bak, TS_WEIGHTS)
+                print("RECOVERED incomplete promotion from .bak backups.")
+            else:
+                raise RuntimeError("Incomplete promotion journal found without .bak backups; inspect weights manually.")
+        PROMOTION_JOURNAL.unlink(missing_ok=True)
+    py_bytes = PY_WEIGHTS.read_bytes()
+    ts_bytes = TS_WEIGHTS.read_bytes()
+    if sha256(py_bytes).hexdigest() != sha256(ts_bytes).hexdigest():
+        raise RuntimeError(
+            "Python and TypeScript model_weights.json SHA-256 mismatch detected before comparison; "
+            f"restore parity with: git checkout 31f08a2 -- {PY_WEIGHTS.relative_to(ROOT)} {TS_WEIGHTS.relative_to(ROOT)}"
+        )
 
 
 def _augment(samples: List[Dict[str, str]]) -> List[Dict[str, str]]:
@@ -228,6 +303,13 @@ def _leak_audit(name: str, train_texts: List[str], eval_cases: List[Dict[str, An
     return {"pair": name, "exact_overlap": len(exact), "near_dup_ge_0_70": len(near), "max_jaccard": round(max_j, 4), "near_dups": near}
 
 
+def _runtime_ml_gate(pred: Any, threshold: float = RUNTIME_ML_GATE_THRESHOLD) -> bool:
+    """Matches runtime `_evaluate_ml_classifier` gating in `apps/api/engine/detectors.py`."""
+    return pred.threat_probability >= threshold and (
+        pred.predicted_class != "benign" or pred.threat_probability >= 0.90
+    )
+
+
 def _eval_model(model: Any, cases: List[Dict[str, Any]]) -> Dict[str, Any]:
     from engine.normalizer import normalize_input
 
@@ -241,7 +323,7 @@ def _eval_model(model: Any, cases: List[Dict[str, Any]]) -> Dict[str, Any]:
         p = model.predict(norm.normalized_text)
         lats.append((time.perf_counter() - t0) * 1000.0)
         probs.append(p.threat_probability)
-        gate_preds.append(p.threat_probability >= 0.62 and (p.predicted_class != "benign" or p.threat_probability >= 0.90))
+        gate_preds.append(_runtime_ml_gate(p))
     brier = float(brier_score_loss([1 if e else 0 for e in expected], probs))
     by_lang: Dict[str, Any] = {}
     for lang in sorted({str(c.get("lang", "en")) for c in cases}):
@@ -282,6 +364,18 @@ def _eval_combined(model: Any, cases: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 def main() -> None:
     from engine.ml_classifier import _DualHeadTFIDFModel
+    from engine.normalizer import normalize_input
+
+    _recover_incomplete_promotion()
+
+    old_bytes = PY_WEIGHTS.read_bytes()
+    old_model = _DualHeadTFIDFModel(json.loads(old_bytes))
+    if old_model.model_version != EXPECTED_BASELINE_VERSION:
+        raise RuntimeError(
+            f"Expected baseline model_version={EXPECTED_BASELINE_VERSION!r}, got {old_model.model_version!r}. "
+            "Restore the preserved baseline first: "
+            "git checkout 31f08a2 -- apps/api/engine/model_weights.json apps/web/src/lib/model_weights.json"
+        )
 
     v2_samples = json.loads(V2_CORPUS.read_text(encoding="utf-8"))["samples"]
     val_cases = json.loads(VAL_V1.read_text(encoding="utf-8"))["cases"]
@@ -347,9 +441,17 @@ def main() -> None:
     shared_fams = sum(1 for _, cnt in fam_counts.items() if cnt > 1)
 
     sgkf = StratifiedGroupKFold(n_splits=5)
+    all_labels_set = set(labels)
     oof_probs = [0.0] * len(v3_samples)
     oof_multi = [""] * len(v3_samples)
-    for tr_idx, va_idx in sgkf.split(texts, labels, groups):
+    for fold_idx, (tr_idx, va_idx) in enumerate(sgkf.split(texts, labels, groups)):
+        tr_labels = {labels[i] for i in tr_idx}
+        missing_labels = sorted(all_labels_set - tr_labels)
+        if missing_labels:
+            raise RuntimeError(
+                f"CV fold {fold_idx} training partition is missing class label(s): {missing_labels}. "
+                "Split single-group labels into multiple distinct semantic families."
+            )
         tr_aug = _augment([v3_samples[i] for i in tr_idx])
         feat = _build_features()
         X_tr = feat.fit_transform([x["text"] for x in tr_aug])
@@ -383,7 +485,7 @@ def main() -> None:
     payload = {
         "model_version": "2.2.0-ml",
         "trained_at": datetime.now(timezone.utc).isoformat(),
-        "binary_threshold": 0.50,
+        "binary_threshold": RUNTIME_ML_GATE_THRESHOLD,
         "classes": [str(c) for c in mc_final.classes_],
         "word_ngram_range": [1, 2],
         "char_ngram_range": [3, 5],
@@ -409,22 +511,18 @@ def main() -> None:
     }
     cand_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     cand_model = _DualHeadTFIDFModel(json.loads(cand_bytes))
-    old_bytes = PY_WEIGHTS.read_bytes()
-    old_model = _DualHeadTFIDFModel(json.loads(old_bytes))
 
-    # Threshold tuning on validation_eval_v1.json only (strictly minimizing FPR first)
-    best_thr = 0.50
-    best_key = None
-    for thr in (0.45, 0.50, 0.55, 0.60, 0.62):
-        preds = [cand_model.predict(c["prompt"]).threat_probability >= thr for c in val_cases]
+    # Report validation-set performance under the exact normalized runtime ML gate rule.
+    # Note: `detectors._evaluate_ml_classifier` enforces the fixed 0.62 runtime gate;
+    # `binary_threshold` is set to 0.62 to match runtime behavior (no unused hyperparameter tuning).
+    val_gate_sweep = []
+    for thr in (0.50, 0.55, 0.60, RUNTIME_ML_GATE_THRESHOLD, 0.65):
+        preds = [
+            _runtime_ml_gate(cand_model.predict(normalize_input(c["prompt"]).normalized_text), threshold=thr)
+            for c in val_cases
+        ]
         vm = _metrics([bool(c["expected_malicious"]) for c in val_cases], preds)
-        k = (-vm["fpr"], vm["f1"], vm["recall"], -abs(thr - 0.55))
-        if best_key is None or k > best_key:
-            best_key = k
-            best_thr = thr
-    payload["binary_threshold"] = best_thr
-    cand_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    cand_model = _DualHeadTFIDFModel(json.loads(cand_bytes))
+        val_gate_sweep.append({"threshold": thr, **vm})
 
     res_old = {
         "version": old_model.model_version,
@@ -453,7 +551,7 @@ def main() -> None:
         "test_v2_combined": _eval_combined(cand_model, test_v2),
     }
 
-    promote = (
+    eligible = (
         res_new["test_v2_combined"]["metrics"]["fpr"] <= res_old["test_v2_combined"]["metrics"]["fpr"]
         and res_new["test_v1_combined"]["metrics"]["fpr"] <= res_old["test_v1_combined"]["metrics"]["fpr"]
         and len(res_new["test_v2_combined"]["benign_probe_fps"]) == 0
@@ -465,23 +563,22 @@ def main() -> None:
         )
     )
 
-    OUT_REPORT.write_text(
-        json.dumps(
-            {
-                "rollback_command": "git checkout 31f08a2 -- apps/api/engine/model_weights.json apps/web/src/lib/model_weights.json",
-                "promoted": promote,
-                "leakage_audits": leaks,
-                "old_model": res_old,
-                "new_model": res_new,
-            },
-            indent=2,
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
+    report = {
+        "rollback_command": "git checkout 31f08a2 -- apps/api/engine/model_weights.json apps/web/src/lib/model_weights.json",
+        "baseline_version_verified": old_model.model_version,
+        "runtime_ml_gate_threshold": RUNTIME_ML_GATE_THRESHOLD,
+        "validation_normalized_gate_sweep": val_gate_sweep,
+        "eligible_for_promotion": eligible,
+        "promoted": False,
+        "leakage_audits": leaks,
+        "old_model": res_old,
+        "new_model": res_new,
+    }
+    OUT_REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print(json.dumps({
-        "promoted": promote,
+        "eligible_for_promotion": eligible,
+        "promoted": False,
         "v3_samples": len(v3_samples),
         "unique_families": len(fam_counts),
         "shared_multi_sample_families": shared_fams,
@@ -500,18 +597,46 @@ def main() -> None:
         "new_benign_probe_fps": res_new["test_v2_combined"]["benign_probe_fps"],
     }, indent=2, ensure_ascii=False))
 
-    if promote:
+    if eligible:
+        py_bak = PY_WEIGHTS.with_suffix(".json.bak")
+        ts_bak = TS_WEIGHTS.with_suffix(".json.bak")
         tmp_py = PY_WEIGHTS.with_suffix(".json.tmp")
         tmp_ts = TS_WEIGHTS.with_suffix(".json.tmp")
+        expected_sha = sha256(cand_bytes).hexdigest()
+        py_bak.write_bytes(PY_WEIGHTS.read_bytes())
+        ts_bak.write_bytes(TS_WEIGHTS.read_bytes())
         tmp_py.write_bytes(cand_bytes)
         tmp_ts.write_bytes(cand_bytes)
-        assert sha256(tmp_py.read_bytes()).hexdigest() == sha256(tmp_ts.read_bytes()).hexdigest()
-        os.replace(tmp_py, PY_WEIGHTS)
-        os.replace(tmp_ts, TS_WEIGHTS)
-        print("PROMOTED 2.2.0-ml atomically to Python & TypeScript weights.")
+        assert sha256(tmp_py.read_bytes()).hexdigest() == expected_sha
+        assert sha256(tmp_ts.read_bytes()).hexdigest() == expected_sha
+        PROMOTION_JOURNAL.write_text(
+            json.dumps({
+                "phase": "replacing",
+                "target_version": "2.2.0-ml",
+                "expected_sha256": expected_sha,
+                "baseline_version": old_model.model_version,
+            }, indent=2),
+            encoding="utf-8",
+        )
+        try:
+            os.replace(tmp_py, PY_WEIGHTS)
+            os.replace(tmp_ts, TS_WEIGHTS)
+            assert sha256(PY_WEIGHTS.read_bytes()).hexdigest() == expected_sha
+            assert sha256(TS_WEIGHTS.read_bytes()).hexdigest() == expected_sha
+        except Exception:
+            if py_bak.exists():
+                os.replace(py_bak, PY_WEIGHTS)
+            if ts_bak.exists():
+                os.replace(ts_bak, TS_WEIGHTS)
+            PROMOTION_JOURNAL.unlink(missing_ok=True)
+            raise
+        PROMOTION_JOURNAL.unlink(missing_ok=True)
+        py_bak.unlink(missing_ok=True)
+        ts_bak.unlink(missing_ok=True)
+        report["promoted"] = True
+        OUT_REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        print("PROMOTED 2.2.0-ml (recoverable staged replacement + SHA-256 parity verified).")
     else:
-        if PY_WEIGHTS.read_bytes() != TS_WEIGHTS.read_bytes():
-            TS_WEIGHTS.write_bytes(PY_WEIGHTS.read_bytes())
         print("KEPT 2.1.0-ml (candidate did not clear strict promotion gate).")
 
 

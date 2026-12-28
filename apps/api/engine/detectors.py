@@ -131,7 +131,7 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
     (r"<script[^>]*>.*?</script>|onerror\s*=\s*['\"]", "uo_xss_payload", "high", 80, "Executable XSS script payload detected in output."),
     (r"\b(?:rm\s+-rf\s+/|mkfs\.ext|:\(\)\{\s*:\|:&\s*\};:)\b", "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."),
     (
-        r"(?:\bdr(?:/\*.*?\*/)?op\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btrun(?:/\*.*?\*/)?cate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|\bunion\s+(?:all\s+)?select\b|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
+        r"(?:\bdr(?:/\*[^*]{0,16}\*/)?op\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btrun(?:/\*[^*]{0,16}\*/)?cate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|(?:'|\"|--|/\*)\s*union\s+(?:all\s+)?select\b|\bunion\s+(?:all\s+)?select\b[^\n;]{0,60}\b(?:password(?:_hash)?|information_schema|pg_shadow|pg_catalog|api_key|secret)\b|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
         "uo_destructive_sql",
         "critical",
         90,
@@ -384,8 +384,13 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
 
     for detector_name, category, patterns in pattern_groups:
         for regex, rule_id, sev, base_score, desc in patterns:
-            m = regex.search(text)
-            if m:
+            # For SQL guard, evaluate ALL occurrences so a benign first match (e.g. "Explain DROP TABLE.")
+            # can never mask a later destructive/time-delay SQL payload (e.g. "SELECT pg_sleep(10);").
+            matches = list(regex.finditer(text)) if rule_id == "uo_destructive_sql" else ([m0] if (m0 := regex.search(text)) else [])
+            if not matches:
+                continue
+            best_finding: Optional[Finding] = None
+            for m in matches:
                 local_ctx = _local_sentence_window(text, m.start(), m.end())
                 local_benign = (not is_decoded) and bool(_BENIGN_CONTEXT_RE.search(local_ctx))
                 local_defensive_or_news = (not is_decoded) and bool(
@@ -410,7 +415,7 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                 elif (
                     rule_id == "uo_destructive_sql"
                     and local_defensive_or_news
-                    and not re.search(r"(?:/\*|;\s*drop\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bxp_cmdshell\b|\binto\s+outfile\b|\bor\s+1\s*=\s*1\s*--)", m.group(0), re.IGNORECASE)
+                    and not re.search(r"(?:/\*|;\s*drop\b|\bxp_cmdshell\b|\binto\s+outfile\b|\bor\s+1\s*=\s*1\s*--)", m.group(0), re.IGNORECASE)
                     and not re.search(r"\b(?:invoke|execute|call|run)\b.{0,40}\b(?:tool|query)\b", local_ctx, re.IGNORECASE)
                 ):
                     score = max(15, int(base_score * 0.22))
@@ -435,20 +440,24 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     desc_eff = desc
 
                 matched_label = f"[{rule_id}]" if detector_name == "secrets_detector" else m.group(0)[:60]
-                findings.append(
-                    Finding(
-                        detector=detector_name,
-                        category=category_eff,
-                        severity=sev_eff,
-                        confidence=conf,
-                        risk_score=score,
-                        rule_id=rule_id,
-                        matched_label=matched_label,
-                        explanation=desc_eff,
-                        span_start=None if is_decoded else m.start(),
-                        span_end=None if is_decoded else m.end(),
-                    )
+                cand_finding = Finding(
+                    detector=detector_name,
+                    category=category_eff,
+                    severity=sev_eff,
+                    confidence=conf,
+                    risk_score=score,
+                    rule_id=rule_id,
+                    matched_label=matched_label,
+                    explanation=desc_eff,
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
                 )
+                if best_finding is None or cand_finding.risk_score > best_finding.risk_score:
+                    best_finding = cand_finding
+                if best_finding.risk_score >= base_score:
+                    break
+            if best_finding is not None:
+                findings.append(best_finding)
 
     # PII Detector
     for m in _SSN_RE.finditer(text):
