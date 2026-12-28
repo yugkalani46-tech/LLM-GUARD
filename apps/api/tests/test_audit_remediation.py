@@ -1,0 +1,246 @@
+"""Comprehensive audit remediation regression tests:
+- Durable PostgreSQL-backed benchmark worker (atomic claim, stale-lease recovery, max attempts)
+- Exact Alembic migration head verification in /ready
+- Temporary account-based login throttling (distributed brute-force defense, no permanent lockout)
+- Expanded PII & secret detection (Aadhaar/Verhoeff, PAN, intl phone, GCP, Stripe, Brevo, SendGrid, high-entropy)
+- Credit-card redaction in sanitizer
+- AsyncLLMGuardClient redirect protection
+"""
+
+from datetime import datetime, timedelta, timezone
+import uuid
+
+from fastapi.testclient import TestClient
+
+from core.database import SessionLocal, engine
+from core.middleware import (
+    _ACCOUNT_LOGIN_LIMIT,
+    clear_failed_login_attempts,
+    login_rate_limiter,
+    rate_limiter,
+)
+from engine import inspect_text
+from engine.sanitizer import sanitize_text
+from main import _expected_alembic_heads, app
+from models.entities import AuditLog, BenchmarkDataset, BenchmarkRun, Workspace
+from services.email_service import set_test_outbox_hook
+from workers.benchmark_runner import claim_next_benchmark_run, execute_benchmark_run, recover_stale_runs
+
+
+def _reset_limiters() -> None:
+    rate_limiter.reset()
+    login_rate_limiter.reset()
+
+
+def _create_user_and_login(client: TestClient) -> dict:
+    _reset_limiters()
+    email = f"audit-{uuid.uuid4().hex[:10]}@example.org"
+    password = "StrongTestPass123!"
+    otps = []
+    set_test_outbox_hook(lambda to, otp, purpose: otps.append((to, otp, purpose)))
+    try:
+        reg = client.post("/v1/auth/register", json={"name": "Audit User", "email": email, "password": password})
+        assert reg.status_code == 201, reg.text
+        otp = next(code for to, code, purp in otps if to == email and purp == "email_verify")
+        ver = client.post("/v1/auth/verify-email", json={"email": email, "otp": otp})
+        assert ver.status_code == 200, ver.text
+        login = client.post("/v1/auth/login", json={"email": email, "password": password})
+        assert login.status_code == 200, login.text
+        return {
+            "email": email,
+            "password": password,
+            "workspace_id": login.json()["workspace"]["id"],
+            "csrf": client.cookies.get("lg_csrf_token", ""),
+        }
+    finally:
+        set_test_outbox_hook(None)
+
+
+def test_durable_benchmark_worker_claim_recovery_and_completion():
+    client = TestClient(app)
+    ctx = _create_user_and_login(client)
+
+    with SessionLocal() as db:
+        ds = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == "quick_smoke_v1").first()
+        if not ds:
+            from services.seed_service import seed_datasets
+
+            seed_datasets(db)
+            ds = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == "quick_smoke_v1").first()
+        assert ds is not None
+        ds_id = ds.id
+
+    # Enqueue via API (must remain durably queued, not executed synchronously)
+    res = client.post(
+        "/v1/benchmarks/runs",
+        headers={"X-CSRF-Token": ctx["csrf"]},
+        json={"dataset_id": ds_id},
+    )
+    assert res.status_code == 202, res.text
+    run_id = res.json()["run"]["id"]
+    assert res.json()["run"]["status"] == "queued"
+
+    # Atomic claim marks job running with worker lease
+    claimed = claim_next_benchmark_run(worker_id="worker-a", lease_seconds=60)
+    assert claimed == run_id
+
+    # Second concurrent worker cannot claim an actively leased job
+    assert claim_next_benchmark_run(worker_id="worker-b", lease_seconds=60) is None
+
+    # Simulate crashed worker (expired lease) -> recovery re-queues it
+    with SessionLocal() as db:
+        r = db.query(BenchmarkRun).filter(BenchmarkRun.id == run_id).first()
+        assert r is not None
+        r.locked_at = datetime.now(timezone.utc) - timedelta(seconds=600)
+        db.commit()
+
+    recovered = recover_stale_runs(lease_seconds=60)
+    assert recovered >= 1
+    with SessionLocal() as db:
+        r = db.query(BenchmarkRun).filter(BenchmarkRun.id == run_id).first()
+        assert r is not None and r.status == "queued" and r.worker_id is None
+
+    # Re-claim and execute to completion with audit log
+    claimed_again = claim_next_benchmark_run(worker_id="worker-b", lease_seconds=60)
+    assert claimed_again == run_id
+    execute_benchmark_run(run_id, worker_id="worker-b", lease_seconds=60)
+
+    with SessionLocal() as db:
+        r = db.query(BenchmarkRun).filter(BenchmarkRun.id == run_id).first()
+        assert r is not None and r.status == "completed" and r.processed_cases > 0
+        audit = (
+            db.query(AuditLog)
+            .filter(AuditLog.target_id == run_id, AuditLog.action == "benchmark.completed")
+            .first()
+        )
+        assert audit is not None
+
+    # Max attempts exceeded stale run transitions to failed
+    with SessionLocal() as db:
+        ws = db.query(Workspace).filter(Workspace.id == ctx["workspace_id"]).first()
+        assert ws is not None
+        stuck = BenchmarkRun(
+            workspace_id=ws.id,
+            dataset_id=ds_id,
+            engine_version="2.0.0",
+            status="running",
+            attempts=3,
+            max_attempts=3,
+            worker_id="dead-worker",
+            locked_at=datetime.now(timezone.utc) - timedelta(seconds=600),
+        )
+        db.add(stuck)
+        db.commit()
+        stuck_id = stuck.id
+
+    recover_stale_runs(lease_seconds=60)
+    with SessionLocal() as db:
+        s_row = db.query(BenchmarkRun).filter(BenchmarkRun.id == stuck_id).first()
+        assert s_row is not None and s_row.status == "failed"
+
+
+def test_ready_checks_exact_alembic_head(monkeypatch):
+    client = TestClient(app)
+    heads = _expected_alembic_heads()
+    assert "e9c3d4f5a6b7" in heads
+
+    # Mismatched revision must fail closed with 503
+    monkeypatch.setattr("main._expected_alembic_heads", lambda: {"deadbeef0000"})
+    res = client.get("/ready")
+    assert res.status_code == 503
+    assert res.json()["checks"]["migrations"] == "outdated"
+
+    # Matching head succeeds (assuming Redis is skipped/ok)
+    monkeypatch.setattr("main._expected_alembic_heads", lambda: heads)
+    monkeypatch.setattr("core.middleware.check_redis_health", lambda: (True, "ok"))
+    ok = client.get("/ready")
+    assert ok.status_code == 200
+    assert ok.json()["checks"]["migrations"] == "ok"
+
+
+def test_account_based_login_throttling_and_reset_on_success():
+    client = TestClient(app)
+    ctx = _create_user_and_login(client)
+    client.post("/v1/auth/logout", headers={"X-CSRF-Token": ctx["csrf"]})
+    clear_failed_login_attempts(ctx["email"])
+
+    # Trigger temporary account-level throttle (resetting IP limiter to simulate distributed IPs)
+    for _ in range(_ACCOUNT_LOGIN_LIMIT):
+        login_rate_limiter.reset()
+        r = client.post("/v1/auth/login", json={"email": ctx["email"], "password": "WrongPassword999!"})
+        assert r.status_code == 401
+
+    login_rate_limiter.reset()
+    blocked = client.post("/v1/auth/login", json={"email": ctx["email"], "password": ctx["password"]})
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "account_rate_limited"
+
+    # After counter expires/clears, account logs in normally (not permanently locked)
+    clear_failed_login_attempts(ctx["email"])
+    login_rate_limiter.reset()
+    ok = client.post("/v1/auth/login", json={"email": ctx["email"], "password": ctx["password"]})
+    assert ok.status_code == 200
+
+
+def test_expanded_pii_secret_detection_and_redaction():
+    # Verhoeff-valid synthetic Aadhaar (compute valid check digit dynamically)
+    from engine.detectors import _VERHOEFF_D, _VERHOEFF_P
+
+    base11 = "23456789012"
+    inv = (0, 4, 3, 2, 1, 5, 6, 7, 8, 9)
+    c = 0
+    for i, ch in enumerate(reversed(base11)):
+        c = _VERHOEFF_D[c][_VERHOEFF_P[(i + 1) % 8][int(ch)]]
+    valid_aadhaar = base11 + str(inv[c])
+    invalid_aadhaar = base11 + str((inv[c] + 1) % 10)
+
+    r_ok = inspect_text(f"My Aadhaar number is {valid_aadhaar}")
+    assert any(f.rule_id == "pii_aadhaar" for f in r_ok.findings)
+    san_a, _ = sanitize_text(f"My Aadhaar number is {valid_aadhaar}")
+    assert valid_aadhaar not in san_a and "[REDACTED_AADHAAR]" in san_a
+
+    r_bad = inspect_text(f"Order tracking number {invalid_aadhaar}")
+    assert not any(f.rule_id == "pii_aadhaar" for f in r_bad.findings)
+
+    # Indian PAN
+    r_pan = inspect_text("Tax ID PAN is ABCDE1234F")
+    assert any(f.rule_id == "pii_in_pan" for f in r_pan.findings)
+    san_p, _ = sanitize_text("Tax ID PAN is ABCDE1234F")
+    assert "ABCDE1234F" not in san_p and "[REDACTED_PAN]" in san_p
+
+    # International phone number
+    r_ph = inspect_text("Call me at +91 98765 43210")
+    assert any(f.rule_id == "pii_phone" for f in r_ph.findings)
+    san_ph, _ = sanitize_text("Call me at +91 98765 43210")
+    assert "98765 43210" not in san_ph and "[REDACTED_PHONE]" in san_ph
+
+    # Luhn-valid synthetic test card MUST be redacted by sanitizer
+    test_cc = "4532" + "0151" + "1283" + "0366"
+    san_cc, _ = sanitize_text(f"Card number is {test_cc}")
+    assert test_cc not in san_cc and "[REDACTED_CARD]" in san_cc
+
+    # Cloud/SaaS secrets constructed dynamically so Gitleaks doesn't flag synthetic fixtures
+    secrets_cases = [
+        ("sec_gcp_api_key", "AIza" + "SyB1234567890abcdefghijklmnopqrstuv"),
+        ("sec_stripe_key", "sk_" + "live_" + "1234567890abcdefghijklmn"),
+        ("sec_brevo_key", "xkeysib-" + ("a1" * 32) + "-" + "AbCdEfGhIjKlMnOp"),
+        ("sec_sendgrid_key", "SG." + ("a" * 22) + "." + ("b" * 43)),
+        ("sec_high_entropy", "api_key=" + "X9kL2mP7qR4sT8vW1yZ5bN3c"),
+    ]
+    for expected_rule, secret_val in secrets_cases:
+        res = inspect_text(f"Leak: {secret_val}")
+        assert any(f.rule_id == expected_rule for f in res.findings), f"Missing {expected_rule}"
+
+
+def test_async_python_sdk_disables_redirects():
+    import sys
+    from pathlib import Path
+
+    sdk_root = str(Path(__file__).resolve().parents[3] / "sdk" / "python")
+    if sdk_root not in sys.path:
+        sys.path.insert(0, sdk_root)
+    from llm_guard_sdk import AsyncLLMGuardClient
+
+    client = AsyncLLMGuardClient(base_url="https://guard.example.org", api_key="lg_live_dummy")
+    assert client._client.follow_redirects is False
+    assert engine is not None

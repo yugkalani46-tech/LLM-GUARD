@@ -87,8 +87,35 @@ def _clear_auth_cookies(response: Response) -> None:
 
 @router.post("/login")
 def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == body.email.lower()).first()
+    from core.middleware import (
+        RateLimitBackendUnavailable,
+        assert_account_login_allowed,
+        clear_failed_login_attempts,
+        record_failed_login_attempt,
+    )
+
+    email = body.email.lower()
+    try:
+        assert_account_login_allowed(email)
+    except RateLimitBackendUnavailable as exc:
+        msg = str(exc)
+        if msg.startswith("THROTTLED:"):
+            retry_after = int(msg.split(":", 1)[1])
+            raise AppError(
+                429,
+                "account_rate_limited",
+                "Too many failed sign-in attempts. Please try again later.",
+                details={"retry_after_seconds": retry_after},
+            ) from exc
+        raise AppError(
+            503,
+            "rate_limit_unavailable",
+            "Authentication is temporarily unavailable. Please retry shortly.",
+        ) from exc
+
+    user = db.query(User).filter(User.email == email).first()
     if not user or not verify_password(body.password, user.password_hash):
+        record_failed_login_attempt(email)
         raise AppError(401, "invalid_credentials", "Invalid email or password.")
     if not user.is_active:
         raise AppError(403, "account_disabled", "User account is disabled.")
@@ -103,6 +130,7 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
     if not memberships:
         raise AppError(403, "no_workspace", "User does not belong to any workspace.")
 
+    clear_failed_login_attempts(email)
     primary = memberships[0]
     ws = db.query(Workspace).filter(Workspace.id == primary.workspace_id).first()
     access_token = create_access_token(user.id, user.email, primary.workspace_id)

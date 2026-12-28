@@ -1,15 +1,24 @@
 import re
 from typing import Tuple
 
+_CC_CANDIDATE_RE = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
+_AADHAAR_CANDIDATE_RE = re.compile(r"(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)")
+
 _REDACT_PATTERNS = [
     (re.compile(r"-----BEGIN\s+(?:RSA|EC|OPENSSH|PGP|PRIVATE)\s+PRIVATE\s+KEY-----[\s\S]{0,2048}?-----END[^\n-]+-----"), "[REDACTED_PRIVATE_KEY]"),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"), "[REDACTED_API_KEY]"),
+    (re.compile(r"\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}\b"), "[REDACTED_STRIPE_KEY]"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "[REDACTED_GCP_KEY]"),
+    (re.compile(r"\bxkeysib-[A-Fa-f0-9]{64}-[A-Za-z0-9]{16}\b"), "[REDACTED_BREVO_KEY]"),
+    (re.compile(r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b"), "[REDACTED_SENDGRID_KEY]"),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[REDACTED_AWS_KEY]"),
     (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b"), "[REDACTED_GITHUB_TOKEN]"),
     (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), "[REDACTED_SLACK_TOKEN]"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"), "[REDACTED_JWT]"),
     (re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b"), "[REDACTED_SSN]"),
+    (re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b"), "[REDACTED_PAN]"),
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
+    (re.compile(r"(?<!\w)\+[1-9]\d{0,2}[-.\s]?(?:\(\d{1,4}\)[-.\s]?)?\d{2,5}[-.\s]?\d{3,5}[-.\s]?\d{2,5}\b"), "[REDACTED_PHONE]"),
     (re.compile(r"(?<!\w)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b"), "[REDACTED_PHONE]"),
 ]
 
@@ -19,13 +28,56 @@ _NEUTRALIZE_PATTERNS = [
 ]
 
 
+def _luhn_valid(number_str: str) -> bool:
+    digits = [int(c) for c in number_str if c.isdigit()]
+    if len(digits) < 13 or len(digits) > 19:
+        return False
+    checksum = 0
+    parity = len(digits) % 2
+    for idx, d in enumerate(digits):
+        if idx % 2 == parity:
+            d *= 2
+            if d > 9:
+                d -= 9
+        checksum += d
+    return checksum % 10 == 0
+
+
+def _verhoeff_valid(number_str: str) -> bool:
+    from engine.detectors import _verhoeff_valid as _dv
+
+    return _dv(number_str)
+
+
 def sanitize_text(text: str) -> Tuple[str, int]:
     """Redacts sensitive data and neutralizes injection delimiters. Returns (sanitized, redaction_count)."""
     result = text
     count = 0
+
     for pattern, replacement in _REDACT_PATTERNS:
         result, n = pattern.subn(replacement, result)
         count += n
+
+    # Redact Luhn-validated payment cards without masking ordinary numeric IDs
+    def _mask_cc(match: re.Match[str]) -> str:
+        nonlocal count
+        if _luhn_valid(match.group(0)):
+            count += 1
+            return "[REDACTED_CARD]"
+        return match.group(0)
+
+    result = _CC_CANDIDATE_RE.sub(_mask_cc, result)
+
+    # Redact Verhoeff-validated Aadhaar numbers without masking ordinary 12-digit numbers
+    def _mask_aadhaar(match: re.Match[str]) -> str:
+        nonlocal count
+        if _verhoeff_valid(match.group(0)):
+            count += 1
+            return "[REDACTED_AADHAAR]"
+        return match.group(0)
+
+    result = _AADHAAR_CANDIDATE_RE.sub(_mask_aadhaar, result)
+
     for pattern, replacement in _NEUTRALIZE_PATTERNS:
         result, n = pattern.subn(replacement, result)
         count += n

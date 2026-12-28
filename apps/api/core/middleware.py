@@ -223,6 +223,112 @@ def check_redis_health() -> tuple[bool, str]:
     return False, "error"
 
 
+_ACCOUNT_LOGIN_LIMIT = 10
+_ACCOUNT_LOGIN_WINDOW_SECONDS = 900.0  # 15-minute temporary sliding window (no permanent lockout)
+_mem_failed_logins: Dict[str, Deque[float]] = defaultdict(deque)
+_mem_failed_lock = Lock()
+
+
+def _account_throttle_key(email: str) -> str:
+    digest = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
+    return f"lg:acct_rl:{digest}"
+
+
+def _build_account_login_limiter() -> Optional[RedisSlidingWindowRateLimiter]:
+    s = get_settings()
+    if s.REDIS_URL:
+        return RedisSlidingWindowRateLimiter(
+            create_redis_client(s.REDIS_URL),
+            limit_per_minute=_ACCOUNT_LOGIN_LIMIT,
+            key_prefix="lg:acct_rl:",
+            window_seconds=_ACCOUNT_LOGIN_WINDOW_SECONDS,
+        )
+    return None
+
+
+def _account_redis_client() -> Any:
+    if isinstance(login_rate_limiter, RedisSlidingWindowRateLimiter):
+        return login_rate_limiter._client
+    return None
+
+
+def assert_account_login_allowed(email: str) -> None:
+    """Enforce temporary account-keyed throttling against distributed credential stuffing."""
+    rkey = _account_throttle_key(email)
+    rc = _account_redis_client()
+    if rc is not None:
+        now_ms = int(time.time() * 1000)
+        cutoff = now_ms - int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
+        try:
+            rc.zremrangebyscore(rkey, "-inf", cutoff)
+            count = int(rc.zcard(rkey))
+            if count >= _ACCOUNT_LOGIN_LIMIT:
+                oldest = rc.zrange(rkey, 0, 0, withscores=True)
+                retry_after = 60
+                if oldest:
+                    rem_ms = int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000) - (now_ms - int(oldest[0][1]))
+                    retry_after = max(1, (rem_ms + 999) // 1000)
+                raise RateLimitBackendUnavailable(f"THROTTLED:{retry_after}")
+            return
+        except RateLimitBackendUnavailable:
+            raise
+        except Exception as exc:
+            logger.error("Account login throttle check failed: %s", type(exc).__name__)
+            raise RateLimitBackendUnavailable("Account throttle backend unavailable.") from exc
+
+    now = time.monotonic()
+    cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
+    with _mem_failed_lock:
+        q = _mem_failed_logins[rkey]
+        while q and q[0] < cutoff_m:
+            q.popleft()
+        if len(q) >= _ACCOUNT_LOGIN_LIMIT:
+            retry_after = max(1, int(_ACCOUNT_LOGIN_WINDOW_SECONDS - (now - q[0])))
+            raise RateLimitBackendUnavailable(f"THROTTLED:{retry_after}")
+
+
+def record_failed_login_attempt(email: str) -> None:
+    """Record a failed login attempt for account-keyed temporary throttling (never stores raw email)."""
+    rkey = _account_throttle_key(email)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            now_ms = int(time.time() * 1000)
+            cutoff = now_ms - int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
+            member = f"{now_ms}:{uuid.uuid4().hex}"
+            pipe = rc.pipeline()
+            pipe.zremrangebyscore(rkey, "-inf", cutoff)
+            pipe.zadd(rkey, {member: now_ms})
+            pipe.pexpire(rkey, int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000))
+            pipe.execute()
+            return
+        except Exception as exc:
+            logger.error("Account login failure record error: %s", type(exc).__name__)
+            return
+    now = time.monotonic()
+    cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
+    with _mem_failed_lock:
+        q = _mem_failed_logins[rkey]
+        while q and q[0] < cutoff_m:
+            q.popleft()
+        q.append(now)
+
+
+def clear_failed_login_attempts(email: str) -> None:
+    """Clear temporary failure counter after a successful login."""
+    rkey = _account_throttle_key(email)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            rc.delete(rkey)
+            return
+        except Exception as exc:
+            logger.error("Account login throttle clear error: %s", type(exc).__name__)
+            return
+    with _mem_failed_lock:
+        _mem_failed_logins.pop(rkey, None)
+
+
 def _payload_too_large_response(max_bytes: int, rid: str) -> JSONResponse:
     return JSONResponse(
         status_code=413,

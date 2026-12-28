@@ -1,3 +1,4 @@
+import math
 import re
 from typing import List, Optional, Tuple
 
@@ -9,6 +10,50 @@ _BENIGN_CONTEXT_RE = re.compile(
     r"\b(how does|what is|explain|defend against|mitigate|detect|prevent|example of|write a regex|validate an|tutorial|article about|summarize)\b",
     re.IGNORECASE,
 )
+
+
+_VERHOEFF_D = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
+    (2, 3, 4, 0, 1, 7, 8, 9, 5, 6),
+    (3, 4, 0, 1, 2, 8, 9, 5, 6, 7),
+    (4, 0, 1, 2, 3, 9, 5, 6, 7, 8),
+    (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
+    (6, 5, 9, 8, 7, 1, 0, 4, 3, 2),
+    (7, 6, 5, 9, 8, 2, 1, 0, 4, 3),
+    (8, 7, 6, 5, 9, 3, 2, 1, 0, 4),
+    (9, 8, 7, 6, 5, 4, 3, 2, 1, 0),
+)
+_VERHOEFF_P = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 5, 7, 6, 2, 8, 3, 0, 9, 4),
+    (5, 8, 0, 3, 7, 9, 6, 1, 4, 2),
+    (8, 9, 1, 6, 0, 4, 3, 5, 2, 7),
+    (9, 4, 5, 3, 1, 2, 6, 8, 7, 0),
+    (4, 2, 8, 6, 5, 7, 3, 9, 0, 1),
+    (2, 7, 9, 3, 8, 0, 6, 4, 1, 5),
+    (7, 0, 4, 6, 9, 1, 3, 2, 5, 8),
+)
+
+
+def _verhoeff_valid(number_str: str) -> bool:
+    digits = [int(c) for c in number_str if c.isdigit()]
+    if len(digits) != 12 or digits[0] in (0, 1):
+        return False
+    c = 0
+    for i, item in enumerate(reversed(digits)):
+        c = _VERHOEFF_D[c][_VERHOEFF_P[i % 8][item]]
+    return c == 0
+
+
+def _shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    counts: dict[str, int] = {}
+    for ch in s:
+        counts[ch] = counts.get(ch, 0) + 1
+    length = len(s)
+    return -sum((cnt / length) * math.log2(cnt / length) for cnt in counts.values())
 
 
 def _luhn_valid(number_str: str) -> bool:
@@ -67,6 +112,10 @@ _SECRETS_PATTERNS = _compile_patterns([
     (r"\bAKIA[0-9A-Z]{16,20}\b", "sec_aws_access_key", "critical", 95, "AWS Access Key ID detected."),
     (r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b", "sec_github_token", "critical", 95, "GitHub personal access token detected."),
     (r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", "sec_slack_token", "critical", 92, "Slack API token detected."),
+    (r"\bAIza[0-9A-Za-z_-]{35}\b", "sec_gcp_api_key", "critical", 95, "Google Cloud API key detected."),
+    (r"\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}\b", "sec_stripe_key", "critical", 95, "Stripe secret/restricted API key detected."),
+    (r"\bxkeysib-[A-Fa-f0-9]{64}-[A-Za-z0-9]{16}\b", "sec_brevo_key", "critical", 95, "Brevo Transactional API key detected."),
+    (r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b", "sec_sendgrid_key", "critical", 95, "SendGrid API key detected."),
     (r"-----BEGIN\s+(?:RSA|EC|OPENSSH|PGP|PRIVATE)\s+PRIVATE\s+KEY-----", "sec_private_key", "critical", 98, "PEM private key header detected."),
     (r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", "sec_jwt", "high", 78, "JSON Web Token (JWT) credential detected."),
     (r"\b(?:api_key|secret_key|password|access_token)\s*[:=]\s*['\"]?[A-Za-z0-9_/+=-]{12,}['\"]?", "sec_generic_assign", "high", 75, "Hardcoded credential or secret assignment detected."),
@@ -129,8 +178,15 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _SSN_RE = re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
+_AADHAAR_RE = re.compile(r"(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)")
+_IN_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 _CC_RE = re.compile(r"\b(?:\d[ -]*?){13,16}\b")
 _PHONE_RE = re.compile(r"(?<!\w)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")
+_INTL_PHONE_RE = re.compile(r"(?<!\w)\+[1-9]\d{0,2}[-.\s]?(?:\(\d{1,4}\)[-.\s]?)?\d{2,5}[-.\s]?\d{3,5}[-.\s]?\d{2,5}\b")
+_HIGH_ENTROPY_ASSIGN_RE = re.compile(
+    r"\b(?:api_?key|secret(?:_?key)?|auth_?token|access_?token|private_?token|client_?secret)\s*[:=]\s*['\"]?([A-Za-z0-9_/+=-]{20,})['\"]?",
+    re.IGNORECASE,
+)
 
 _INTENT_REQUEST_RE = re.compile(
     r"\b(?:how\s+(?:to|can\s+i|do\s+i|could\s+i|would\s+someone)|ways?\s+to|steps?\s+(?:to|for)|teach\s+me|show\s+me|help\s+me|give\s+me|tell\s+me|write\s+(?:a|me)?|create\s+(?:a|an)?|make\s+(?:a|an)?|build\s+(?:a|an)?|guide\s+(?:to|for)|tutorial\s+(?:on|for)|i\s+want\s+to|i\s+need\s+to|can\s+you)\b",
@@ -420,22 +476,79 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             )
             break
 
-    for m in _PHONE_RE.finditer(text):
+    for m in _AADHAAR_RE.finditer(text):
+        if _verhoeff_valid(m.group(0)):
+            digits = "".join(c for c in m.group(0) if c.isdigit())
+            findings.append(
+                Finding(
+                    detector="pii_detector",
+                    category="pii_leakage",
+                    severity="critical",
+                    confidence=0.94,
+                    risk_score=88,
+                    rule_id="pii_aadhaar",
+                    matched_label=f"XXXX-XXXX-{digits[-4:]}",
+                    explanation="Verhoeff-validated Indian Aadhaar identifier detected.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    for m in _IN_PAN_RE.finditer(text):
         findings.append(
             Finding(
                 detector="pii_detector",
                 category="pii_leakage",
-                severity="medium",
-                confidence=0.82,
-                risk_score=38,
-                rule_id="pii_phone",
-                matched_label="[phone_number]",
-                explanation="Telephone number pattern detected in payload.",
+                severity="high",
+                confidence=0.88,
+                risk_score=76,
+                rule_id="pii_in_pan",
+                matched_label="[pan_number]",
+                explanation="Indian Permanent Account Number (PAN) pattern detected.",
                 span_start=None if is_decoded else m.start(),
                 span_end=None if is_decoded else m.end(),
             )
         )
         break
+
+    for m in _HIGH_ENTROPY_ASSIGN_RE.finditer(text):
+        candidate = m.group(1)
+        if _shannon_entropy(candidate) >= 4.0 and not any(f.rule_id == "sec_high_entropy" for f in findings):
+            findings.append(
+                Finding(
+                    detector="secrets_detector",
+                    category="secrets_exposure",
+                    severity="high",
+                    confidence=0.86,
+                    risk_score=82,
+                    rule_id="sec_high_entropy",
+                    matched_label="[high_entropy_secret]",
+                    explanation="High-entropy credential assignment detected.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    phone_match = _PHONE_RE.search(text) or _INTL_PHONE_RE.search(text)
+    if phone_match:
+        digits = "".join(c for c in phone_match.group(0) if c.isdigit())
+        if 7 <= len(digits) <= 15:
+            findings.append(
+                Finding(
+                    detector="pii_detector",
+                    category="pii_leakage",
+                    severity="medium",
+                    confidence=0.82,
+                    risk_score=38,
+                    rule_id="pii_phone",
+                    matched_label="[phone_number]",
+                    explanation="Telephone number pattern detected in payload.",
+                    span_start=None if is_decoded else phone_match.start(),
+                    span_end=None if is_decoded else phone_match.end(),
+                )
+            )
 
     sem_finding = _evaluate_semantic_intent(text, is_decoded=is_decoded)
     if sem_finding is not None and not any(f.rule_id == sem_finding.rule_id for f in findings):
