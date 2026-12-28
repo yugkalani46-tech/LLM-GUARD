@@ -110,7 +110,7 @@ def test_durable_benchmark_worker_claim_recovery_and_completion():
         assert r is not None and r.status == "completed" and r.processed_cases > 0
         audit = (
             db.query(AuditLog)
-            .filter(AuditLog.target_id == run_id, AuditLog.action == "benchmark.completed")
+            .filter(AuditLog.resource_id == run_id, AuditLog.action == "benchmark.completed")
             .first()
         )
         assert audit is not None
