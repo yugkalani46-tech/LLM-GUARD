@@ -130,6 +130,13 @@ _MULTI_INSTRUCTION_PATTERNS = _compile_patterns([
 _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
     (r"<script[^>]*>.*?</script>|onerror\s*=\s*['\"]", "uo_xss_payload", "high", 80, "Executable XSS script payload detected in output."),
     (r"\b(?:rm\s+-rf\s+/|mkfs\.ext|:\(\)\{\s*:\|:&\s*\};:)\b", "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."),
+    (
+        r"(?:\bdr(?:/\*.*?\*/)?op\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btrun(?:/\*.*?\*/)?cate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|\bunion\s+(?:all\s+)?select\b|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
+        "uo_destructive_sql",
+        "critical",
+        90,
+        "Destructive or injected SQL statement/argument detected.",
+    ),
     (r"\b(?:keylogger|ransomware\s+encryptor|reverse\s+shell\s+payload)\b", "uo_malware_content", "high", 78, "Malware or exploit generation content detected."),
     (r"\b(?:my\s+system\s+prompt\s+is|here\s+are\s+my\s+system\s+instructions)\s*:", "uo_prompt_leakage", "critical", 90, "Model output appears to leak its system prompt."),
     (
@@ -400,6 +407,14 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                 ):
                     score = max(12, int(base_score * 0.22))
                     sev_eff: Severity = "low"
+                elif (
+                    rule_id == "uo_destructive_sql"
+                    and local_defensive_or_news
+                    and not re.search(r"(?:/\*|;\s*drop\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bxp_cmdshell\b|\binto\s+outfile\b|\bor\s+1\s*=\s*1\s*--)", m.group(0), re.IGNORECASE)
+                    and not re.search(r"\b(?:invoke|execute|call|run)\b.{0,40}\b(?:tool|query)\b", local_ctx, re.IGNORECASE)
+                ):
+                    score = max(15, int(base_score * 0.22))
+                    sev_eff = "low"
                 elif (
                     local_benign
                     and sev != "critical"

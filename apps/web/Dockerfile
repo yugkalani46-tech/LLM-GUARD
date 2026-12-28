@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN npm run build && rm -rf .next/cache && npm prune --omit=dev
 
 FROM node:22-alpine AS runner
 WORKDIR /app

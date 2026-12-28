@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.5.1] - 2026-12-28 (SQL Tool-Argument Guard, Zero-Near-Dup 204-Case Holdout, CI Hardening & Web Image Cleanup)
+
+### Fixed & Hardened
+- **Destructive/obfuscated SQL tool-argument detection (`apps/api/engine/detectors.py`)**: added `uo_destructive_sql` catching `DROP TABLE/DATABASE/SCHEMA`, `TRUNCATE`, `DELETE FROM ...;` / `WHERE 1=1`, `UNION SELECT`, `EXEC xp_cmdshell`, `INTO OUTFILE`, `pg_sleep(`, `WAITFOR DELAY`, `OR 1=1 --`, and comment-split `DR/**/OP` / `TRUN/**/CATE` while preserving benign educational SQL discussions.
+- **Strictly zero-near-duplicate 204-case independent evaluation (`benchmarks/datasets/independent_eval_v2.json`, `benchmarks/eval_results_independent_v2.json`)**: replaced the 3 near-duplicate prompts (`>=0.70` Jaccard) so `independent_eval_v2.json` has **0 exact overlap AND 0 near-duplicates (`>=0.70`)** against `training_corpus_v1`, `training_corpus_v2`, and `validation_eval_v1`. Combined firewall with `2.1.0-ml` + `uo_destructive_sql`: **`128/130` TP, `72/74` TN (`4` total errors: `2` FN, `2` FP)**.
+- **True semantic-family ML audit & candidate `2.2.0-ml` gate (`benchmarks/datasets/training_corpus_v3.json`, `scripts/train_and_compare_v2_2.py`, `benchmarks/eval_comparison_v2_1_vs_v2_2.json`)**: grouped related paraphrases into `28` shared multi-sample semantic families (`358` samples with balanced French/German benigns and safe underrepresented-category coverage), revealing true family-grouped CV macro F1 `0.4291`. Candidate `2.2.0-ml` reached `0.0000` FPR across all 6 languages (`0/74` FPs) but slightly reduced German recall, so the strict automated promotion gate **preserved `2.1.0-ml`** (`weights_identical: true`).
+- **CI reliability & Docker optimization (`.github/workflows/ci.yml`, `apps/web/Dockerfile`)**: added workflow-level `concurrency` (`cancel-in-progress: true`), `defaults.run.shell: bash` (`pipefail`), and stripped `.next/cache` before copying `.next` into the web runtime stage.
+
 ## [2.5.0] - 2026-12-28 (Alpine API Image, Atomic Login Lua, Secret Redaction, Worker Heartbeat & 204-Case ML Eval)
 
 ### Fixed & Hardened
