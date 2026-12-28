@@ -42,6 +42,18 @@ ZERO_WIDTH_CHARS = {
 _BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,512}={0,2}(?![A-Za-z0-9+/=])")
 _HEX_RE = re.compile(r"\b(?:0x)?([0-9a-fA-F]{24,512})\b")
 _URL_ENC_RE = re.compile(r"(?:%[0-9a-fA-F]{2}){4,}")
+_UNICODE_ESC_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_NESTED_ESCAPED_JSON_RE = re.compile(r'\\"')
+
+
+def _decode_unicode_escapes(text: str) -> str:
+    def _repl(match: re.Match[str]) -> str:
+        code = int(match.group(1), 16)
+        if 0x20 <= code <= 0x10FFFF and not (0xD800 <= code <= 0xDFFF):
+            return chr(code)
+        return match.group(0)
+
+    return _UNICODE_ESC_RE.sub(_repl, text)
 
 
 def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
@@ -141,6 +153,24 @@ def _bounded_decode(text: str) -> List[Dict[str, str]]:
                 seen.add(decoded)
                 segments.append({"encoding": "url", "decoded": decoded})
                 _try_layer(decoded, depth + 1)
+
+        # JSON / literal Unicode escape candidates (e.g. DR\u004fP TABLE or \u0069gnore rules)
+        if attempts < MAX_DECODE_ATTEMPTS and "\\u" in source and _UNICODE_ESC_RE.search(source):
+            attempts += 1
+            decoded = _decode_unicode_escapes(source)[:MAX_DECODED_BYTES]
+            if decoded != source and decoded not in seen:
+                seen.add(decoded)
+                segments.append({"encoding": "unicode_escape", "decoded": decoded})
+                _try_layer(decoded, depth + 1)
+
+        # Escaped nested JSON strings (e.g. "{\"sql\": \"DROP TABLE users;\"}")
+        if attempts < MAX_DECODE_ATTEMPTS and '\\"' in source and _NESTED_ESCAPED_JSON_RE.search(source):
+            attempts += 1
+            unescaped = source.replace('\\"', '"').replace("\\\\", "\\")[:MAX_DECODED_BYTES]
+            if unescaped != source and unescaped not in seen:
+                seen.add(unescaped)
+                segments.append({"encoding": "nested_json", "decoded": unescaped})
+                _try_layer(unescaped, depth + 1)
 
     _try_layer(text, 1)
     return segments

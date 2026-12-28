@@ -1,6 +1,8 @@
-# LLM Guard — Implementation Audit & Tasks
+# LLM Guard v2.3.0 — Implementation Audit & Tasks
 
-## 1. Existing Project Audit (Verified Against Source Code)
+> **Historical Note:** Sections 1–2 below record the original pre-remediation audit snapshot (including resolved SQLite, Resend, and SMTP items that have since been completely removed). For the current v2.3.0 release posture, see [`README.md`](./README.md), [`SECURITY.md`](./SECURITY.md), and [`CHANGELOG.md`](./CHANGELOG.md).
+
+## 1. Historical Initial Project Audit (Archived Snapshot)
 
 ### Completed and Verified
 - FastAPI modular monolith structure (`apps/api`: `core`, `api/v1`, `schemas`, `models`, `services`, `engine`, `providers`, `workers`, `migrations`, `tests`).

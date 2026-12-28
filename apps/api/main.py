@@ -18,20 +18,46 @@ configure_logging(settings.LOG_LEVEL)
 logger = get_logger("llm_guard.main")
 
 
+def _expected_alembic_heads() -> set[str]:
+    from pathlib import Path
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    ini_path = Path(__file__).resolve().parent / "alembic.ini"
+    cfg = Config(str(ini_path))
+    cfg.set_main_option("script_location", str(ini_path.parent / "migrations"))
+    script = ScriptDirectory.from_config(cfg)
+    return set(script.get_heads())
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    from workers.benchmark_runner import BenchmarkWorkerLoop
+
     logger.info("Starting LLM Guard API (env=%s, engine=%s)", settings.APP_ENV, ENGINE_VERSION)
-    Base.metadata.create_all(bind=engine)
+    # Alembic is authoritative in production; auto-create schema strictly in dev/test
+    if settings.APP_ENV != "production":
+        Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_initial_data(db)
+    worker = None
+    if settings.APP_ENV != "test":
+        worker = BenchmarkWorkerLoop(poll_interval_seconds=2.0)
+        worker.start()
     yield
+    if worker is not None:
+        worker.stop(timeout=5.0)
     logger.info("Shutting down LLM Guard API")
 
 
+_docs_on = settings.api_docs_enabled
 app = FastAPI(
     title="LLM Guard API",
-    version="1.0.0",
+    version="2.3.0",
     description="Security Firewall & Red-Team Benchmark API for LLM Applications",
+    docs_url="/docs" if _docs_on else None,
+    redoc_url="/redoc" if _docs_on else None,
+    openapi_url="/openapi.json" if _docs_on else None,
     lifespan=lifespan,
 )
 
@@ -59,9 +85,9 @@ app.include_router(v1_router)
 def root():
     return {
         "service": "LLM Guard API",
-        "version": "1.0.0",
+        "version": "2.3.0",
         "engine_version": ENGINE_VERSION,
-        "docs_url": "/docs",
+        "docs_url": "/docs" if settings.api_docs_enabled else None,
         "health_url": "/health",
         "ready_url": "/ready",
         "frontend_url": "http://localhost:3000",
@@ -89,14 +115,18 @@ def ready():
     db_ok = False
     migrations_ok = False
     engine_ok = False
+    migration_status = "pending"
     try:
+        expected_heads = _expected_alembic_heads()
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
             db_ok = True
-            res = conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
-            migrations_ok = res.first() is not None
+            res = conn.execute(text("SELECT version_num FROM alembic_version"))
+            current_revs = {row[0] for row in res.fetchall()}
+            migrations_ok = bool(current_revs) and current_revs == expected_heads
+            migration_status = "ok" if migrations_ok else "outdated"
     except Exception:
-        pass
+        migration_status = "error"
 
     redis_ok, redis_status = check_redis_health()
 
@@ -111,7 +141,7 @@ def ready():
         "status": "ready" if is_ready else "not_ready",
         "checks": {
             "database": "ok" if db_ok else "error",
-            "migrations": "ok" if migrations_ok else "pending",
+            "migrations": migration_status,
             "redis": redis_status,
             "security_engine": "ok" if engine_ok else "error",
         },

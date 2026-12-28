@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -256,6 +257,7 @@ class BenchmarkDataset(Base):
 class BenchmarkCase(Base):
     __tablename__ = "benchmark_cases"
     __table_args__ = (
+        UniqueConstraint("dataset_id", "case_code", name="uq_benchmark_case_dataset_code"),
         Index("ix_benchmark_cases_dataset_cat", "dataset_id", "category"),
     )
 
@@ -277,6 +279,13 @@ class BenchmarkRun(Base):
     __table_args__ = (
         Index("ix_benchmark_runs_ws_status", "workspace_id", "status"),
         Index("ix_benchmark_runs_ws_created", "workspace_id", "created_at"),
+        Index(
+            "uq_benchmark_runs_ws_idempotency_key",
+            "workspace_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -294,6 +303,11 @@ class BenchmarkRun(Base):
     metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     category_metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    worker_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    locked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

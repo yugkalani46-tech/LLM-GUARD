@@ -87,28 +87,73 @@ def _clear_auth_cookies(response: Response) -> None:
 
 @router.post("/login")
 def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == body.email.lower()).first()
-    if not user or not verify_password(body.password, user.password_hash):
-        raise AppError(401, "invalid_credentials", "Invalid email or password.")
-    if not user.is_active:
-        raise AppError(403, "account_disabled", "User account is disabled.")
-    if not user.email_verified:
+    from core.middleware import (
+        RateLimitBackendUnavailable,
+        clear_failed_login_attempts,
+        confirm_failed_login_attempt,
+        release_account_login_attempt,
+        reserve_account_login_attempt,
+    )
+
+    email = body.email.lower()
+    try:
+        reservation_token = reserve_account_login_attempt(email)
+    except RateLimitBackendUnavailable as exc:
+        msg = str(exc)
+        if msg.startswith("THROTTLED:"):
+            retry_after = int(msg.split(":", 1)[1])
+            raise AppError(
+                429,
+                "account_rate_limited",
+                "Too many failed sign-in attempts. Please try again later.",
+                details={"retry_after_seconds": retry_after},
+            ) from exc
         raise AppError(
-            403,
-            "email_not_verified",
-            "Account is not verified. Please complete email OTP verification first.",
-        )
+            503,
+            "rate_limit_unavailable",
+            "Authentication is temporarily unavailable. Please retry shortly.",
+        ) from exc
 
-    memberships = db.query(Membership).filter(Membership.user_id == user.id).all()
-    if not memberships:
-        raise AppError(403, "no_workspace", "User does not belong to any workspace.")
+    keep_reservation = True
+    try:
+        user = db.query(User).filter(User.email == email).first()
+        if not user or not verify_password(body.password, user.password_hash):
+            # Promote the reserved slot to a completed failure entry
+            confirm_failed_login_attempt(email, reservation_token)
+            raise AppError(401, "invalid_credentials", "Invalid email or password.")
+        if not user.is_active:
+            keep_reservation = False
+            raise AppError(403, "account_disabled", "User account is disabled.")
+        if not user.email_verified:
+            keep_reservation = False
+            raise AppError(
+                403,
+                "email_not_verified",
+                "Account is not verified. Please complete email OTP verification first.",
+            )
 
-    primary = memberships[0]
-    ws = db.query(Workspace).filter(Workspace.id == primary.workspace_id).first()
-    access_token = create_access_token(user.id, user.email, primary.workspace_id)
-    refresh_token, _ = issue_refresh_token(db, user.id, primary.workspace_id)
-    db.commit()
-    _set_auth_cookies(response, access_token, refresh_token)
+        memberships = db.query(Membership).filter(Membership.user_id == user.id).all()
+        if not memberships:
+            keep_reservation = False
+            raise AppError(403, "no_workspace", "User does not belong to any workspace.")
+
+        # Clear ONLY completed failures + this request's own reservation (preserving other active checks)
+        clear_failed_login_attempts(email, own_token=reservation_token)
+        keep_reservation = False
+        primary = memberships[0]
+        ws = db.query(Workspace).filter(Workspace.id == primary.workspace_id).first()
+        access_token = create_access_token(user.id, user.email, primary.workspace_id)
+        refresh_token, _ = issue_refresh_token(db, user.id, primary.workspace_id)
+        db.commit()
+        _set_auth_cookies(response, access_token, refresh_token)
+    except AppError:
+        raise
+    except Exception:
+        keep_reservation = False
+        raise
+    finally:
+        if not keep_reservation:
+            release_account_login_attempt(email, reservation_token)
 
     return {
         "token_type": "cookie",

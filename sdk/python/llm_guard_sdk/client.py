@@ -186,10 +186,40 @@ class AsyncLLMGuardClient:
             headers=headers,
             timeout=timeout,
             transport=transport,
+            follow_redirects=False,
         )
+
+    async def __aenter__(self) -> "AsyncLLMGuardClient":
+        return self
+
+    async def __aexit__(self, *args: Any) -> None:
+        await self.close()
 
     async def close(self) -> None:
         await self._client.aclose()
+
+    async def health(self) -> Dict[str, Any]:
+        resp = await self._client.get("/health")
+        _raise_for_envelope(resp)
+        return resp.json()
+
+    async def ready(self) -> Dict[str, Any]:
+        resp = await self._client.get("/ready")
+        _raise_for_envelope(resp)
+        return resp.json()
+
+    async def engine_status(self) -> Dict[str, Any]:
+        resp = await self._client.get("/v1/engine/status")
+        _raise_for_envelope(resp)
+        return resp.json()
+
+    async def inspect_output(self, text: str, policy_id: Optional[str] = None) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"text": text}
+        if policy_id:
+            payload["policy_id"] = policy_id
+        resp = await self._client.post("/v1/inspect/output", json=payload)
+        _raise_for_envelope(resp)
+        return resp.json()
 
     async def inspect_input(self, text: str, policy_id: Optional[str] = None) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"text": text}

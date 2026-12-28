@@ -5,7 +5,7 @@ from core.errors import AppError
 from core.logging import get_logger
 from core.security import validate_external_url
 from core.ssrf_transport import create_pinned_client
-from providers.base import LLMProvider, LLMResponse
+from providers.base import LLMProvider, LLMResponse, post_json_bounded
 
 logger = get_logger("llm_guard.providers.openai")
 
@@ -61,7 +61,7 @@ class OpenAICompatibleProvider(LLMProvider):
         if tool_choice is not None:
             payload["tool_choice"] = tool_choice
 
-        resp = _post_with_retry(
+        data = _post_with_retry(
             f"{safe_base}/chat/completions",
             headers={
                 "Authorization": f"Bearer {self.api_key}",
@@ -70,7 +70,6 @@ class OpenAICompatibleProvider(LLMProvider):
             json=payload,
             provider_label=self.provider_label,
         )
-        data = resp.json()
         choices = data.get("choices") or []
         if not choices:
             raise AppError(502, "provider_invalid_response", "Upstream provider returned empty choices.")
@@ -91,25 +90,23 @@ class OpenAICompatibleProvider(LLMProvider):
         )
 
 
-def _post_with_retry(url: str, headers: Dict[str, str], json: Dict[str, Any], provider_label: str) -> httpx.Response:
+def _post_with_retry(url: str, headers: Dict[str, str], json: Dict[str, Any], provider_label: str) -> Dict[str, Any]:
     timeout = httpx.Timeout(20.0, connect=5.0)
     last_exc: Optional[Exception] = None
     for attempt in range(2):
         try:
             with create_pinned_client(timeout=timeout) as client:
-                resp = client.post(url, headers=headers, json=json)
-            if 300 <= resp.status_code < 400:
-                raise AppError(400, "ssrf_redirect_blocked", "Upstream provider redirects are blocked for security.")
-            if resp.status_code in (502, 503, 504) and attempt == 0:
+                status, data = post_json_bounded(client, url, headers=headers, json_payload=json)
+            if status in (502, 503, 504) and attempt == 0:
                 continue
-            if not resp.is_success:
-                logger.error("Provider %s returned HTTP %s", provider_label, resp.status_code)
+            if not (200 <= status < 300):
+                logger.error("Provider %s returned HTTP %s", provider_label, status)
                 raise AppError(
                     502,
                     "provider_error",
-                    f"Upstream LLM provider returned status {resp.status_code}.",
+                    f"Upstream LLM provider returned status {status}.",
                 )
-            return resp
+            return data
         except AppError:
             raise
         except httpx.TimeoutException as exc:

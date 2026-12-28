@@ -1,4 +1,4 @@
-# LLM Guard — Security Firewall for LLM Applications
+# LLM Guard v2.3.0 — Security Firewall for LLM Applications
 
 LLM Guard is a modular-monolith security firewall and red-team benchmarking platform for Large Language Model (LLM) applications. It inspects untrusted user prompts and LLM outputs in real time to detect prompt injection (direct and indirect), jailbreaks, system-prompt extraction, sensitive-data and secret exposure, PII leakage, encoded payloads, and unsafe LLM outputs.
 
@@ -94,9 +94,11 @@ LLM Guard uses **Brevo Transactional Email API v3** as its sole transactional em
 
 ---
 
-## Architecture & Capabilities (v2.0.0)
+## Architecture & Capabilities (v2.3.0)
 
-- **Fail-Closed Input & Output Enforcement**: Inspects both prompts and LLM responses across 4 decisions (`ALLOW`, `SANITIZE`, `REVIEW`, `BLOCK`). Output `REVIEW` decisions fail closed (HTTP 202 notice without raw LLM content, queued in `ReviewItem` with an `AuditLog` trail), and `BLOCK` never leaks raw model output.
+- **Fail-Closed Input & Output Enforcement**: Inspects both prompts and LLM responses across 4 decisions (`ALLOW`, `SANITIZE`, `REVIEW`, `BLOCK`). Output `REVIEW` decisions fail closed (HTTP 202 notice without raw LLM content, queued in `ReviewItem` with an `AuditLog` trail), and `BLOCK` never leaks raw model output. All LLM provider adapters stream upstream responses via `post_json_bounded()` capped at `1 MiB` (`502 provider_response_too_large`), and `stream=True` buffers the full inspected response before emitting SSE so zero uninspected chunks can leak.
+- **ML Classifier `2.3.0-ml` (SHA-256 Parity Across Python & TypeScript)**: Trained on semantic-family-grouped `benchmarks/datasets/training_corpus_v4.json` (zero exact/near-duplicate leakage). Standalone CV macro F1: `0.4644` (AUC `0.9312`). Pre-rule blind 304-case holdout (`v1`+`v2`+`v3`): combined `F1=0.9895`, `P=1.0000`, `R=0.9792`, `FPR=0.00%`, benign probes `0/12` FP. Note: standalone ML macro F1 is intentionally reported separately from combined firewall performance.
+- **Production API Docs Control (`ENABLE_API_DOCS`)**: `/docs`, `/redoc`, and `/openapi.json` default to disabled (`404`) when `APP_ENV=production` unless `ENABLE_API_DOCS=true` is explicitly configured.
 - **Correlated Security Event Persistence**: Each guarded chat transaction records separate `direction="input"` and `direction="output"` `SecurityEvent` rows linked by a shared `request_id`. Filter logs by direction via `GET /v1/events?direction=output`.
 - **OpenAI Drop-In Proxy (`/v1/chat/completions`)**: Supports multi-turn `system`/`developer`/`user`/`assistant`/`tool` messages, text content-part arrays, `tools`/`tool_choice`, `temperature`, `max_tokens`, `usage` accounting, post-inspection `stream=True` SSE responses, and explicit HTTP 200/202/403/413/422/502/504 status codes.
 - **4-Decision Benchmark Evaluation**: Computes binary metrics (`tp`, `fp`, `tn`, `fn`, `precision`, `recall`, `f1`, `accuracy`, `false_positive_rate`, `false_negative_rate`, `detection_rate = recall`) alongside multi-class `decision_accuracy` and a 4x4 confusion matrix (`ALLOW`, `SANITIZE`, `REVIEW`, `BLOCK`).

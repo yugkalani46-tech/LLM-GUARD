@@ -223,6 +223,346 @@ def check_redis_health() -> tuple[bool, str]:
     return False, "error"
 
 
+_ACCOUNT_LOGIN_LIMIT = 10
+_ACCOUNT_LOGIN_WINDOW_SECONDS = 900.0  # 15-minute temporary sliding window (no permanent lockout)
+_ACCOUNT_MAX_KEYS = 10000
+_mem_failed_logins: Dict[str, Deque[tuple[float, str]]] = defaultdict(deque)
+_mem_failed_lock = Lock()
+
+# Atomic reserve-then-release Lua scripts using Redis server TIME so concurrent
+# login attempts across multiple API replicas cannot bypass the per-account limit.
+_ACCOUNT_RESERVE_LUA = """
+local key = KEYS[1]
+local window_ms = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+local nonce = ARGV[3]
+
+local t = redis.call('TIME')
+local now_ms = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
+local cutoff = now_ms - window_ms
+
+redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
+local current = redis.call('ZCARD', key)
+if current >= limit then
+    local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+    local retry_after = 60
+    if #oldest >= 2 then
+        local oldest_ts = tonumber(oldest[2])
+        local remaining_ms = window_ms - (now_ms - oldest_ts)
+        retry_after = math.max(1, math.ceil(remaining_ms / 1000))
+    end
+    redis.call('PEXPIRE', key, window_ms)
+    return {0, retry_after}
+end
+local member = 'r:' .. tostring(now_ms) .. ':' .. nonce
+redis.call('ZADD', key, now_ms, member)
+redis.call('PEXPIRE', key, window_ms)
+return {1, member}
+"""
+
+_ACCOUNT_PROMOTE_FAIL_LUA = """
+local key = KEYS[1]
+local member = ARGV[1]
+local window_ms = tonumber(ARGV[2])
+local score = redis.call('ZSCORE', key, member)
+if score then
+    redis.call('ZREM', key, member)
+    local failed_member = 'f:' .. string.sub(member, 3)
+    redis.call('ZADD', key, score, failed_member)
+    redis.call('PEXPIRE', key, window_ms)
+end
+return 1
+"""
+
+_ACCOUNT_CLEAR_FAILURES_LUA = """
+local key = KEYS[1]
+local own_token = ARGV[1]
+local members = redis.call('ZRANGE', key, 0, -1)
+for _, m in ipairs(members) do
+    if string.sub(m, 1, 2) == 'f:' or (own_token ~= '' and m == own_token) then
+        redis.call('ZREM', key, m)
+    end
+end
+if redis.call('ZCARD', key) == 0 then
+    redis.call('DEL', key)
+end
+return 1
+"""
+
+_ACCOUNT_RELEASE_LUA = """
+local key = KEYS[1]
+local member = ARGV[1]
+redis.call('ZREM', key, member)
+if redis.call('ZCARD', key) == 0 then
+    redis.call('DEL', key)
+end
+return 1
+"""
+
+_ACCOUNT_CHECK_LUA = """
+local key = KEYS[1]
+local window_ms = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+
+local t = redis.call('TIME')
+local now_ms = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
+local cutoff = now_ms - window_ms
+
+redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
+local current = redis.call('ZCARD', key)
+if current >= limit then
+    local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+    local retry_after = 60
+    if #oldest >= 2 then
+        local oldest_ts = tonumber(oldest[2])
+        local remaining_ms = window_ms - (now_ms - oldest_ts)
+        retry_after = math.max(1, math.ceil(remaining_ms / 1000))
+    end
+    redis.call('PEXPIRE', key, window_ms)
+    return {0, retry_after}
+end
+return {1, 0}
+"""
+
+_account_scripts_lock = Lock()
+_account_scripts_cache: tuple[Any, Any, Any, Any, Any, Any] | None = None
+
+
+def _account_throttle_key(email: str) -> str:
+    digest = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
+    return f"lg:acct_rl:{digest}"
+
+
+def _redis_now_ms(rc: Any) -> int:
+    """Use Redis server TIME so clock skew across API replicas never shifts the window."""
+    sec, usec = rc.time()
+    return (int(sec) * 1000) + (int(usec) // 1000)
+
+
+def _prune_mem_failed_logins(now: float, key: str) -> None:
+    cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
+    if len(_mem_failed_logins) >= _ACCOUNT_MAX_KEYS and key not in _mem_failed_logins:
+        stale = [k for k, dq in _mem_failed_logins.items() if not dq or dq[-1][0] < cutoff_m]
+        for k in stale:
+            del _mem_failed_logins[k]
+        if len(_mem_failed_logins) >= _ACCOUNT_MAX_KEYS:
+            del _mem_failed_logins[next(iter(_mem_failed_logins))]
+
+
+def _account_redis_client() -> Any:
+    if isinstance(login_rate_limiter, RedisSlidingWindowRateLimiter):
+        return login_rate_limiter._client
+    return None
+
+
+def _get_account_scripts(rc: Any) -> tuple[Any, Any, Any, Any, Any]:
+    global _account_scripts_cache
+    with _account_scripts_lock:
+        if _account_scripts_cache is not None and _account_scripts_cache[0] is rc:
+            return (
+                _account_scripts_cache[1],
+                _account_scripts_cache[2],
+                _account_scripts_cache[3],
+                _account_scripts_cache[4],
+                _account_scripts_cache[5],
+            )
+        reserve_s = rc.register_script(_ACCOUNT_RESERVE_LUA)
+        release_s = rc.register_script(_ACCOUNT_RELEASE_LUA)
+        check_s = rc.register_script(_ACCOUNT_CHECK_LUA)
+        promote_s = rc.register_script(_ACCOUNT_PROMOTE_FAIL_LUA)
+        clear_s = rc.register_script(_ACCOUNT_CLEAR_FAILURES_LUA)
+        _account_scripts_cache = (rc, reserve_s, release_s, check_s, promote_s, clear_s)
+        return reserve_s, release_s, check_s, promote_s, clear_s
+
+
+def reserve_account_login_attempt(email: str) -> str:
+    """Atomically check AND reserve a login attempt slot in a single Redis Lua script.
+
+    Prevents concurrent brute-force races across multiple API replicas.
+    Call ``clear_failed_login_attempts(email)`` after successful sign-in, or
+    ``release_account_login_attempt(email, token)`` when the password matched
+    but login is blocked by account state (inactive/unverified).
+    """
+    rkey = _account_throttle_key(email)
+    nonce = uuid.uuid4().hex
+    window_ms = int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            reserve_s, _, _, _, _ = _get_account_scripts(rc)
+            result = reserve_s(keys=[rkey], args=[window_ms, _ACCOUNT_LOGIN_LIMIT, nonce])
+            allowed = bool(int(result[0]))
+            if not allowed:
+                retry_after = int(result[1])
+                raise RateLimitBackendUnavailable(f"THROTTLED:{retry_after}")
+            return str(result[1])
+        except RateLimitBackendUnavailable:
+            raise
+        except Exception as exc:
+            logger.error("Account login throttle reserve failed: %s", type(exc).__name__)
+            raise RateLimitBackendUnavailable("Account throttle backend unavailable.") from exc
+
+    now = time.monotonic()
+    cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
+    with _mem_failed_lock:
+        _prune_mem_failed_logins(now, rkey)
+        q = _mem_failed_logins[rkey]
+        while q and q[0][0] < cutoff_m:
+            q.popleft()
+        if len(q) >= _ACCOUNT_LOGIN_LIMIT:
+            retry_after = max(1, int(_ACCOUNT_LOGIN_WINDOW_SECONDS - (now - q[0][0])))
+            raise RateLimitBackendUnavailable(f"THROTTLED:{retry_after}")
+        member = f"r:{int(now * 1000)}:{nonce}"
+        q.append((now, member))
+        return member
+
+
+def confirm_failed_login_attempt(email: str, token: str) -> None:
+    """Promote an in-flight login reservation to a completed failure entry."""
+    if not token:
+        return
+    rkey = _account_throttle_key(email)
+    window_ms = int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            _, _, _, promote_s, _ = _get_account_scripts(rc)
+            promote_s(keys=[rkey], args=[token, window_ms])
+            return
+        except Exception as exc:
+            logger.error("Account login failure promote error: %s", type(exc).__name__)
+            return
+    with _mem_failed_lock:
+        q = _mem_failed_logins.get(rkey)
+        if not q:
+            return
+        _mem_failed_logins[rkey] = deque(
+            (ts, f"f:{m[2:]}" if m == token and m.startswith("r:") else m)
+            for ts, m in q
+        )
+
+
+def release_account_login_attempt(email: str, token: str) -> None:
+    """Release a single previously reserved login attempt slot (e.g. non-password rejection or DB error)."""
+    if not token:
+        return
+    rkey = _account_throttle_key(email)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            _, release_s, _, _, _ = _get_account_scripts(rc)
+            release_s(keys=[rkey], args=[token])
+            return
+        except Exception as exc:
+            logger.error("Account login throttle release error: %s", type(exc).__name__)
+            return
+    with _mem_failed_lock:
+        q = _mem_failed_logins.get(rkey)
+        if not q:
+            return
+        kept = deque(item for item in q if item[1] != token)
+        if kept:
+            _mem_failed_logins[rkey] = kept
+        else:
+            _mem_failed_logins.pop(rkey, None)
+
+
+def assert_account_login_allowed(email: str) -> None:
+    """Atomically verify whether an account is currently within its temporary throttle limit."""
+    rkey = _account_throttle_key(email)
+    window_ms = int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            _, _, check_s, _, _ = _get_account_scripts(rc)
+            result = check_s(keys=[rkey], args=[window_ms, _ACCOUNT_LOGIN_LIMIT])
+            if not bool(int(result[0])):
+                raise RateLimitBackendUnavailable(f"THROTTLED:{int(result[1])}")
+            return
+        except RateLimitBackendUnavailable:
+            raise
+        except Exception as exc:
+            logger.error("Account login throttle check failed: %s", type(exc).__name__)
+            raise RateLimitBackendUnavailable("Account throttle backend unavailable.") from exc
+
+    now = time.monotonic()
+    cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
+    with _mem_failed_lock:
+        if rkey not in _mem_failed_logins:
+            return
+        q = _mem_failed_logins[rkey]
+        while q and q[0][0] < cutoff_m:
+            q.popleft()
+        if not q:
+            _mem_failed_logins.pop(rkey, None)
+            return
+        if len(q) >= _ACCOUNT_LOGIN_LIMIT:
+            retry_after = max(1, int(_ACCOUNT_LOGIN_WINDOW_SECONDS - (now - q[0][0])))
+            raise RateLimitBackendUnavailable(f"THROTTLED:{retry_after}")
+
+
+def record_failed_login_attempt(email: str) -> None:
+    """Record a failed login attempt for account-keyed temporary throttling (never stores raw email)."""
+    rkey = _account_throttle_key(email)
+    window_ms = int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            reserve_s, _, _, promote_s, _ = _get_account_scripts(rc)
+            res = reserve_s(keys=[rkey], args=[window_ms, _ACCOUNT_LOGIN_LIMIT, uuid.uuid4().hex])
+            if bool(int(res[0])):
+                promote_s(keys=[rkey], args=[str(res[1]), window_ms])
+            return
+        except Exception as exc:
+            logger.error("Account login failure record error: %s", type(exc).__name__)
+            return
+    now = time.monotonic()
+    cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
+    with _mem_failed_lock:
+        _prune_mem_failed_logins(now, rkey)
+        q = _mem_failed_logins[rkey]
+        while q and q[0][0] < cutoff_m:
+            q.popleft()
+        q.append((now, f"f:{int(now * 1000)}:{uuid.uuid4().hex}"))
+
+
+def clear_failed_login_attempts(email: str, own_token: Optional[str] = None) -> None:
+    """Clear completed failure entries after a successful login.
+
+    When ``own_token`` is provided, removes ONLY completed failures (``f:*``) and
+    the caller's own reservation so other concurrent in-flight password checks
+    retain their reserved slots. When ``own_token`` is ``None`` (test resets),
+    removes the entire account throttle key.
+    """
+    rkey = _account_throttle_key(email)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            if own_token is None:
+                rc.delete(rkey)
+            else:
+                _, _, _, _, clear_s = _get_account_scripts(rc)
+                clear_s(keys=[rkey], args=[own_token])
+            return
+        except Exception as exc:
+            logger.error("Account login throttle clear error: %s", type(exc).__name__)
+            return
+    with _mem_failed_lock:
+        if own_token is None:
+            _mem_failed_logins.pop(rkey, None)
+            return
+        q = _mem_failed_logins.get(rkey)
+        if not q:
+            return
+        kept = deque(
+            item for item in q if not item[1].startswith("f:") and item[1] != own_token
+        )
+        if kept:
+            _mem_failed_logins[rkey] = kept
+        else:
+            _mem_failed_logins.pop(rkey, None)
+
+
 def _payload_too_large_response(max_bytes: int, rid: str) -> JSONResponse:
     return JSONResponse(
         status_code=413,

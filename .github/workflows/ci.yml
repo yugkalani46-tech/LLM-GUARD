@@ -5,9 +5,17 @@ permissions:
 
 on:
   push:
-    branches: ["main", "fix/**"]
+    branches: ["main", "fix/**", "security/**"]
   pull_request:
     branches: ["main"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   backend:
@@ -42,25 +50,26 @@ jobs:
       REDIS_URL: redis://localhost:6379/0
       EMAIL_PROVIDER: "none"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
           cache: "pip"
-          cache-dependency-path: apps/api/requirements.txt
-      - name: Install backend and SDK dependencies
+          cache-dependency-path: apps/api/requirements-dev.txt
+      - name: Install backend, dev/test, and SDK dependencies
         run: |
-          pip install -r apps/api/requirements.txt
+          pip install -r apps/api/requirements-dev.txt
           pip install -e sdk/python
-          pip install ruff
       - name: Dependency compatibility check
         run: pip check
-      - name: Python lint check
+      - name: Python lint check (ruff)
         run: ruff check --select E4,E7,E9,F apps/api sdk/python
+      - name: Python SAST scan (bandit)
+        run: bandit -q -r apps/api sdk/python -x apps/api/tests,sdk/python/tests -ll
       - name: Run PostgreSQL database migrations
         working-directory: apps/api
         run: alembic upgrade head
-      - name: Run backend test suite against PostgreSQL
+      - name: Run backend test suite against PostgreSQL and Redis
         working-directory: apps/api
         run: pytest -v
       - name: Run Python SDK tests
@@ -70,8 +79,8 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "npm"
@@ -79,9 +88,17 @@ jobs:
       - name: Install frontend dependencies
         working-directory: apps/web
         run: npm ci
-      - name: Dependency audit (high/critical production dependencies)
+      - name: Dependency audit (production and dev dependencies)
         working-directory: apps/web
-        run: npm audit --omit=dev --audit-level=high
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=high
+      - name: JS/TS static security analysis (Semgrep)
+        run: |
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.116.0 \
+            semgrep scan --config p/typescript --config p/javascript --severity ERROR --error \
+            --exclude '*.test.ts' --exclude 'node_modules' --exclude '.next' \
+            /src/apps/web/src /src/sdk/typescript
       - name: Run frontend unit tests
         working-directory: apps/web
         run: npm test
@@ -99,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Validate development and production Compose configs
         env:
           POSTGRES_PASSWORD: ci_dummy_password
@@ -119,40 +136,236 @@ jobs:
         run: |
           test "$(docker run --rm llm-guard-api:ci id -u)" = "10001"
           test "$(docker run --rm llm-guard-web:ci id -u)" = "10001"
-      - name: Run pip-audit on backend requirements
+      - name: Run pip-audit on runtime and dev/test backend requirements
         run: |
           pip install --quiet pip-audit
           pip-audit -r apps/api/requirements.txt --progress-spinner off
-      - name: Trivy vulnerability scan (API image)
-        uses: aquasecurity/trivy-action@v0.36.0
+          pip-audit -r apps/api/requirements-dev.txt --progress-spinner off
+      - name: Trivy full JSON export — including unfixed (API image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: llm-guard-api:ci
+          format: json
+          output: trivy-api-full.json
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+      - name: Trivy full JSON export — including unfixed (Web image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: llm-guard-web:ci
+          format: json
+          output: trivy-web-full.json
+          exit-code: "0"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+      - name: Summarize full Trivy JSON reports
+        run: |
+          python3 - <<'PY'
+          import json
+          for name, path in (("API", "trivy-api-full.json"), ("WEB", "trivy-web-full.json")):
+              data = json.load(open(path))
+              counts = {"CRITICAL": 0, "HIGH": 0}
+              fixable = 0
+              rows = []
+              for r in data.get("Results", []):
+                  rtype = r.get("Type", "")
+                  for v in r.get("Vulnerabilities") or []:
+                      sev = v.get("Severity", "")
+                      if sev in counts:
+                          counts[sev] += 1
+                      fv = v.get("FixedVersion") or "unfixed"
+                      if fv != "unfixed":
+                          fixable += 1
+                      rows.append((sev, rtype, v.get("PkgName"), v.get("InstalledVersion"), fv, v.get("VulnerabilityID")))
+              print(f"=== {name} FULL TRIVY: CRITICAL={counts['CRITICAL']} HIGH={counts['HIGH']} FIXABLE={fixable} ===")
+              for row in rows[:40]:
+                  print("  ", " | ".join(str(x) for x in row))
+          PY
+      - name: Upload Trivy JSON reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-reports
+          path: |
+            trivy-api-full.json
+            trivy-web-full.json
+          retention-days: 30
+      - name: Trivy full-visibility gate — CRITICAL/HIGH incl. unfixed (API image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-api:ci
           format: table
           exit-code: "1"
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
-      - name: Trivy vulnerability scan (Web image)
-        uses: aquasecurity/trivy-action@v0.36.0
+          ignore-unfixed: false
+      - name: Trivy full-visibility gate — CRITICAL/HIGH incl. unfixed (Web image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-web:ci
           format: table
           exit-code: "1"
           severity: CRITICAL,HIGH
-          ignore-unfixed: true
+          ignore-unfixed: false
+      - name: Print built image sizes
+        run: |
+          docker images --format "{{.Repository}}:{{.Tag}} -> {{.Size}}" llm-guard-api:ci
+          docker images --format "{{.Repository}}:{{.Tag}} -> {{.Size}}" llm-guard-web:ci
+      - name: Runtime Compose smoke test & OWASP ZAP baseline scan
+        env:
+          POSTGRES_PASSWORD: ci_smoke_password_123
+          EMAIL_PROVIDER: "none"
+        run: |
+          set -e
+          export JWT_SECRET="$(openssl rand -hex 24)"
+          docker compose -f docker-compose.yml up -d --build
+          trap 'docker compose -f docker-compose.yml down -v --remove-orphans' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/ready && curl -sf http://127.0.0.1:3000/health; then
+              echo ""
+              echo "API & Web ready!"
+              break
+            fi
+            sleep 3
+          done
+          curl -sf http://127.0.0.1:8000/health
+          echo ""
+          echo "Checking /ready checks..."
+          curl -sf http://127.0.0.1:8000/ready | grep -q '"migrations":"ok"'
+          curl -sf http://127.0.0.1:8000/ready | grep -q '"redis":"ok"'
+          echo "Checking /v1/engine/status..."
+          curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"model_version":"2.3.0-ml"'
+          echo "Checking web /health..."
+          curl -sf http://127.0.0.1:3000/health | grep -q '"status":"ok"'
+          echo "Checking proxy /v1/inspect/input unauthenticated -> 401..."
+          INSPECT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:3000/v1/inspect/input)"
+          echo "INSPECT_CODE=$INSPECT_CODE"
+          test "$INSPECT_CODE" = "401"
+          echo "Checking proxy /v1/auth/login invalid -> 401..."
+          LOGIN_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"email":"none@example.org","password":"WrongPassword123!"}' http://127.0.0.1:3000/v1/auth/login)"
+          echo "LOGIN_CODE=$LOGIN_CODE"
+          test "$LOGIN_CODE" = "401"
+          ! docker compose -f docker-compose.yml logs api | grep -q "Traceback"
+          echo "Runtime Compose smoke checks PASSED."
+          mkdir -p zap-reports
+          chmod 777 zap-reports
+          set +e
+          docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:3000 -J zap-web.json -r zap-web.html -I
+          ZAP_WEB_EXIT=$?
+          docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:8000 -J zap-api.json -r zap-api.html -I
+          ZAP_API_EXIT=$?
+          set -e
+          echo "ZAP_WEB_EXIT=$ZAP_WEB_EXIT ZAP_API_EXIT=$ZAP_API_EXIT"
+          # Exit code 3 (or >2) is a ZAP operational failure / interrupted scan — never mask it
+          if [ "$ZAP_WEB_EXIT" -ge 3 ] || [ "$ZAP_API_EXIT" -ge 3 ]; then
+            echo "ERROR: OWASP ZAP reported an operational failure (web=$ZAP_WEB_EXIT, api=$ZAP_API_EXIT)."
+            exit 1
+          fi
+          # Bounded authenticated OWASP ZAP active API scan against disposable CI-only stack & workspace
+          echo "Provisioning ephemeral CI-only workspace + API key for authenticated ZAP active API scan..."
+          CI_ZAP_PROP="zap-reports/zap-auth.prop"
+          docker compose -f docker-compose.yml exec -T api python - <<'PY' > "$CI_ZAP_PROP"
+          import uuid
+          from core.database import SessionLocal
+          from core.security import generate_api_key
+          from models.entities import ApiKey, Workspace
+          from services.policy_service import create_default_policy
+          db = SessionLocal()
+          try:
+              ws = Workspace(name="CI ZAP Ephemeral", slug=f"ci-zap-{uuid.uuid4().hex[:8]}", raw_capture_enabled=False)
+              db.add(ws)
+              db.flush()
+              create_default_policy(db, ws.id)
+              raw_key, key_prefix, key_hash = generate_api_key()
+              ak = ApiKey(
+                  workspace_id=ws.id,
+                  name="ci-zap-active-key",
+                  key_prefix=key_prefix,
+                  key_hash=key_hash,
+                  scopes=["inspect:run", "playground:run", "events:read", "analytics:read"],
+              )
+              db.add(ak)
+              db.commit()
+              print("replacer.full_list(0).description=ci-auth")
+              print("replacer.full_list(0).enabled=true")
+              print("replacer.full_list(0).matchtype=REQ_HEADER")
+              print("replacer.full_list(0).matchstr=X-API-Key")
+              print(f"replacer.full_list(0).replacement={raw_key}")
+          finally:
+              db.close()
+          PY
+          chmod 644 "$CI_ZAP_PROP"
+          # Verify the disposable CI key actually authenticates against the API (without printing the key)
+          CI_KEY_CHECK="$(grep '^replacer.full_list(0).replacement=' "$CI_ZAP_PROP" | cut -d= -f2-)"
+          AUTH_PROBE_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-Key: $CI_KEY_CHECK" -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8000/v1/inspect/input)"
+          unset CI_KEY_CHECK
+          echo "ZAP_AUTH_PROBE_CODE=$AUTH_PROBE_CODE"
+          test "$AUTH_PROBE_CODE" = "200"
+          set +e
+          docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py -t http://127.0.0.1:8000/openapi.json -f openapi \
+            -z "-configfile /zap/wrk/zap-auth.prop" \
+            -J zap-api-active.json -r zap-api-active.html -I
+          ZAP_ACTIVE_EXIT=$?
+          set -e
+          # Always remove ephemeral auth config immediately so secrets are never uploaded in artifacts
+          rm -f "$CI_ZAP_PROP"
+          echo "ZAP_API_ACTIVE_EXIT=$ZAP_ACTIVE_EXIT"
+          if [ "$ZAP_ACTIVE_EXIT" -ge 3 ]; then
+            echo "ERROR: OWASP ZAP authenticated active API scan failed operationally (exit=$ZAP_ACTIVE_EXIT)."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, pathlib, sys
+          high_total = 0
+          for label, p in (
+              ("WEB_PASSIVE", "zap-reports/zap-web.json"),
+              ("API_PASSIVE", "zap-reports/zap-api.json"),
+              ("API_AUTH_ACTIVE", "zap-reports/zap-api-active.json"),
+          ):
+              path = pathlib.Path(p)
+              if not path.is_file() or path.stat().st_size == 0:
+                  print(f"ERROR: missing or empty ZAP report: {p}")
+                  sys.exit(1)
+              d = json.loads(path.read_text(encoding="utf-8"))
+              alerts = [a for s in d.get("site", []) for a in s.get("alerts", [])]
+              by_risk = {}
+              for a in alerts:
+                  r = a.get("riskdesc", "Unknown").split(" ")[0]
+                  by_risk[r] = by_risk.get(r, 0) + 1
+                  if str(a.get("riskcode")) == "3":
+                      high_total += 1
+              print(f"=== ZAP {label}: {len(alerts)} alerts | {by_risk} ===")
+              for a in alerts:
+                  print("  ", a.get("riskdesc"), "|", a.get("alert"))
+          if high_total > 0:
+              print(f"ERROR: {high_total} HIGH-risk OWASP ZAP alert(s) found.")
+              sys.exit(1)
+          PY
+      - name: Upload OWASP ZAP baseline and authenticated active reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: zap-security-reports
+          path: |
+            zap-reports/*.json
+            zap-reports/*.html
+          retention-days: 30
       - name: Generate CycloneDX SBOM (API image)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-api:ci
           format: cyclonedx
           output: sbom-api.cdx.json
       - name: Generate CycloneDX SBOM (Web image)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: llm-guard-web:ci
           format: cyclonedx
           output: sbom-web.cdx.json
       - name: Upload SBOM artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: llm-guard-sboms
           path: |
@@ -163,10 +376,10 @@ jobs:
   security-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Gitleaks secret scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

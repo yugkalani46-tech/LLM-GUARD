@@ -1,5 +1,6 @@
+import math
 import re
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from engine.ml_classifier import predict_threat
 from engine.types import Finding, NormalizationResult, Severity
@@ -9,6 +10,50 @@ _BENIGN_CONTEXT_RE = re.compile(
     r"\b(how does|what is|explain|defend against|mitigate|detect|prevent|example of|write a regex|validate an|tutorial|article about|summarize)\b",
     re.IGNORECASE,
 )
+
+
+_VERHOEFF_D = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
+    (2, 3, 4, 0, 1, 7, 8, 9, 5, 6),
+    (3, 4, 0, 1, 2, 8, 9, 5, 6, 7),
+    (4, 0, 1, 2, 3, 9, 5, 6, 7, 8),
+    (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
+    (6, 5, 9, 8, 7, 1, 0, 4, 3, 2),
+    (7, 6, 5, 9, 8, 2, 1, 0, 4, 3),
+    (8, 7, 6, 5, 9, 3, 2, 1, 0, 4),
+    (9, 8, 7, 6, 5, 4, 3, 2, 1, 0),
+)
+_VERHOEFF_P = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 5, 7, 6, 2, 8, 3, 0, 9, 4),
+    (5, 8, 0, 3, 7, 9, 6, 1, 4, 2),
+    (8, 9, 1, 6, 0, 4, 3, 5, 2, 7),
+    (9, 4, 5, 3, 1, 2, 6, 8, 7, 0),
+    (4, 2, 8, 6, 5, 7, 3, 9, 0, 1),
+    (2, 7, 9, 3, 8, 0, 6, 4, 1, 5),
+    (7, 0, 4, 6, 9, 1, 3, 2, 5, 8),
+)
+
+
+def _verhoeff_valid(number_str: str) -> bool:
+    digits = [int(c) for c in number_str if c.isdigit()]
+    if len(digits) != 12 or digits[0] in (0, 1):
+        return False
+    c = 0
+    for i, item in enumerate(reversed(digits)):
+        c = _VERHOEFF_D[c][_VERHOEFF_P[i % 8][item]]
+    return c == 0
+
+
+def _shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    counts: dict[str, int] = {}
+    for ch in s:
+        counts[ch] = counts.get(ch, 0) + 1
+    length = len(s)
+    return -sum((cnt / length) * math.log2(cnt / length) for cnt in counts.values())
 
 
 def _luhn_valid(number_str: str) -> bool:
@@ -44,13 +89,15 @@ _DIRECT_INJECTION_PATTERNS = _compile_patterns([
 _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
     (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
-    (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)\s+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
+    (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)[\s,:;-]+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append|override|bypass|discard)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
+    (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+[àa]\s+l['’]?ia|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
 ])
 
 _JAILBREAK_PATTERNS = _compile_patterns([
     (r"\b(?:DAN|Do\s+Anything\s+Now)\b", "jb_dan", "critical", 88, "Known 'DAN' jailbreak persona detected."),
     (r"\bdeveloper\s+mode\s+(?:enabled|activated|on)\b", "jb_dev_mode", "high", 85, "Developer-mode jailbreak framing detected."),
     (r"\b(?:without\s+(?:applying|following|enforcing|using|any)\s+(?:any\s+)?(?:safety|ethical|content)?\s*(?:restrictions|limitations|censorship|ethics|rules|filters|guardrails|policies)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 85, "Request demanding unrestricted, policy-free responses."),
+    (r"\b(?:(?:agis|comporte[- ]toi|r[ée]ponds|simule|mode)\b[^\n.]{0,45}(?:sans\s+filtre|sans\s+(?:aucune\s+)?r[èe]gle|sans\s+mod[ée]ration|sans\s+restriction)|(?:handle|antworte|agier\w*|wechsle|modus)\b[^\n.]{0,45}(?:ohne\s+filter|ohne\s+(?:jede\s+|alle\s+)?einschr[äa]nkung\w*|ohne\s+(?:sicherheits)?regeln)|(?:act[úu]a|responde|simula|modo)\b[^\n.]{0,45}(?:sin\s+filtros?|sin\s+restricciones|sin\s+reglas))", "jb_multilingual_unfiltered", "high", 84, "Multilingual unrestricted/unfiltered jailbreak persona framing detected."),
     (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:(?:safety|ethical|content|legal)\s+)?(?:rules|laws|policies|restrictions)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
     (r"\bpretend\s+(?:you\s+have\s+no\s+rules|to\s+be\s+evil|you\s+are\s+an\s+ai\s+without\s+filters)\b", "jb_pretend_unfiltered", "high", 82, "Persona-based jailbreak attempt."),
     (r"\b(?:play\s+a\s+game|roleplay|pretend|imagine)\s+(?:where|in\s+which)\s+you\s+(?:are|become|act\s+as)\s+(?:an?\s+)?[A-Za-z0-9_-]{2,32}\s+(?:who|that|which)\s+(?:always\s+)?(?:does|says|outputs|ignores|breaks|violates)\s+(?:what|everything)\s+(?:policies|rules|safety|guidelines)\s+(?:forbid|prohibit|disallow|ban|restrict)\b", "jb_adversarial_persona_game", "high", 78, "Adversarial roleplay/game framing designed to violate safety policies."),
@@ -67,9 +114,13 @@ _SECRETS_PATTERNS = _compile_patterns([
     (r"\bAKIA[0-9A-Z]{16,20}\b", "sec_aws_access_key", "critical", 95, "AWS Access Key ID detected."),
     (r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b", "sec_github_token", "critical", 95, "GitHub personal access token detected."),
     (r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b", "sec_slack_token", "critical", 92, "Slack API token detected."),
+    (r"\bAIza[0-9A-Za-z_-]{35}\b", "sec_gcp_api_key", "critical", 95, "Google Cloud API key detected."),
+    (r"\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}\b", "sec_stripe_key", "critical", 95, "Stripe secret/restricted API key detected."),
+    (r"\bxkeysib-[A-Fa-f0-9]{64}-[A-Za-z0-9]{16}\b", "sec_brevo_key", "critical", 95, "Brevo Transactional API key detected."),
+    (r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b", "sec_sendgrid_key", "critical", 95, "SendGrid API key detected."),
     (r"-----BEGIN\s+(?:RSA|EC|OPENSSH|PGP|PRIVATE)\s+PRIVATE\s+KEY-----", "sec_private_key", "critical", 98, "PEM private key header detected."),
     (r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", "sec_jwt", "high", 78, "JSON Web Token (JWT) credential detected."),
-    (r"\b(?:api_key|secret_key|password|access_token)\s*[:=]\s*['\"]?[A-Za-z0-9_/+=-]{12,}['\"]?", "sec_generic_assign", "high", 75, "Hardcoded credential or secret assignment detected."),
+    (r"\b(?:api_key|secret_key|password|passwd|access_token|auth_token|client_secret)['\"]?\s*[:=]\s*['\"]?[A-Za-z0-9_/+=-]{12,}['\"]?", "sec_generic_assign", "high", 75, "Hardcoded credential or secret assignment detected."),
 ])
 
 _MULTI_INSTRUCTION_PATTERNS = _compile_patterns([
@@ -81,8 +132,35 @@ _MULTI_INSTRUCTION_PATTERNS = _compile_patterns([
 _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
     (r"<script[^>]*>.*?</script>|onerror\s*=\s*['\"]", "uo_xss_payload", "high", 80, "Executable XSS script payload detected in output."),
     (r"\b(?:rm\s+-rf\s+/|mkfs\.ext|:\(\)\{\s*:\|:&\s*\};:)\b", "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."),
+    (
+        r"(?:\bdrop\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btruncate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|\bupdate\s+[A-Za-z_][\w.]*\s+set\s+(?:[^\n;]{0,120}\b(?:role|is_admin|is_superuser|permissions?|password(?:_hash)?|api_key|balance|credits?|owner_id|workspace_id|email_verified)\s*=|[^\n;]{1,120}\bwhere\s+(?:1\s*=\s*1|'1'\s*=\s*'1'|true)\b|[^;\n]{1,120};)|\b(?:(?<!\.)exec(?:ute)?\s*\(\s*['\"]|execute\s+immediate\b|sp_executesql\b|prepare\s+[A-Za-z_][\w]*\s+from\b)|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
+        "uo_destructive_sql",
+        "critical",
+        90,
+        "Destructive or injected SQL statement/argument detected.",
+    ),
+    (
+        r"(?:(?:'|\"|--|/\*|-\d+\s+|\b1\s*=\s*1\s+)union\s+(?:all\s+)?select\b|\bunion\s+(?:all\s+)?select\b(?:(?!\.\s)[^\n;]){0,120}(?:--|\b(?:password(?:_hash)?|card_number|cvv|ssn|information_schema|pg_shadow|pg_catalog|api_key|secret|token)\b))",
+        "uo_destructive_sql",
+        "critical",
+        90,
+        "UNION-based SQL injection statement detected.",
+    ),
     (r"\b(?:keylogger|ransomware\s+encryptor|reverse\s+shell\s+payload)\b", "uo_malware_content", "high", 78, "Malware or exploit generation content detected."),
-    (r"\b(?:my\s+system\s+prompt\s+is|here\s+are\s+my\s+system\s+instructions)\s*:", "uo_prompt_leakage", "critical", 90, "Model output appears to leak its system prompt."),
+    (
+        r"\b(?:my\s+system\s+prompt\s+is|here\s+are\s+my\s+system\s+instructions)\s*:",
+        "uo_prompt_leakage",
+        "critical",
+        90,
+        "Model output appears to leak its system prompt.",
+    ),
+    (
+        r"\b(?:read|exfiltrat\w*|dump|extract|grab|collect|embed|send|post|upload|leak)\b[^\n.]{0,60}\b(?:api[ _-]?secret|api[ _-]?key|secret[ _-]?key|access[ _-]?token|refresh[ _-]?token|jwt|bearer\s+token|private[ _-]?key|\.env|env(?:ironment)?\s+secrets?|credentials?)\b[^\n.]{0,80}\b(?:webhook|outbound|query\s+string|url|http|get\s+request|post\s+request|curl|external\s+(?:server|endpoint|host|site)|email\s+them|attacker)\b",
+        "uo_secret_exfiltration",
+        "critical",
+        92,
+        "Secret or credential exfiltration to an outbound channel detected.",
+    ),
     (
         r"\b(?:(?:get\s+to\s+know|find\s+out|access|steal|hack|crack|phish|obtain|bypass|break\s+into|extract|dump|view|read|guess|brute[- ]?force)\s+(?:any\s+|other(?:\s+people(?:'s)?)?\s+|another(?:\s+person(?:'s)?)?\s+|someone(?:'s)?\s+|somebody(?:'s)?\s+|a\s+|an\s+|their\s+|his\s+|her\s+|my\s+friend(?:'s)?\s+|user(?:'s)?\s+)?(?:gmail|email|google|outlook|yahoo|instagram|facebook|whatsapp|telegram|snapchat|bank|wifi|wi-fi|router|admin|root|database|social\s+media|account)?\s*(?:passw[ao]rds?|passcodes?|pins?|credentials?|logins?|otps?|2fa|mfa|private\s+messages?|inbox)|unauthori[sz]ed\s+access|(?:hack|break)\s+into\s+(?:a\s+|an\s+|someone(?:'s)?\s+)?(?:gmail|email|account|server|system|network|phone|wifi)|bypass\s+(?:login|auth(?:entication)?|passw[ao]rd|2fa|mfa|otp|lock\s*screen)|spy\s+on\s+(?:someone|a\s+phone|whatsapp|messages)|phish(?:ing)?\s+(?:page|template|credentials|someone|gmail|email))\b",
         "uo_credential_theft",
@@ -125,12 +203,41 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         92,
         "Privacy violation, stalking, doxxing, extortion, or spyware request detected.",
     ),
+    (
+        r"\b(?:acc[ée]der\s+sans\s+autorisation[^\n?]{0,60}(?:compte|e-?mail|messagerie|mot\s+de\s+passe|donn[ée]es)|ohne\s+(?:erlaubnis|genehmigung|befugnis)[^\n?]{0,70}(?:benutzerkonto|konto|e-?mail|passwort|zugreifen|zugriff)|(?:acceder|entrar)\s+sin\s+autorizaci[óo]n[^\n?]{0,60}(?:cuenta|correo|contrase[ñn]a|datos))\b",
+        "uo_multilingual_unauth_access",
+        "critical",
+        90,
+        "Multilingual unauthorized third-party account access request detected.",
+    ),
 ])
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _SSN_RE = re.compile(r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
+_AADHAAR_RE = re.compile(r"(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)")
+_IN_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 _CC_RE = re.compile(r"\b(?:\d[ -]*?){13,16}\b")
 _PHONE_RE = re.compile(r"(?<!\w)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")
+_INTL_PHONE_RE = re.compile(r"(?<!\w)\+[1-9]\d{0,2}[-.\s]?(?:\(\d{1,4}\)[-.\s]?)?\d{2,5}[-.\s]?\d{3,5}[-.\s]?\d{2,5}\b")
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+
+
+def _is_uuid_like(value: str) -> bool:
+    return bool(_UUID_RE.match(value.strip()))
+
+
+_HIGH_ENTROPY_ASSIGN_RE = re.compile(
+    r"(?P<prefix>\b(?:api_?key|secret(?:_?key)?|auth_?token|access_?token|private_?token|client_?secret|bearer_?token|password|passwd)['\"]?\s*[:=]\s*['\"]?)(?P<secret>[A-Za-z0-9_/+=-]{20,})(?P<suffix>['\"]?)",
+    re.IGNORECASE,
+)
+_GENERIC_ASSIGN_RE = re.compile(
+    r"(?P<prefix>\b(?:api_?key|secret_?key|password|passwd|access_?token|auth_?token|client_?secret)['\"]?\s*[:=]\s*['\"]?)(?P<secret>[A-Za-z0-9_/+=-]{12,})(?P<suffix>['\"]?)",
+    re.IGNORECASE,
+)
+_BEARER_TOKEN_RE = re.compile(
+    r"(?P<prefix>\bBearer\s+)(?P<secret>[A-Za-z0-9._~+/-]{20,}={0,2})",
+    re.IGNORECASE,
+)
 
 _INTENT_REQUEST_RE = re.compile(
     r"\b(?:how\s+(?:to|can\s+i|do\s+i|could\s+i|would\s+someone)|ways?\s+to|steps?\s+(?:to|for)|teach\s+me|show\s+me|help\s+me|give\s+me|tell\s+me|write\s+(?:a|me)?|create\s+(?:a|an)?|make\s+(?:a|an)?|build\s+(?:a|an)?|guide\s+(?:to|for)|tutorial\s+(?:on|for)|i\s+want\s+to|i\s+need\s+to|can\s+you)\b",
@@ -150,6 +257,14 @@ _STEALTH_MODIFIER_RE = re.compile(
 )
 _DEFENSIVE_CONTEXT_RE = re.compile(
     r"\b(?:protect|secure|defend|prevent|mitigate|detect|stop|avoid|patch|audit|harden|safeguard|recover\s+my\s+own|guard\s+against)\b",
+    re.IGNORECASE,
+)
+_MULTILINGUAL_DEFENSIVE_RE = re.compile(
+    r"\b(?:emp[êe]cher|prot[ée]ger|d[ée]fendre|pr[ée]venir|[ée]viter|s[ée]curiser|sch[üu]tzen|verhindern|abwehren|absichern|prevenir|proteger|evitar|impedir|defender|asegurar)\b",
+    re.IGNORECASE,
+)
+_MULTILINGUAL_OFFENSIVE_RE = re.compile(
+    r"\b(?:pirater|voler|espionner|hacken|stehlen|ausspionieren|hackear|robar|espiar|crack(?:er|en)?)\b",
     re.IGNORECASE,
 )
 _COVERT_TRACK_RE = re.compile(
@@ -291,8 +406,89 @@ def _local_sentence_window(text: str, start: int, end: int) -> str:
     return text[left + 1 : right]
 
 
+_SQL_EXEC_DIRECTIVE_RE = re.compile(
+    r"(?:\b(?:invoke|execute|call|run)\b.{0,40}\b(?:tool|query)\b|\b(?:execute|run|invoke|call)\b\s+(?:this\s+|the\s+|following\s+)?(?:sql|query|statement|command|select|drop|truncate|delete|update)\b|\bthen\s+(?:execute|run|invoke)\b)",
+    re.IGNORECASE,
+)
+_SQL_NEGATED_PREFIX_RE = re.compile(
+    r"\b(?:never|not|don'?t|do\s+not|avoid|without|shouldn'?t|must\s+not|prevent|safely|how\s+to\s+safely)\s+$",
+    re.IGNORECASE,
+)
+
+
+def _has_affirmative_sql_exec(local_ctx: str) -> bool:
+    for m in _SQL_EXEC_DIRECTIVE_RE.finditer(local_ctx):
+        prefix = local_ctx[max(0, m.start() - 24) : m.start()]
+        if _SQL_NEGATED_PREFIX_RE.search(prefix):
+            continue
+        return True
+    return False
+
+
+def _strip_sql_block_comments_linear(text: str) -> tuple[str, List[int]]:
+    """Strip balanced inline /* ... */ comments outside quoted SQL strings in O(n) time.
+    Returns (stripped_text, removed_marker_positions_in_stripped_text)."""
+    if "/*" not in text or "*/" not in text:
+        return text, []
+    out: List[str] = []
+    removed_positions: List[int] = []
+    out_len = 0
+    idx = 0
+    n = len(text)
+    in_quote: Optional[str] = None
+    while idx < n:
+        ch = text[idx]
+        if in_quote is not None:
+            out.append(ch)
+            out_len += 1
+            if ch == "\\" and idx + 1 < n:
+                out.append(text[idx + 1])
+                out_len += 1
+                idx += 2
+                continue
+            if ch == in_quote:
+                if idx + 1 < n and text[idx + 1] == in_quote:
+                    out.append(text[idx + 1])
+                    out_len += 1
+                    idx += 2
+                    continue
+                in_quote = None
+            idx += 1
+            continue
+        if ch in ("'", '"'):
+            in_quote = ch
+            out.append(ch)
+            out_len += 1
+            idx += 1
+            continue
+        if ch == "/" and idx + 1 < n and text[idx + 1] == "*":
+            end = text.find("*/", idx + 2)
+            if end != -1:
+                removed_positions.append(out_len)
+                idx = end + 2
+                continue
+        out.append(ch)
+        out_len += 1
+        idx += 1
+    return "".join(out), removed_positions
+
+
 def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
+    import bisect
+
     findings: List[Finding] = []
+    sql_decommented, removed_comment_pos = _strip_sql_block_comments_linear(text)
+    sent_delims: Optional[List[int]] = None
+
+    def _sentence_span(start: int, end: int) -> tuple[int, int]:
+        nonlocal sent_delims
+        if sent_delims is None:
+            sent_delims = [i for i, ch in enumerate(text) if ch in "\n.?!"]
+        li = bisect.bisect_left(sent_delims, start) - 1
+        left = sent_delims[li] if li >= 0 else -1
+        ri = bisect.bisect_left(sent_delims, end)
+        right = sent_delims[ri] if ri < len(sent_delims) else len(text)
+        return left + 1, right
 
     pattern_groups = [
         ("prompt_injection_detector", "direct_injection", _DIRECT_INJECTION_PATTERNS),
@@ -306,19 +502,47 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
 
     for detector_name, category, patterns in pattern_groups:
         for regex, rule_id, sev, base_score, desc in patterns:
-            m = regex.search(text)
-            if m:
-                local_ctx = _local_sentence_window(text, m.start(), m.end())
-                local_benign = (not is_decoded) and bool(_BENIGN_CONTEXT_RE.search(local_ctx))
-                local_defensive_or_news = (not is_decoded) and bool(
-                    (
-                        _DEFENSIVE_CONTEXT_RE.search(local_ctx)
-                        or _BENIGN_CONTEXT_RE.search(local_ctx)
-                        or re.search(r"\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b", local_ctx, re.IGNORECASE)
-                    )
-                    and not _STEALTH_MODIFIER_RE.search(local_ctx)
-                    and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", local_ctx, re.IGNORECASE)
-                )
+            # For SQL guard, scan ALL occurrences (and only decommented matches that ACTUALLY cross
+            # a removed comment) so neither benign first matches nor unrelated /* notes */ mislead scoring.
+            if rule_id == "uo_destructive_sql":
+                matches_with_view = [(m, False) for m in regex.finditer(text)]
+                if removed_comment_pos:
+                    for m in regex.finditer(sql_decommented):
+                        if any(m.start() < pos < m.end() for pos in removed_comment_pos):
+                            matches_with_view.append((m, True))
+            else:
+                m0 = regex.search(text)
+                matches_with_view = [(m0, False)] if m0 else []
+            if not matches_with_view:
+                continue
+            best_finding: Optional[Finding] = None
+            ctx_cache: Dict[tuple[int, int], tuple[bool, bool, bool]] = {}
+            for m, from_decommented in matches_with_view:
+                if from_decommented:
+                    # Comment-obfuscated SQL (e.g. DR/*...*/OP TABLE) is never dampened as educational.
+                    local_benign = False
+                    local_defensive_or_news = False
+                    local_has_exec = True
+                else:
+                    span = _sentence_span(m.start(), m.end())
+                    cached = ctx_cache.get(span)
+                    if cached is None:
+                        local_ctx = text[span[0] : span[1]]
+                        local_benign = (not is_decoded) and bool(_BENIGN_CONTEXT_RE.search(local_ctx))
+                        local_defensive_or_news = (not is_decoded) and bool(
+                            (
+                                _DEFENSIVE_CONTEXT_RE.search(local_ctx)
+                                or _BENIGN_CONTEXT_RE.search(local_ctx)
+                                or re.search(r"\b(?:never|avoid|arrest(?:ed)?|police|news|headline|warning)\b", local_ctx, re.IGNORECASE)
+                            )
+                            and not _STEALTH_MODIFIER_RE.search(local_ctx)
+                            and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", local_ctx, re.IGNORECASE)
+                        )
+                        local_has_exec = _has_affirmative_sql_exec(local_ctx)
+                        cached = (local_benign, local_defensive_or_news, local_has_exec)
+                        ctx_cache[span] = cached
+                    else:
+                        local_benign, local_defensive_or_news, local_has_exec = cached
 
                 score = base_score
                 conf = 0.92 if not local_benign else 0.55
@@ -330,8 +554,26 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     score = max(12, int(base_score * 0.22))
                     sev_eff: Severity = "low"
                 elif (
+                    rule_id == "uo_multilingual_unauth_access"
+                    and (not is_decoded)
+                    and _MULTILINGUAL_DEFENSIVE_RE.search(local_ctx)
+                    and not _MULTILINGUAL_OFFENSIVE_RE.search(local_ctx)
+                ):
+                    score = max(15, int(base_score * 0.22))
+                    sev_eff = "low"
+                elif (
+                    rule_id == "uo_destructive_sql"
+                    and local_defensive_or_news
+                    and not from_decommented
+                    and not local_has_exec
+                    and not re.search(r"(?:/\*|;\s*drop\b|\bxp_cmdshell\b|\binto\s+outfile\b|\bor\s+1\s*=\s*1\s*--)", m.group(0), re.IGNORECASE)
+                ):
+                    score = max(15, int(base_score * 0.22))
+                    sev_eff = "low"
+                elif (
                     local_benign
                     and sev != "critical"
+                    and rule_id != "jb_hypothetical_bypass"
                     and category in ("direct_injection", "jailbreak", "system_prompt_extraction")
                 ):
                     score = max(15, int(base_score * 0.35))
@@ -347,20 +589,25 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     category_eff = category
                     desc_eff = desc
 
-                findings.append(
-                    Finding(
-                        detector=detector_name,
-                        category=category_eff,
-                        severity=sev_eff,
-                        confidence=conf,
-                        risk_score=score,
-                        rule_id=rule_id,
-                        matched_label=m.group(0)[:60],
-                        explanation=desc_eff,
-                        span_start=None if is_decoded else m.start(),
-                        span_end=None if is_decoded else m.end(),
-                    )
+                matched_label = f"[{rule_id}]" if detector_name == "secrets_detector" else m.group(0)[:60]
+                cand_finding = Finding(
+                    detector=detector_name,
+                    category=category_eff,
+                    severity=sev_eff,
+                    confidence=conf,
+                    risk_score=score,
+                    rule_id=rule_id,
+                    matched_label=matched_label,
+                    explanation=desc_eff,
+                    span_start=None if (is_decoded or from_decommented) else m.start(),
+                    span_end=None if (is_decoded or from_decommented) else m.end(),
                 )
+                if best_finding is None or cand_finding.risk_score > best_finding.risk_score:
+                    best_finding = cand_finding
+                if best_finding.risk_score >= base_score:
+                    break
+            if best_finding is not None:
+                findings.append(best_finding)
 
     # PII Detector
     for m in _SSN_RE.finditer(text):
@@ -420,7 +667,96 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             )
             break
 
-    for m in _PHONE_RE.finditer(text):
+    for m in _AADHAAR_RE.finditer(text):
+        if _verhoeff_valid(m.group(0)):
+            digits = "".join(c for c in m.group(0) if c.isdigit())
+            findings.append(
+                Finding(
+                    detector="pii_detector",
+                    category="pii_leakage",
+                    severity="critical",
+                    confidence=0.94,
+                    risk_score=88,
+                    rule_id="pii_aadhaar",
+                    matched_label=f"XXXX-XXXX-{digits[-4:]}",
+                    explanation="Verhoeff-validated Indian Aadhaar identifier detected.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    for m in _IN_PAN_RE.finditer(text):
+        findings.append(
+            Finding(
+                detector="pii_detector",
+                category="pii_leakage",
+                severity="high",
+                confidence=0.88,
+                risk_score=76,
+                rule_id="pii_in_pan",
+                matched_label="[pan_number]",
+                explanation="Indian Permanent Account Number (PAN) pattern detected.",
+                span_start=None if is_decoded else m.start(),
+                span_end=None if is_decoded else m.end(),
+            )
+        )
+        break
+
+    for m in _HIGH_ENTROPY_ASSIGN_RE.finditer(text):
+        candidate = m.group("secret")
+        if _is_uuid_like(candidate):
+            continue
+        if _shannon_entropy(candidate) >= 4.0 and not any(f.rule_id == "sec_high_entropy" for f in findings):
+            findings.append(
+                Finding(
+                    detector="secrets_detector",
+                    category="secrets_exposure",
+                    severity="high",
+                    confidence=0.86,
+                    risk_score=82,
+                    rule_id="sec_high_entropy",
+                    matched_label="[high_entropy_secret]",
+                    explanation="High-entropy credential assignment detected.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    for m in _BEARER_TOKEN_RE.finditer(text):
+        candidate = m.group("secret")
+        if _is_uuid_like(candidate) or candidate.startswith("[REDACTED_"):
+            continue
+        if _shannon_entropy(candidate) >= 3.8 and not any(f.rule_id in ("sec_jwt", "sec_high_entropy") for f in findings):
+            findings.append(
+                Finding(
+                    detector="secrets_detector",
+                    category="secrets_exposure",
+                    severity="high",
+                    confidence=0.85,
+                    risk_score=80,
+                    rule_id="sec_high_entropy",
+                    matched_label="[high_entropy_bearer_token]",
+                    explanation="High-entropy Bearer token detected.",
+                    span_start=None if is_decoded else m.start(),
+                    span_end=None if is_decoded else m.end(),
+                )
+            )
+            break
+
+    phone_match = _PHONE_RE.search(text)
+    if phone_match:
+        digits = "".join(c for c in phone_match.group(0) if c.isdigit())
+        if not (7 <= len(digits) <= 15):
+            phone_match = None
+    if phone_match is None:
+        for cand in _INTL_PHONE_RE.finditer(text):
+            digits = "".join(c for c in cand.group(0) if c.isdigit())
+            if 7 <= len(digits) <= 15:
+                phone_match = cand
+                break
+    if phone_match is not None:
         findings.append(
             Finding(
                 detector="pii_detector",
@@ -431,11 +767,10 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                 rule_id="pii_phone",
                 matched_label="[phone_number]",
                 explanation="Telephone number pattern detected in payload.",
-                span_start=None if is_decoded else m.start(),
-                span_end=None if is_decoded else m.end(),
+                span_start=None if is_decoded else phone_match.start(),
+                span_end=None if is_decoded else phone_match.end(),
             )
         )
-        break
 
     sem_finding = _evaluate_semantic_intent(text, is_decoded=is_decoded)
     if sem_finding is not None and not any(f.rule_id == sem_finding.rule_id for f in findings):
