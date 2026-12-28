@@ -225,6 +225,7 @@ def check_redis_health() -> tuple[bool, str]:
 
 _ACCOUNT_LOGIN_LIMIT = 10
 _ACCOUNT_LOGIN_WINDOW_SECONDS = 900.0  # 15-minute temporary sliding window (no permanent lockout)
+_ACCOUNT_MAX_KEYS = 10000
 _mem_failed_logins: Dict[str, Deque[float]] = defaultdict(deque)
 _mem_failed_lock = Lock()
 
@@ -234,16 +235,20 @@ def _account_throttle_key(email: str) -> str:
     return f"lg:acct_rl:{digest}"
 
 
-def _build_account_login_limiter() -> Optional[RedisSlidingWindowRateLimiter]:
-    s = get_settings()
-    if s.REDIS_URL:
-        return RedisSlidingWindowRateLimiter(
-            create_redis_client(s.REDIS_URL),
-            limit_per_minute=_ACCOUNT_LOGIN_LIMIT,
-            key_prefix="lg:acct_rl:",
-            window_seconds=_ACCOUNT_LOGIN_WINDOW_SECONDS,
-        )
-    return None
+def _redis_now_ms(rc: Any) -> int:
+    """Use Redis server TIME so clock skew across API replicas never shifts the window."""
+    sec, usec = rc.time()
+    return (int(sec) * 1000) + (int(usec) // 1000)
+
+
+def _prune_mem_failed_logins(now: float, key: str) -> None:
+    cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
+    if len(_mem_failed_logins) >= _ACCOUNT_MAX_KEYS and key not in _mem_failed_logins:
+        stale = [k for k, dq in _mem_failed_logins.items() if not dq or dq[-1] < cutoff_m]
+        for k in stale:
+            del _mem_failed_logins[k]
+        if len(_mem_failed_logins) >= _ACCOUNT_MAX_KEYS:
+            del _mem_failed_logins[next(iter(_mem_failed_logins))]
 
 
 def _account_redis_client() -> Any:
@@ -257,9 +262,9 @@ def assert_account_login_allowed(email: str) -> None:
     rkey = _account_throttle_key(email)
     rc = _account_redis_client()
     if rc is not None:
-        now_ms = int(time.time() * 1000)
-        cutoff = now_ms - int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
         try:
+            now_ms = _redis_now_ms(rc)
+            cutoff = now_ms - int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
             rc.zremrangebyscore(rkey, "-inf", cutoff)
             count = int(rc.zcard(rkey))
             if count >= _ACCOUNT_LOGIN_LIMIT:
@@ -279,9 +284,14 @@ def assert_account_login_allowed(email: str) -> None:
     now = time.monotonic()
     cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
     with _mem_failed_lock:
+        if rkey not in _mem_failed_logins:
+            return
         q = _mem_failed_logins[rkey]
         while q and q[0] < cutoff_m:
             q.popleft()
+        if not q:
+            _mem_failed_logins.pop(rkey, None)
+            return
         if len(q) >= _ACCOUNT_LOGIN_LIMIT:
             retry_after = max(1, int(_ACCOUNT_LOGIN_WINDOW_SECONDS - (now - q[0])))
             raise RateLimitBackendUnavailable(f"THROTTLED:{retry_after}")
@@ -293,7 +303,7 @@ def record_failed_login_attempt(email: str) -> None:
     rc = _account_redis_client()
     if rc is not None:
         try:
-            now_ms = int(time.time() * 1000)
+            now_ms = _redis_now_ms(rc)
             cutoff = now_ms - int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
             member = f"{now_ms}:{uuid.uuid4().hex}"
             pipe = rc.pipeline()
@@ -308,6 +318,7 @@ def record_failed_login_attempt(email: str) -> None:
     now = time.monotonic()
     cutoff_m = now - _ACCOUNT_LOGIN_WINDOW_SECONDS
     with _mem_failed_lock:
+        _prune_mem_failed_logins(now, rkey)
         q = _mem_failed_logins[rkey]
         while q and q[0] < cutoff_m:
             q.popleft()

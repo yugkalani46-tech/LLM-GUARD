@@ -219,6 +219,7 @@ def execute_benchmark_run(
     owns_session = db is None
     session = db or SessionLocal()
     wid = worker_id or _worker_name()
+    claimed_attempt: Optional[int] = None
     try:
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(seconds=lease_seconds)
@@ -249,6 +250,7 @@ def execute_benchmark_run(
             run.started_at = run.started_at or now
             run.attempts = (run.attempts or 0) + 1
             session.commit()
+        claimed_attempt = run.attempts
 
         cases = (
             session.query(BenchmarkCase)
@@ -405,8 +407,19 @@ def execute_benchmark_run(
     except Exception as exc:
         session.rollback()
         logger.error("Benchmark run %s failed: %s", run_id, type(exc).__name__)
-        run = session.query(BenchmarkRun).filter(BenchmarkRun.id == run_id).first()
-        if run and run.status != "completed":
+        # Re-acquire row lock and verify lease ownership + attempt identity before mutating state
+        run = (
+            session.query(BenchmarkRun)
+            .filter(BenchmarkRun.id == run_id)
+            .with_for_update(skip_locked=True)
+            .first()
+        )
+        if (
+            run
+            and run.status == "running"
+            and run.worker_id == wid
+            and (claimed_attempt is None or run.attempts == claimed_attempt)
+        ):
             now_err = datetime.now(timezone.utc)
             run.error_message = str(exc)[:500]
             run.locked_at = None
@@ -471,13 +484,18 @@ class BenchmarkWorkerLoop:
 
     def _run_forever(self) -> None:
         logger.info("Durable benchmark worker started (%s)", self.worker_id)
-        try:
-            recovered = recover_stale_runs()
-            if recovered:
-                logger.info("Recovered %s stale benchmark run(s)", recovered)
-        except Exception:
-            pass
+        last_recovery = 0.0
+        recovery_interval = 30.0
         while not self._stop_event.is_set():
+            now_mono = time.monotonic()
+            if now_mono - last_recovery >= recovery_interval:
+                try:
+                    recovered = recover_stale_runs()
+                    if recovered:
+                        logger.info("Recovered %s stale benchmark run(s)", recovered)
+                except Exception as exc:
+                    logger.error("Stale benchmark recovery error: %s", type(exc).__name__)
+                last_recovery = now_mono
             try:
                 run_id = claim_next_benchmark_run(worker_id=self.worker_id)
                 if run_id:

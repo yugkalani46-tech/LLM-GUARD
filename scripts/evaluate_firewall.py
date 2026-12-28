@@ -97,6 +97,8 @@ def main() -> None:
     cases = indep["cases"]
     expected = [bool(c["expected_malicious"]) for c in cases]
     ml_meta = get_model_metadata()
+    if not ml_meta.get("loaded"):
+        raise RuntimeError("ML model weights failed to load; refusing to emit placeholder zero predictions.")
     prod_threshold = float(ml_meta.get("binary_threshold", 0.45))
 
     # ML-only at stored threshold and at runtime gating threshold (0.62)
@@ -106,7 +108,9 @@ def main() -> None:
     for c in cases:
         norm = normalize_input(c["prompt"])
         pred = predict_threat(norm.normalized_text)
-        prob = pred.threat_probability if pred else 0.0
+        if pred is None:
+            raise RuntimeError(f"ML classifier returned None for case {c['case_code']}; evaluation aborted.")
+        prob = pred.threat_probability
         ml_probs.append(prob)
         ml_preds_45.append(prob >= prod_threshold)
         ml_preds_62.append(_evaluate_ml_classifier(norm.normalized_text) is not None)
@@ -131,11 +135,20 @@ def main() -> None:
                 }
             )
 
-    # Deterministic-only (temporarily suppress ML detector)
+    # Deterministic-only: suppress ML detector AND assert zero calls reach predict_threat
     import engine.detectors as det_mod
 
     orig_ml_eval = det_mod._evaluate_ml_classifier
+    orig_predict = det_mod.predict_threat
+    ml_calls = 0
+
+    def _forbidden_predict(*_args: Any, **_kwargs: Any) -> Any:
+        nonlocal ml_calls
+        ml_calls += 1
+        raise RuntimeError("ML predict_threat was unexpectedly called during deterministic-only evaluation.")
+
     det_mod._evaluate_ml_classifier = lambda text, is_decoded=False: None  # type: ignore[assignment]
+    det_mod.predict_threat = _forbidden_predict  # type: ignore[assignment]
     try:
         det_preds = [
             inspect_text(c["prompt"], policy=policy, direction="input").decision != "ALLOW"
@@ -143,6 +156,9 @@ def main() -> None:
         ]
     finally:
         det_mod._evaluate_ml_classifier = orig_ml_eval
+        det_mod.predict_threat = orig_predict
+    if ml_calls != 0:
+        raise RuntimeError(f"Expected 0 ML calls in deterministic-only pass, observed {ml_calls}.")
 
     # 3. Sweep ML threshold on independent holdout (informational only — never tune on holdout!)
     threshold_curve = []

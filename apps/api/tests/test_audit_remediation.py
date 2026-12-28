@@ -61,12 +61,12 @@ def test_durable_benchmark_worker_claim_recovery_and_completion():
     ctx = _create_user_and_login(client)
 
     with SessionLocal() as db:
-        ds = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == "quick_smoke_v1").first()
+        ds = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == "quick-smoke-v1").first()
         if not ds:
             from services.seed_service import seed_datasets
 
             seed_datasets(db)
-            ds = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == "quick_smoke_v1").first()
+            ds = db.query(BenchmarkDataset).filter(BenchmarkDataset.slug == "quick-smoke-v1").first()
         assert ds is not None
         ds_id = ds.id
 
