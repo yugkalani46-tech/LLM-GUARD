@@ -467,11 +467,27 @@ def test_provider_timeouts_redirects_retries_and_chunked_payload_limit(monkeypat
         def post(self, *a, **kw):
             return self._handler(*a, **kw)
 
+        def stream(self, _method, *a, **kw):
+            resp = self._handler(*a, **kw)
+
+            class _StreamCtx:
+                def __enter__(self_inner):
+                    return resp
+
+                def __exit__(self_inner, *_exc):
+                    return False
+
+            return _StreamCtx()
+
     # 1. Redirect blocked (302) -> 400 ssrf_redirect_blocked
     class FakeRedirect:
         status_code = 302
         is_redirect = True
         is_success = False
+        headers = {}
+
+        def iter_bytes(self):
+            return iter(())
 
     monkeypatch.setattr(openai_mod, "create_pinned_client", lambda **_kw: _FakePinnedClient(lambda *a, **kw: FakeRedirect()))
     with pytest.raises(AppError) as redir_exc:
@@ -496,12 +512,17 @@ def test_provider_timeouts_redirects_retries_and_chunked_payload_limit(monkeypat
         status_code = 503
         is_redirect = False
         is_success = False
+        headers = {}
         text = "unavailable"
+
+        def iter_bytes(self):
+            return iter((b"unavailable",))
 
     class Fake200:
         status_code = 200
         is_redirect = False
         is_success = True
+        headers = {}
 
         def json(self):
             return {
@@ -509,6 +530,10 @@ def test_provider_timeouts_redirects_retries_and_chunked_payload_limit(monkeypat
                 "choices": [{"message": {"content": "Recovered ok"}, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 2, "completion_tokens": 2, "total_tokens": 4},
             }
+
+        def iter_bytes(self):
+            import json as _json
+            return iter((_json.dumps(self.json()).encode("utf-8"),))
 
     def retry_then_ok(*_a, **_kw):
         calls["n"] += 1

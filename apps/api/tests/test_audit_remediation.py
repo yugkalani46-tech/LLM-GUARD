@@ -793,6 +793,7 @@ def test_enable_api_docs_config_and_bounded_upstream_response():
         EMAIL_PROVIDER="brevo",
         BREVO_API_KEY="xkeysib-test-only",
         BREVO_SENDER_EMAIL="noreply@example.org",
+        ALLOW_MOCK_PROVIDER=False,
     )
     prod_default = Settings(APP_ENV="production", **base_kw)
     prod_enabled = Settings(APP_ENV="production", ENABLE_API_DOCS=True, **base_kw)
