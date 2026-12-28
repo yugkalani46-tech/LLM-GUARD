@@ -81,6 +81,7 @@ services:
       BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-LLM GUARD}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
       ALLOW_MOCK_PROVIDER: "false"
     networks:
       - internal

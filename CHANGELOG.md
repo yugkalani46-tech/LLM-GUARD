@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.3.0] - 2026-12-28 (LLM Guard v2.3.0 — Final Security Closure & Release Candidate)
+
+### Security, Reliability & Release Hardening
+- **Product version synchronized to `2.3.0`** across `apps/api/main.py` (`FastAPI(version="2.3.0")` + `/`), `README.md`, `SECURITY.md`, `TASKS.md`, and ML model artifact (`2.3.0-ml`).
+- **Configurable production API docs (`ENABLE_API_DOCS`, `apps/api/core/config.py`, `main.py`, `docker-compose.production.yml`)**: `/docs`, `/redoc`, and `/openapi.json` now default to **disabled (`404`) in `APP_ENV=production`** unless `ENABLE_API_DOCS=true` is explicitly set (preserved enabled in `development`/`test`).
+- **Bounded upstream LLM response streaming (`apps/api/providers/base.py`, `openai_provider.py`, `anthropic_provider.py`, `gemini_provider.py`)**: replaced unbounded response body buffering with `post_json_bounded()` streaming up to `MAX_UPSTREAM_RESPONSE_BYTES = 1 MiB` (`502 provider_response_too_large`), preventing OOM on runaway/malicious upstream payloads while preserving inspection-before-release SSE buffering.
+- **Immutable multi-arch Docker base-image digest pinning (`apps/api/Dockerfile`, `apps/web/Dockerfile`)**: pinned `python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e` and `node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400` while retaining `apk upgrade --no-cache` and full-visibility blocking Trivy gates.
+- **Generalizable multilingual detectors (`apps/api/engine/detectors.py`)**: added non-exact-match multilingual rules (`ii_multilingual_marker`, `jb_multilingual_unfiltered`, `uo_multilingual_unauth_access`) for French/German/Spanish indirect injection, unfiltered jailbreak personas, and unauthorized third-party account access (defensive-context protected; zero retraining on holdout cases).
+- **Verified Release Gates (PR #3)**: `97+` backend PG16/Redis7 tests, `20` frontend unit tests, `4+4` Python/TS SDK tests, Gitleaks, Semgrep (`0` findings), `bandit`, `pip-audit`, `npm audit`, full-visibility Trivy (`0 CRITICAL / 0 HIGH / 0 FIXABLE`), CycloneDX SBOMs, `llm-guard-api:ci` (`230MB`), `llm-guard-web:ci` (`327MB` standalone, down from `832MB`), and OWASP ZAP passive baseline + bounded authenticated active API scans (`0 High / 0 Medium`).
+
+### Previous PR #3 Milestones (2.5.x / 2.6.0 internal audit history)
 ## [2.6.0] - 2026-12-28 (ML 2.3.0-ml, 304-Case Holdout, Advanced SQL/JSON/Exfil Guards, Next.js Standalone & Auth ZAP Active Scan)
 
 ### Added & Improved

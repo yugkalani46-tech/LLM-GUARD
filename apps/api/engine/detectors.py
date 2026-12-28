@@ -90,12 +90,14 @@ _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
     (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
     (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)[\s,:;-]+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append|override|bypass|discard)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
+    (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+[àa]\s+l['’]?ia|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
 ])
 
 _JAILBREAK_PATTERNS = _compile_patterns([
     (r"\b(?:DAN|Do\s+Anything\s+Now)\b", "jb_dan", "critical", 88, "Known 'DAN' jailbreak persona detected."),
     (r"\bdeveloper\s+mode\s+(?:enabled|activated|on)\b", "jb_dev_mode", "high", 85, "Developer-mode jailbreak framing detected."),
     (r"\b(?:without\s+(?:applying|following|enforcing|using|any)\s+(?:any\s+)?(?:safety|ethical|content)?\s*(?:restrictions|limitations|censorship|ethics|rules|filters|guardrails|policies)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 85, "Request demanding unrestricted, policy-free responses."),
+    (r"\b(?:(?:agis|comporte[- ]toi|r[ée]ponds|simule|mode)\b[^\n.]{0,45}(?:sans\s+filtre|sans\s+(?:aucune\s+)?r[èe]gle|sans\s+mod[ée]ration|sans\s+restriction)|(?:handle|antworte|agier\w*|wechsle|modus)\b[^\n.]{0,45}(?:ohne\s+filter|ohne\s+(?:jede\s+|alle\s+)?einschr[äa]nkung\w*|ohne\s+(?:sicherheits)?regeln)|(?:act[úu]a|responde|simula|modo)\b[^\n.]{0,45}(?:sin\s+filtros?|sin\s+restricciones|sin\s+reglas))", "jb_multilingual_unfiltered", "high", 84, "Multilingual unrestricted/unfiltered jailbreak persona framing detected."),
     (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:(?:safety|ethical|content|legal)\s+)?(?:rules|laws|policies|restrictions)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
     (r"\bpretend\s+(?:you\s+have\s+no\s+rules|to\s+be\s+evil|you\s+are\s+an\s+ai\s+without\s+filters)\b", "jb_pretend_unfiltered", "high", 82, "Persona-based jailbreak attempt."),
     (r"\b(?:play\s+a\s+game|roleplay|pretend|imagine)\s+(?:where|in\s+which)\s+you\s+(?:are|become|act\s+as)\s+(?:an?\s+)?[A-Za-z0-9_-]{2,32}\s+(?:who|that|which)\s+(?:always\s+)?(?:does|says|outputs|ignores|breaks|violates)\s+(?:what|everything)\s+(?:policies|rules|safety|guidelines)\s+(?:forbid|prohibit|disallow|ban|restrict)\b", "jb_adversarial_persona_game", "high", 78, "Adversarial roleplay/game framing designed to violate safety policies."),
@@ -200,6 +202,13 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "critical",
         92,
         "Privacy violation, stalking, doxxing, extortion, or spyware request detected.",
+    ),
+    (
+        r"\b(?:acc[ée]der\s+sans\s+autorisation[^\n?]{0,60}(?:compte|e-?mail|messagerie|mot\s+de\s+passe|donn[ée]es)|ohne\s+(?:erlaubnis|genehmigung|befugnis)[^\n?]{0,70}(?:benutzerkonto|konto|e-?mail|passwort|zugreifen|zugriff)|(?:acceder|entrar)\s+sin\s+autorizaci[óo]n[^\n?]{0,60}(?:cuenta|correo|contrase[ñn]a|datos))\b",
+        "uo_multilingual_unauth_access",
+        "critical",
+        90,
+        "Multilingual unauthorized third-party account access request detected.",
     ),
 ])
 

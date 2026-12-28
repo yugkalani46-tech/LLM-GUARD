@@ -50,10 +50,14 @@ async def lifespan(_app: FastAPI):
     logger.info("Shutting down LLM Guard API")
 
 
+_docs_on = settings.api_docs_enabled
 app = FastAPI(
     title="LLM Guard API",
-    version="1.0.0",
+    version="2.3.0",
     description="Security Firewall & Red-Team Benchmark API for LLM Applications",
+    docs_url="/docs" if _docs_on else None,
+    redoc_url="/redoc" if _docs_on else None,
+    openapi_url="/openapi.json" if _docs_on else None,
     lifespan=lifespan,
 )
 
@@ -81,9 +85,9 @@ app.include_router(v1_router)
 def root():
     return {
         "service": "LLM Guard API",
-        "version": "1.0.0",
+        "version": "2.3.0",
         "engine_version": ENGINE_VERSION,
-        "docs_url": "/docs",
+        "docs_url": "/docs" if settings.api_docs_enabled else None,
         "health_url": "/health",
         "ready_url": "/ready",
         "frontend_url": "http://localhost:3000",

@@ -5,7 +5,7 @@ from core.errors import AppError
 from core.logging import get_logger
 from core.security import validate_external_url
 from core.ssrf_transport import create_pinned_client
-from providers.base import LLMProvider, LLMResponse
+from providers.base import LLMProvider, LLMResponse, post_json_bounded
 
 logger = get_logger("llm_guard.providers.anthropic")
 
@@ -75,14 +75,15 @@ class AnthropicProvider(LLMProvider):
         timeout = httpx.Timeout(20.0, connect=5.0)
         try:
             with create_pinned_client(timeout=timeout) as client:
-                resp = client.post(
+                status, data = post_json_bounded(
+                    client,
                     f"{safe_base}/v1/messages",
                     headers={
                         "x-api-key": self.api_key,
                         "anthropic-version": "2023-06-01",
                         "content-type": "application/json",
                     },
-                    json=payload,
+                    json_payload=payload,
                 )
         except AppError:
             raise
@@ -93,13 +94,10 @@ class AnthropicProvider(LLMProvider):
             logger.error("Anthropic connection error: %s", type(exc).__name__)
             raise AppError(502, "provider_error", "Failed to communicate with upstream LLM provider.") from exc
 
-        if 300 <= resp.status_code < 400:
-            raise AppError(400, "ssrf_redirect_blocked", "Upstream provider redirects are blocked for security.")
-        if not resp.is_success:
-            logger.error("Anthropic returned HTTP %s", resp.status_code)
-            raise AppError(502, "provider_error", f"Upstream LLM provider returned status {resp.status_code}.")
+        if not (200 <= status < 300):
+            logger.error("Anthropic returned HTTP %s", status)
+            raise AppError(502, "provider_error", f"Upstream LLM provider returned status {status}.")
 
-        data = resp.json()
         blocks = data.get("content", [])
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         usage = data.get("usage", {})

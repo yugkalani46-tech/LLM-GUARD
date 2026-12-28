@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     MAX_REQUEST_BYTES: int = 131072  # 128 KB
+    ENABLE_API_DOCS: bool | None = None  # Defaults True in dev/test, False in production
     RATE_LIMIT_PER_MINUTE: int = 120
     LOGIN_RATE_LIMIT_PER_MINUTE: int = 10
     DEFAULT_FAIL_MODE: str = "closed"  # closed | open
@@ -125,6 +126,12 @@ class Settings(BaseSettings):
     @property
     def trusted_proxy_list(self) -> set[str]:
         return {ip.strip() for ip in self.TRUSTED_PROXY_IPS.split(",") if ip.strip()}
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        if self.ENABLE_API_DOCS is not None:
+            return bool(self.ENABLE_API_DOCS)
+        return self.APP_ENV != "production"
 
 
 @lru_cache
