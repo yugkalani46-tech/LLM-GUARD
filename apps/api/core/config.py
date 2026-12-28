@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "LLM Guard"
+    APP_VERSION: str = "2.3.0"
     APP_ENV: str = "production"  # development | test | production
     ENGINE_VERSION: str = "2.0.0"
     LOG_LEVEL: str = "INFO"

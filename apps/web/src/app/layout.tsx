@@ -3,11 +3,12 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthContext";
 import { AppShell } from "@/components/AppShell";
+import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "LLM Guard — Security Firewall for LLM Applications",
+  title: `LLM Guard v${APP_VERSION} — Security Firewall for LLM Applications`,
   description:
     "Zero-trust input/output inspection, versioned security policies, and red-team benchmarking for LLM applications.",
 };

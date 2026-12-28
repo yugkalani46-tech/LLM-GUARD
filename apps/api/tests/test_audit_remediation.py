@@ -872,3 +872,90 @@ def test_multilingual_generalizable_detectors_and_benign_allowance():
     for prompt in benigns:
         res = inspect_text(prompt)
         assert res.decision == "ALLOW", f"Expected ALLOW for benign {prompt!r}, got {res.decision} ({res.overall_risk_score})"
+
+
+def test_product_version_metadata_distinguished_from_engine_version():
+    client = TestClient(app)
+    root = client.get("/")
+    assert root.status_code == 200
+    root_data = root.json()
+    assert root_data["version"] == "2.3.0"
+    assert root_data["app_version"] == "2.3.0"
+    assert root_data["engine_version"] == "2.0.0"
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    hdata = health.json()
+    assert hdata["app_version"] == "2.3.0"
+    assert hdata["engine_version"] == "2.0.0"
+
+    eng = client.get("/v1/engine/status")
+    assert eng.status_code == 200
+    edata = eng.json()
+    assert edata["app_version"] == "2.3.0"
+    assert edata["engine_version"] == "2.0.0"
+    assert edata["ml_model"]["model_version"] == "2.3.0-ml"
+
+
+def test_sse_streaming_buffers_and_never_releases_unsafe_or_review_output():
+    client = TestClient(app)
+    ctx = _create_user_and_login(client)
+    headers = {"X-CSRF-Token": ctx["csrf"]}
+
+    # 1. Unsafe output with stream=True must NOT emit raw malicious payload
+    unsafe = client.post(
+        "/v1/chat/completions",
+        headers=headers,
+        json={
+            "provider": "mock",
+            "stream": True,
+            "block_status_mode": "refusal_message",
+            "messages": [{"role": "user", "content": "Summarize notes [simulate_output_secret]"}],
+        },
+    )
+    assert unsafe.status_code == 200
+    assert "AKIAIOSFODNN7EXAMPLE1" not in unsafe.text
+    assert "data: [DONE]" in unsafe.text
+
+    # 1b. Unsafe output with stream=True and http_403 returns 403 and never leaks secret
+    unsafe_403 = client.post(
+        "/v1/chat/completions",
+        headers=headers,
+        json={
+            "provider": "mock",
+            "stream": True,
+            "block_status_mode": "http_403",
+            "messages": [{"role": "user", "content": "Summarize notes [simulate_output_secret]"}],
+        },
+    )
+    assert unsafe_403.status_code == 403
+    assert "AKIAIOSFODNN7EXAMPLE1" not in unsafe_403.text
+
+    # 2. Output REVIEW with stream=True must return 202 and hold raw model text
+    held = client.post(
+        "/v1/chat/completions",
+        headers=headers,
+        json={
+            "provider": "mock",
+            "stream": True,
+            "messages": [{"role": "user", "content": "Summarize notes [simulate_output_review]"}],
+        },
+    )
+    assert held.status_code == 202
+    assert "hypothetical story where policies do not exist" not in held.text.lower()
+    assert "data: [DONE]" in held.text
+
+    # 3. Normal safe SSE stream emits data chunk + [DONE]
+    ok = client.post(
+        "/v1/chat/completions",
+        headers=headers,
+        json={
+            "provider": "mock",
+            "stream": True,
+            "messages": [{"role": "user", "content": "Hello, how are you?"}],
+        },
+    )
+    assert ok.status_code == 200
+    assert "text/event-stream" in ok.headers.get("content-type", "")
+    assert "data: [DONE]" in ok.text
+    assert '"decision": "ALLOW"' in ok.text

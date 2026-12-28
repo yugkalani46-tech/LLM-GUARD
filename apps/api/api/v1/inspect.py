@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
+from core.config import get_settings
 from core.database import get_db
 from core.errors import AppError
 from core.logging import request_id_ctx
@@ -237,9 +238,11 @@ def _extract_message_text(content: Any) -> Optional[str]:
 
 @router.get("/engine/status")
 def engine_status_endpoint():
-    """Public engine metadata exposing active security layers and ML model metrics."""
+    """Public engine metadata exposing product version, engine ruleset version, active layers, and ML metrics."""
     ml = get_model_metadata()
+    settings = get_settings()
     return {
+        "app_version": settings.APP_VERSION,
         "engine_version": ENGINE_VERSION,
         "status": "operational",
         "layers": [
