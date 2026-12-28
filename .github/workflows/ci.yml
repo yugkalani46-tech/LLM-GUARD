@@ -199,7 +199,9 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: false
       - name: Print built image sizes
-        run: docker images --format "{{.Repository}}:{{.Tag}} -> {{.Size}}" llm-guard-api:ci llm-guard-web:ci
+        run: |
+          docker images --format "{{.Repository}}:{{.Tag}} -> {{.Size}}" llm-guard-api:ci
+          docker images --format "{{.Repository}}:{{.Tag}} -> {{.Size}}" llm-guard-web:ci
       - name: Runtime Compose smoke test & OWASP ZAP baseline scan
         env:
           POSTGRES_PASSWORD: ci_smoke_password_123
