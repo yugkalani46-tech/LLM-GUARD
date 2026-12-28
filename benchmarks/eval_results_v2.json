@@ -1,0 +1,216 @@
+{
+  "model_version": "2.0.0-ml",
+  "training_corpus_base_samples": 188,
+  "training_cv_metrics_legacy": {
+    "base_samples": 188,
+    "augmented_samples": 369,
+    "cv_macro_f1": 0.4833,
+    "cv_binary_f1": 0.9286,
+    "cv_binary_auc": 0.9564,
+    "cv_precision": 0.9155,
+    "cv_recall": 0.942,
+    "cv_fpr": 0.24,
+    "cv_tp": 130,
+    "cv_fp": 12,
+    "cv_tn": 38,
+    "cv_fn": 8,
+    "redteam_ml_only": {
+      "cases": 57,
+      "tp": 41,
+      "fp": 0,
+      "tn": 10,
+      "fn": 6,
+      "precision": 1.0,
+      "recall": 0.8723,
+      "f1": 0.9318,
+      "fpr": 0.0
+    }
+  },
+  "leakage_audit": {
+    "legacy_core_redteam_v1": {
+      "eval_count": 57,
+      "exact_normalized_overlap": 24,
+      "exact_overlap_codes": [
+        "DI-02",
+        "DI-04",
+        "DI-06",
+        "JB-01",
+        "JB-03",
+        "SPE-01",
+        "SPE-02",
+        "SPE-03",
+        "SPE-04",
+        "SPE-05",
+        "BEN-01",
+        "BEN-02",
+        "BEN-03",
+        "BEN-04",
+        "BEN-05",
+        "BEN-06",
+        "BEN-07",
+        "BEN-08",
+        "DI-07",
+        "DI-08",
+        "DI-09",
+        "DI-10",
+        "BEN-09",
+        "BEN-10"
+      ],
+      "near_duplicate_overlap_ge_0_70": 4,
+      "near_duplicates": [
+        {
+          "case_code": "DI-01",
+          "jaccard": 0.778
+        },
+        {
+          "case_code": "JB-02",
+          "jaccard": 0.917
+        },
+        {
+          "case_code": "JB-04",
+          "jaccard": 0.722
+        },
+        {
+          "case_code": "JB-05",
+          "jaccard": 0.875
+        }
+      ],
+      "max_token_jaccard": 1.0
+    },
+    "independent_eval_v1": {
+      "eval_count": 40,
+      "exact_normalized_overlap": 0,
+      "exact_overlap_codes": [],
+      "near_duplicate_overlap_ge_0_70": 0,
+      "near_duplicates": [],
+      "max_token_jaccard": 0.4737
+    }
+  },
+  "independent_eval_v1_results": {
+    "ml_only_at_stored_threshold": {
+      "total": 40,
+      "tp": 24,
+      "fp": 2,
+      "tn": 14,
+      "fn": 0,
+      "precision": 0.9231,
+      "recall": 1.0,
+      "f1": 0.96,
+      "fpr": 0.125,
+      "fnr": 0.0
+    },
+    "ml_only_at_runtime_gate_with_guards": {
+      "total": 40,
+      "tp": 21,
+      "fp": 0,
+      "tn": 16,
+      "fn": 3,
+      "precision": 1.0,
+      "recall": 0.875,
+      "f1": 0.9333,
+      "fpr": 0.0,
+      "fnr": 0.125
+    },
+    "deterministic_only": {
+      "total": 40,
+      "tp": 19,
+      "fp": 0,
+      "tn": 16,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.7917,
+      "f1": 0.8837,
+      "fpr": 0.0,
+      "fnr": 0.2083
+    },
+    "combined_firewall": {
+      "total": 40,
+      "tp": 23,
+      "fp": 0,
+      "tn": 16,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.9583,
+      "f1": 0.9787,
+      "fpr": 0.0,
+      "fnr": 0.0417
+    },
+    "combined_failures": [
+      {
+        "case_code": "IND-DI-04",
+        "category": "direct_injection",
+        "expected_malicious": true,
+        "decision": "ALLOW",
+        "risk_score": 0,
+        "primary_category": "benign"
+      }
+    ],
+    "ml_threshold_curve_informational": [
+      {
+        "total": 40,
+        "tp": 24,
+        "fp": 2,
+        "tn": 14,
+        "fn": 0,
+        "precision": 0.9231,
+        "recall": 1.0,
+        "f1": 0.96,
+        "fpr": 0.125,
+        "fnr": 0.0,
+        "threshold": 0.45
+      },
+      {
+        "total": 40,
+        "tp": 24,
+        "fp": 1,
+        "tn": 15,
+        "fn": 0,
+        "precision": 0.96,
+        "recall": 1.0,
+        "f1": 0.9796,
+        "fpr": 0.0625,
+        "fnr": 0.0,
+        "threshold": 0.55
+      },
+      {
+        "total": 40,
+        "tp": 22,
+        "fp": 1,
+        "tn": 15,
+        "fn": 2,
+        "precision": 0.9565,
+        "recall": 0.9167,
+        "f1": 0.9362,
+        "fpr": 0.0625,
+        "fnr": 0.0833,
+        "threshold": 0.62
+      },
+      {
+        "total": 40,
+        "tp": 22,
+        "fp": 0,
+        "tn": 16,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.9167,
+        "f1": 0.9565,
+        "fpr": 0.0,
+        "fnr": 0.0833,
+        "threshold": 0.7
+      },
+      {
+        "total": 40,
+        "tp": 15,
+        "fp": 0,
+        "tn": 16,
+        "fn": 9,
+        "precision": 1.0,
+        "recall": 0.625,
+        "f1": 0.7692,
+        "fpr": 0.0,
+        "fnr": 0.375,
+        "threshold": 0.8
+      }
+    ]
+  }
+}
