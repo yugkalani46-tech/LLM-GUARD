@@ -1,0 +1,5 @@
+# Exact historical fingerprints for 3 fake synthetic literals already removed from HEAD in 047e6a3.
+# Never add real credentials here.
+3562e4f660a9ac2ceedc66fc3ff69011e4f0805e:.github/workflows/ci.yml:generic-api-key:197
+3562e4f660a9ac2ceedc66fc3ff69011e4f0805e:apps/api/tests/test_audit_remediation.py:generic-api-key:252
+3562e4f660a9ac2ceedc66fc3ff69011e4f0805e:apps/api/tests/test_audit_remediation.py:generic-api-key:254
