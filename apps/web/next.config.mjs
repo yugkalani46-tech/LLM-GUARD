@@ -16,7 +16,10 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  outputFileTracingRoot: path.join(__dirname, "../../"),
+  output: "standalone",
+  outputFileTracingRoot: process.env.NEXT_TRACING_ROOT
+    ? path.resolve(process.env.NEXT_TRACING_ROOT)
+    : path.join(__dirname, "../../"),
   async headers() {
     return [
       {

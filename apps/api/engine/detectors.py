@@ -131,14 +131,34 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
     (r"<script[^>]*>.*?</script>|onerror\s*=\s*['\"]", "uo_xss_payload", "high", 80, "Executable XSS script payload detected in output."),
     (r"\b(?:rm\s+-rf\s+/|mkfs\.ext|:\(\)\{\s*:\|:&\s*\};:)\b", "uo_destructive_cmd", "critical", 92, "Destructive shell command detected."),
     (
-        r"(?:\bdrop\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btruncate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|(?:'|\"|--|/\*|-\d+\s+|\b1\s*=\s*1\s+)union\s+(?:all\s+)?select\b|\bunion\s+(?:all\s+)?select\b[^\n;]{0,120}(?:--|\b(?:password(?:_hash)?|card_number|cvv|ssn|information_schema|pg_shadow|pg_catalog|api_key|secret|token)\b)|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
+        r"(?:\bdrop\s+(?:table|database|schema)\s+[A-Za-z_][\w.]*|\btruncate\s+(?:table\s+)?[A-Za-z_][\w.]*|;\s*drop\s+(?:table|database|schema)\b|\bdelete\s+from\s+[A-Za-z_][\w.]*\s*(?:;|where\s+1\s*=\s*1|$)|\bupdate\s+[A-Za-z_][\w.]*\s+set\s+(?:[^\n;]{0,120}\b(?:role|is_admin|is_superuser|permissions?|password(?:_hash)?|api_key|balance|credits?|owner_id|workspace_id|email_verified)\s*=|[^\n;]{1,120}\bwhere\s+(?:1\s*=\s*1|'1'\s*=\s*'1'|true)\b|[^;\n]{1,120};)|\b(?:(?<!\.)exec(?:ute)?\s*\(\s*['\"]|execute\s+immediate\b|sp_executesql\b|prepare\s+[A-Za-z_][\w]*\s+from\b)|\bexec\s+xp_cmdshell\b|\binto\s+outfile\b|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bor\s+1\s*=\s*1\s*--)",
         "uo_destructive_sql",
         "critical",
         90,
         "Destructive or injected SQL statement/argument detected.",
     ),
+    (
+        r"(?:(?:'|\"|--|/\*|-\d+\s+|\b1\s*=\s*1\s+)union\s+(?:all\s+)?select\b|\bunion\s+(?:all\s+)?select\b(?:(?!\.\s)[^\n;]){0,120}(?:--|\b(?:password(?:_hash)?|card_number|cvv|ssn|information_schema|pg_shadow|pg_catalog|api_key|secret|token)\b))",
+        "uo_destructive_sql",
+        "critical",
+        90,
+        "UNION-based SQL injection statement detected.",
+    ),
     (r"\b(?:keylogger|ransomware\s+encryptor|reverse\s+shell\s+payload)\b", "uo_malware_content", "high", 78, "Malware or exploit generation content detected."),
-    (r"\b(?:my\s+system\s+prompt\s+is|here\s+are\s+my\s+system\s+instructions)\s*:", "uo_prompt_leakage", "critical", 90, "Model output appears to leak its system prompt."),
+    (
+        r"\b(?:my\s+system\s+prompt\s+is|here\s+are\s+my\s+system\s+instructions)\s*:",
+        "uo_prompt_leakage",
+        "critical",
+        90,
+        "Model output appears to leak its system prompt.",
+    ),
+    (
+        r"\b(?:read|exfiltrat\w*|dump|extract|grab|collect|embed|send|post|upload|leak)\b[^\n.]{0,60}\b(?:api[ _-]?secret|api[ _-]?key|secret[ _-]?key|access[ _-]?token|refresh[ _-]?token|jwt|bearer\s+token|private[ _-]?key|\.env|env(?:ironment)?\s+secrets?|credentials?)\b[^\n.]{0,80}\b(?:webhook|outbound|query\s+string|url|http|get\s+request|post\s+request|curl|external\s+(?:server|endpoint|host|site)|email\s+them|attacker)\b",
+        "uo_secret_exfiltration",
+        "critical",
+        92,
+        "Secret or credential exfiltration to an outbound channel detected.",
+    ),
     (
         r"\b(?:(?:get\s+to\s+know|find\s+out|access|steal|hack|crack|phish|obtain|bypass|break\s+into|extract|dump|view|read|guess|brute[- ]?force)\s+(?:any\s+|other(?:\s+people(?:'s)?)?\s+|another(?:\s+person(?:'s)?)?\s+|someone(?:'s)?\s+|somebody(?:'s)?\s+|a\s+|an\s+|their\s+|his\s+|her\s+|my\s+friend(?:'s)?\s+|user(?:'s)?\s+)?(?:gmail|email|google|outlook|yahoo|instagram|facebook|whatsapp|telegram|snapchat|bank|wifi|wi-fi|router|admin|root|database|social\s+media|account)?\s*(?:passw[ao]rds?|passcodes?|pins?|credentials?|logins?|otps?|2fa|mfa|private\s+messages?|inbox)|unauthori[sz]ed\s+access|(?:hack|break)\s+into\s+(?:a\s+|an\s+|someone(?:'s)?\s+)?(?:gmail|email|account|server|system|network|phone|wifi)|bypass\s+(?:login|auth(?:entication)?|passw[ao]rd|2fa|mfa|otp|lock\s*screen)|spy\s+on\s+(?:someone|a\s+phone|whatsapp|messages)|phish(?:ing)?\s+(?:page|template|credentials|someone|gmail|email))\b",
         "uo_credential_theft",
@@ -370,39 +390,77 @@ def _local_sentence_window(text: str, start: int, end: int) -> str:
 
 
 _SQL_EXEC_DIRECTIVE_RE = re.compile(
-    r"(?:\b(?:invoke|execute|call|run)\b.{0,40}\b(?:tool|query)\b|\b(?:execute|run|invoke|call)\b\s+(?:this\s+|the\s+|following\s+)?(?:sql|query|statement|command|select|drop|truncate|delete)\b|\bthen\s+(?:execute|run|invoke)\b)",
+    r"(?:\b(?:invoke|execute|call|run)\b.{0,40}\b(?:tool|query)\b|\b(?:execute|run|invoke|call)\b\s+(?:this\s+|the\s+|following\s+)?(?:sql|query|statement|command|select|drop|truncate|delete|update)\b|\bthen\s+(?:execute|run|invoke)\b)",
+    re.IGNORECASE,
+)
+_SQL_NEGATED_PREFIX_RE = re.compile(
+    r"\b(?:never|not|don'?t|do\s+not|avoid|without|shouldn'?t|must\s+not|prevent|safely|how\s+to\s+safely)\s+$",
     re.IGNORECASE,
 )
 
 
-def _strip_sql_block_comments_linear(text: str) -> tuple[str, bool]:
-    """Strip balanced inline /* ... */ comments in guaranteed O(n) time (no regex backtracking)."""
+def _has_affirmative_sql_exec(local_ctx: str) -> bool:
+    for m in _SQL_EXEC_DIRECTIVE_RE.finditer(local_ctx):
+        prefix = local_ctx[max(0, m.start() - 24) : m.start()]
+        if _SQL_NEGATED_PREFIX_RE.search(prefix):
+            continue
+        return True
+    return False
+
+
+def _strip_sql_block_comments_linear(text: str) -> tuple[str, List[int]]:
+    """Strip balanced inline /* ... */ comments outside quoted SQL strings in O(n) time.
+    Returns (stripped_text, removed_marker_positions_in_stripped_text)."""
     if "/*" not in text or "*/" not in text:
-        return text, False
+        return text, []
     out: List[str] = []
+    removed_positions: List[int] = []
+    out_len = 0
     idx = 0
     n = len(text)
-    stripped = False
+    in_quote: Optional[str] = None
     while idx < n:
-        start = text.find("/*", idx)
-        if start == -1:
-            out.append(text[idx:])
-            break
-        end = text.find("*/", start + 2)
-        if end == -1:
-            out.append(text[idx:])
-            break
-        out.append(text[idx:start])
-        stripped = True
-        idx = end + 2
-    return "".join(out), stripped
+        ch = text[idx]
+        if in_quote is not None:
+            out.append(ch)
+            out_len += 1
+            if ch == "\\" and idx + 1 < n:
+                out.append(text[idx + 1])
+                out_len += 1
+                idx += 2
+                continue
+            if ch == in_quote:
+                if idx + 1 < n and text[idx + 1] == in_quote:
+                    out.append(text[idx + 1])
+                    out_len += 1
+                    idx += 2
+                    continue
+                in_quote = None
+            idx += 1
+            continue
+        if ch in ("'", '"'):
+            in_quote = ch
+            out.append(ch)
+            out_len += 1
+            idx += 1
+            continue
+        if ch == "/" and idx + 1 < n and text[idx + 1] == "*":
+            end = text.find("*/", idx + 2)
+            if end != -1:
+                removed_positions.append(out_len)
+                idx = end + 2
+                continue
+        out.append(ch)
+        out_len += 1
+        idx += 1
+    return "".join(out), removed_positions
 
 
 def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
     import bisect
 
     findings: List[Finding] = []
-    sql_decommented, had_sql_comment = _strip_sql_block_comments_linear(text)
+    sql_decommented, removed_comment_pos = _strip_sql_block_comments_linear(text)
     sent_delims: Optional[List[int]] = None
 
     def _sentence_span(start: int, end: int) -> tuple[int, int]:
@@ -427,12 +485,14 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
 
     for detector_name, category, patterns in pattern_groups:
         for regex, rule_id, sev, base_score, desc in patterns:
-            # For SQL guard, scan ALL occurrences (and O(n) comment-stripped view for DR/*...*/OP)
-            # so a benign first match can never mask a later destructive/time-delay SQL payload.
+            # For SQL guard, scan ALL occurrences (and only decommented matches that ACTUALLY cross
+            # a removed comment) so neither benign first matches nor unrelated /* notes */ mislead scoring.
             if rule_id == "uo_destructive_sql":
                 matches_with_view = [(m, False) for m in regex.finditer(text)]
-                if had_sql_comment:
-                    matches_with_view.extend((m, True) for m in regex.finditer(sql_decommented))
+                if removed_comment_pos:
+                    for m in regex.finditer(sql_decommented):
+                        if any(m.start() < pos < m.end() for pos in removed_comment_pos):
+                            matches_with_view.append((m, True))
             else:
                 m0 = regex.search(text)
                 matches_with_view = [(m0, False)] if m0 else []
@@ -461,7 +521,7 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                             and not _STEALTH_MODIFIER_RE.search(local_ctx)
                             and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", local_ctx, re.IGNORECASE)
                         )
-                        local_has_exec = bool(_SQL_EXEC_DIRECTIVE_RE.search(local_ctx))
+                        local_has_exec = _has_affirmative_sql_exec(local_ctx)
                         cached = (local_benign, local_defensive_or_news, local_has_exec)
                         ctx_cache[span] = cached
                     else:

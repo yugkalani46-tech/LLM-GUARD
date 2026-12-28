@@ -223,8 +223,20 @@ def _sanitize_tool_calls(
         if isinstance(fn, dict):
             fn_copy = dict(fn)
             raw_args = fn_copy.get("arguments")
+            args_was_structured = isinstance(raw_args, (dict, list))
+            serialized_args: Optional[str] = None
             if isinstance(raw_args, str) and raw_args:
-                arg_res = inspect_text(raw_args, policy=policy_cfg, direction=direction, engine_version=ENGINE_VERSION)
+                serialized_args = raw_args
+            elif args_was_structured:
+                try:
+                    serialized_args = _json.dumps(raw_args)
+                except (TypeError, ValueError):
+                    if drop_unsafe:
+                        continue
+                    raise AppError(400, "tool_args_sanitize_failed", "Tool-call arguments could not be serialized safely.")
+
+            if serialized_args:
+                arg_res = inspect_text(serialized_args, policy=policy_cfg, direction=direction, engine_version=ENGINE_VERSION)
                 if arg_res.decision == "SANITIZE":
                     if arg_res.sanitized_text is None:
                         if drop_unsafe:
@@ -232,8 +244,8 @@ def _sanitize_tool_calls(
                         raise AppError(400, "tool_args_sanitize_failed", "Tool-call arguments could not be sanitized safely.")
                     # Ensure valid JSON serialization after sanitization
                     try:
-                        _json.loads(arg_res.sanitized_text)
-                        fn_copy["arguments"] = arg_res.sanitized_text
+                        parsed_sanitized = _json.loads(arg_res.sanitized_text)
+                        fn_copy["arguments"] = parsed_sanitized if args_was_structured else arg_res.sanitized_text
                     except Exception:
                         if drop_unsafe:
                             continue
@@ -822,6 +834,9 @@ def guard_chat_pipeline(
             output_outcome = "output_sanitized"
         else:
             # Fail-closed if sanitizer failed to produce sanitized text
+            output_res.decision = "BLOCK"
+            output_res.overall_risk_score = max(output_res.overall_risk_score, 85)
+            output_res.severity = _score_to_severity(output_res.overall_risk_score)
             final_text = None
             final_tool_calls = None
             output_outcome = "output_blocked"

@@ -1,9 +1,10 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
+ENV NEXT_TRACING_ROOT=/app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build && rm -rf .next/cache && npm prune --omit=dev
+RUN npm run build && rm -rf .next/cache
 
 FROM node:22-alpine AS runner
 WORKDIR /app
@@ -25,14 +26,12 @@ RUN apk upgrade --no-cache \
     && addgroup -S nextjs -g 10001 \
     && adduser -S nextjs -u 10001 -G nextjs
 
-COPY --from=builder --chown=nextjs:nextjs /app/package.json /app/package-lock.json ./
-COPY --from=builder --chown=nextjs:nextjs /app/node_modules ./node_modules
-COPY --from=builder --chown=nextjs:nextjs /app/.next ./.next
-COPY --from=builder --chown=nextjs:nextjs /app/next.config.mjs ./next.config.mjs
+COPY --from=builder --chown=nextjs:nextjs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nextjs /app/.next/static ./.next/static
 USER nextjs
 
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-CMD ["sh", "-c", "exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p ${PORT:-3000}"]
+CMD ["sh", "-c", "exec node server.js"]

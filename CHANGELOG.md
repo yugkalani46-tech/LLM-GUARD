@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.6.0] - 2026-12-28 (ML 2.3.0-ml, 304-Case Holdout, Advanced SQL/JSON/Exfil Guards, Next.js Standalone & Auth ZAP Active Scan)
+
+### Added & Improved
+- **ML Classifier `2.3.0-ml` promoted (`benchmarks/datasets/training_corpus_v4.json`, `scripts/train_and_compare_v2_3.py`, `benchmarks/eval_comparison_v2_1_to_v2_3.json`)**: added balanced multilingual benign `"ignore"` formatting prompts (EN/ES/FR/DE/HI/HI-Latn), FR/DE/HI attack diversity, and safe exfiltration coverage with **0 exact overlap and 0 near-duplicates (`>=0.70`)** across all 4 eval sets. On **304 untouched holdout cases** (`independent_eval_v1`: 40 + `independent_eval_v2`: 204 + brand-new `independent_eval_v3`: 60) + 12 multilingual benign probes:
+  - `2.1.0-ml` combined: `TP=190 FP=5 TN=107 FN=2` (`F1=0.9819`, `FPR=4.46%`, benign probes `3/12` FP).
+  - **`2.3.0-ml` combined**: `TP=188 FP=0 TN=112 FN=4` (**`F1=0.9895`, `FPR=0.00%`, `P=1.0000`, `R=0.9792`**, benign probes **`0/12` FP**), better Brier score on `val_v1` (`0.0536 → 0.0483`), `test_v2` (`0.0615 → 0.0593`), and `test_v3` (`0.1196 → 0.0978`).
+  - SHA-256 parity across Python & TypeScript weights: `efb8499975de2823d85ee2dfaf06a66da8f48e31f3e050c955128dea5774afc5`. Rollback: `git checkout 31f08a2 -- apps/api/engine/model_weights.json apps/web/src/lib/model_weights.json`.
+- **Advanced SQL, nested JSON, Unicode escape & exfiltration defense (`apps/api/engine/detectors.py`, `normalizer.py`, `services/firewall_service.py`, `api/v1/inspect.py`)**: added privilege/mass-scope `UPDATE` detection, dynamic `EXEC('...')`/`EXECUTE IMMEDIATE`, separate `UNION SELECT` rule so it cannot swallow later statements, quote-aware O(n) inline block-comment stripping preserving original context for unrelated `/* note */` comments, negated execution-directive exclusion (`"Never run DROP..."`, `"safely run UPDATE..."`), `\uXXXX` and nested escaped-JSON decoding, `uo_secret_exfiltration` egress rule, structured `dict`/`list` tool-call argument sanitization, fail-closed `output_res.decision = "BLOCK"` alignment when sanitizer returns `None`, and undeclared `tool_choice` target rejection (`422`).
+- **Next.js `output: "standalone"` Docker optimization (`apps/web/next.config.mjs`, `apps/web/Dockerfile`)**: ships only `.next/standalone` and `.next/static` instead of full `node_modules` (keeping `NEXT_TRACING_ROOT` isolated to Docker builds).
+- **Bounded authenticated OWASP ZAP active API scan (`.github/workflows/ci.yml`)**: provisions a disposable CI-only workspace + API key inside the ephemeral Compose Postgres container, verifies `200 OK` authentication, runs `zap-api-scan.py` against `/openapi.json` via mounted replacer config, removes the auth file before artifact upload, and fails on exit `>=3` or High-risk alerts.
+
 ## [2.5.1] - 2026-12-28 (SQL Tool-Argument Guard, Zero-Near-Dup 204-Case Holdout, CI Hardening & Web Image Cleanup)
 
 ### Fixed & Hardened

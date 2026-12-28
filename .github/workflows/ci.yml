@@ -233,7 +233,7 @@ jobs:
           curl -sf http://127.0.0.1:8000/ready | grep -q '"migrations":"ok"'
           curl -sf http://127.0.0.1:8000/ready | grep -q '"redis":"ok"'
           echo "Checking /v1/engine/status..."
-          curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"model_version":"2.1.0-ml"'
+          curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"model_version":"2.3.0-ml"'
           echo "Checking web /health..."
           curl -sf http://127.0.0.1:3000/health | grep -q '"status":"ok"'
           echo "Checking proxy /v1/inspect/input unauthenticated -> 401..."
@@ -262,10 +262,68 @@ jobs:
             echo "ERROR: OWASP ZAP reported an operational failure (web=$ZAP_WEB_EXIT, api=$ZAP_API_EXIT)."
             exit 1
           fi
+          # Bounded authenticated OWASP ZAP active API scan against disposable CI-only stack & workspace
+          echo "Provisioning ephemeral CI-only workspace + API key for authenticated ZAP active API scan..."
+          CI_ZAP_PROP="zap-reports/zap-auth.prop"
+          docker compose -f docker-compose.yml exec -T api python - <<'PY' > "$CI_ZAP_PROP"
+          import uuid
+          from core.database import SessionLocal
+          from core.security import generate_api_key
+          from models.entities import ApiKey, Workspace
+          from services.policy_service import create_default_policy
+          db = SessionLocal()
+          try:
+              ws = Workspace(name="CI ZAP Ephemeral", slug=f"ci-zap-{uuid.uuid4().hex[:8]}", raw_capture_enabled=False)
+              db.add(ws)
+              db.flush()
+              create_default_policy(db, ws.id)
+              raw_key, key_prefix, key_hash = generate_api_key()
+              ak = ApiKey(
+                  workspace_id=ws.id,
+                  name="ci-zap-active-key",
+                  key_prefix=key_prefix,
+                  key_hash=key_hash,
+                  scopes=["inspect:run", "playground:run", "events:read", "analytics:read"],
+              )
+              db.add(ak)
+              db.commit()
+              print("replacer.full_list(0).description=ci-auth")
+              print("replacer.full_list(0).enabled=true")
+              print("replacer.full_list(0).matchtype=REQ_HEADER")
+              print("replacer.full_list(0).matchstr=X-API-Key")
+              print(f"replacer.full_list(0).replacement={raw_key}")
+          finally:
+              db.close()
+          PY
+          chmod 644 "$CI_ZAP_PROP"
+          # Verify the disposable CI key actually authenticates against the API (without printing the key)
+          CI_KEY_CHECK="$(grep '^replacer.full_list(0).replacement=' "$CI_ZAP_PROP" | cut -d= -f2-)"
+          AUTH_PROBE_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-Key: $CI_KEY_CHECK" -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8000/v1/inspect/input)"
+          unset CI_KEY_CHECK
+          echo "ZAP_AUTH_PROBE_CODE=$AUTH_PROBE_CODE"
+          test "$AUTH_PROBE_CODE" = "200"
+          set +e
+          docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py -t http://127.0.0.1:8000/openapi.json -f openapi \
+            -z "-configfile /zap/wrk/zap-auth.prop" \
+            -J zap-api-active.json -r zap-api-active.html -I
+          ZAP_ACTIVE_EXIT=$?
+          set -e
+          # Always remove ephemeral auth config immediately so secrets are never uploaded in artifacts
+          rm -f "$CI_ZAP_PROP"
+          echo "ZAP_API_ACTIVE_EXIT=$ZAP_ACTIVE_EXIT"
+          if [ "$ZAP_ACTIVE_EXIT" -ge 3 ]; then
+            echo "ERROR: OWASP ZAP authenticated active API scan failed operationally (exit=$ZAP_ACTIVE_EXIT)."
+            exit 1
+          fi
           python3 - <<'PY'
           import json, pathlib, sys
           high_total = 0
-          for label, p in (("WEB", "zap-reports/zap-web.json"), ("API", "zap-reports/zap-api.json")):
+          for label, p in (
+              ("WEB_PASSIVE", "zap-reports/zap-web.json"),
+              ("API_PASSIVE", "zap-reports/zap-api.json"),
+              ("API_AUTH_ACTIVE", "zap-reports/zap-api-active.json"),
+          ):
               path = pathlib.Path(p)
               if not path.is_file() or path.stat().st_size == 0:
                   print(f"ERROR: missing or empty ZAP report: {p}")
@@ -285,12 +343,14 @@ jobs:
               print(f"ERROR: {high_total} HIGH-risk OWASP ZAP alert(s) found.")
               sys.exit(1)
           PY
-      - name: Upload OWASP ZAP baseline reports
+      - name: Upload OWASP ZAP baseline and authenticated active reports
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: zap-baseline-reports
-          path: zap-reports/
+          name: zap-security-reports
+          path: |
+            zap-reports/*.json
+            zap-reports/*.html
           retention-days: 30
       - name: Generate CycloneDX SBOM (API image)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

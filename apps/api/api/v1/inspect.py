@@ -403,6 +403,19 @@ def openai_chat_completions_proxy(
 
     if body.tool_choice is not None:
         inspectable_parts.append(_validate_tool_choice(body.tool_choice))
+        if isinstance(body.tool_choice, dict) and body.tool_choice.get("type") == "function":
+            chosen_fn = (body.tool_choice.get("function") or {}).get("name")
+            declared_names = {
+                t["function"]["name"]
+                for t in (body.tools or [])
+                if isinstance(t, dict) and isinstance(t.get("function"), dict) and isinstance(t["function"].get("name"), str)
+            }
+            if not body.tools or chosen_fn not in declared_names:
+                raise AppError(
+                    422,
+                    "invalid_tool_schema",
+                    "tool_choice references a function name that is not declared in tools.",
+                )
 
     system_prompt = "\n\n".join(system_parts) if system_parts else None
     if system_prompt and len(system_prompt) > 65536:
