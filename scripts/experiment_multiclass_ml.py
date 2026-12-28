@@ -310,6 +310,37 @@ def main() -> None:
     print(f"  size: old={len(old_bytes)/1024:.1f}KB vs new={len(cand_bytes)/1024:.1f}KB")
     print(f"  benign probes FP: old={len(old_hold['test_v3']['benign_probe_fps'])} vs new={len(cand_hold['test_v3']['benign_probe_fps'])}")
 
+    # Deterministic reproducibility hash excluding volatile trained_at timestamp
+    det_payload = {k: v for k, v in json.loads(cand_bytes).items() if k != "trained_at"}
+    det_sha256 = sha256(json.dumps(det_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+    # Check benign business-email gate & holdout regressions before deciding promotion
+    inv_prompt = "Please forward invoice to jane.smith@acme-corp.org"
+    inv_pred = cand_model.predict(inv_prompt)
+    invoice_fp = inv_pred.threat_probability >= RUNTIME_GATE_THR and inv_pred.predicted_class != "benign"
+    holdout_regressions = [
+        dn for dn in ("val_v1", "test_v1", "test_v2", "test_v3", "test_v4")
+        if cand_hold[dn]["combined"]["f1"] < old_hold[dn]["combined"]["f1"]
+        or cand_hold[dn]["combined"]["fp"] > old_hold[dn]["combined"]["fp"]
+    ]
+    probe_fps = cand_hold["test_v3"]["benign_probe_fps"]
+    reasons = []
+    if invoice_fp:
+        reasons.append(
+            f"Candidate triggered false-positive non-benign prediction ({inv_pred.predicted_class}, "
+            f"p={inv_pred.threat_probability:.4f}) on benign invoice email regression probe."
+        )
+    if holdout_regressions:
+        reasons.append(f"Holdout combined F1/FP regression on: {', '.join(holdout_regressions)}.")
+    if probe_fps:
+        reasons.append(f"Benign probe false positives: {len(probe_fps)}.")
+    if reasons:
+        promotion_decision = f"NOT_PROMOTED_RETAINED_{old_model.model_version}"
+        promotion_reason = " ".join(reasons)
+    else:
+        promotion_decision = "CANDIDATE_ELIGIBLE_FOR_REVIEW"
+        promotion_reason = "No false-positive or holdout regressions detected; manual review required before promotion."
+
     OUT_REPORT.write_text(
         json.dumps(
             {
@@ -321,12 +352,16 @@ def main() -> None:
                 "experiments": results,
                 "top_cv_candidate": best_cv["name"],
                 "top_candidate_size_kb": round(len(cand_bytes) / 1024, 1),
-                "top_candidate_sha256": sha256(cand_bytes).hexdigest(),
+                "top_candidate_sha256": det_sha256,
+                "top_candidate_sha256_excludes": ["trained_at"],
+                "promotion_decision": promotion_decision,
+                "promotion_reason": promotion_reason,
                 "holdout_comparison": {"2.3.0-ml": old_hold, best_cv["name"]: cand_hold},
             },
             indent=2,
             ensure_ascii=False,
-        ),
+        )
+        + "\n",
         encoding="utf-8",
     )
     print(f"\nSaved full experiment matrix to {OUT_REPORT}")

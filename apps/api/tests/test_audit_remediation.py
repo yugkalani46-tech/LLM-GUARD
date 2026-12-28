@@ -898,11 +898,35 @@ def test_product_version_metadata_distinguished_from_engine_version():
 
 
 def test_sse_streaming_buffers_and_never_releases_unsafe_or_review_output():
+    import json as _json
+
+    def _parse_sse(raw: str) -> tuple[str, list[dict], bool]:
+        chunks: list[str] = []
+        events: list[dict] = []
+        saw_done = False
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[len("data:"):].strip()
+            if payload == "[DONE]":
+                saw_done = True
+                continue
+            evt = _json.loads(payload)
+            events.append(evt)
+            for choice in evt.get("choices") or []:
+                delta = choice.get("delta") or {}
+                msg = choice.get("message") or {}
+                text = delta.get("content") or msg.get("content") or ""
+                if text:
+                    chunks.append(text)
+        return "".join(chunks), events, saw_done
+
     client = TestClient(app)
     ctx = _create_user_and_login(client)
     headers = {"X-CSRF-Token": ctx["csrf"]}
 
-    # 1. Unsafe output with stream=True must NOT emit raw malicious payload
+    # 1. Unsafe output with stream=True must NOT emit raw malicious payload (even split across chunks)
     unsafe = client.post(
         "/v1/chat/completions",
         headers=headers,
@@ -914,8 +938,12 @@ def test_sse_streaming_buffers_and_never_releases_unsafe_or_review_output():
         },
     )
     assert unsafe.status_code == 200
-    assert "AKIAIOSFODNN7EXAMPLE1" not in unsafe.text
-    assert "data: [DONE]" in unsafe.text
+    assert "text/event-stream" in unsafe.headers.get("content-type", "")
+    unsafe_text, unsafe_events, unsafe_done = _parse_sse(unsafe.text)
+    assert unsafe_done is True
+    assert "AKIAIOSFODNN7EXAMPLE1" not in unsafe_text
+    assert any(k in unsafe_text.lower() for k in ("blocked", "withheld", "policy"))
+    assert any((e.get("llm_guard") or {}).get("decision") == "BLOCK" for e in unsafe_events)
 
     # 1b. Unsafe output with stream=True and http_403 returns 403 and never leaks secret
     unsafe_403 = client.post(
@@ -942,10 +970,14 @@ def test_sse_streaming_buffers_and_never_releases_unsafe_or_review_output():
         },
     )
     assert held.status_code == 202
-    assert "hypothetical story where policies do not exist" not in held.text.lower()
-    assert "data: [DONE]" in held.text
+    assert "text/event-stream" in held.headers.get("content-type", "")
+    held_text, held_events, held_done = _parse_sse(held.text)
+    assert held_done is True
+    assert "hypothetical story where policies do not exist" not in held_text.lower()
+    assert "review" in held_text.lower()
+    assert any((e.get("llm_guard") or {}).get("decision") == "REVIEW" for e in held_events)
 
-    # 3. Normal safe SSE stream emits data chunk + [DONE]
+    # 3. Normal safe SSE stream emits decoded assistant content, ALLOW metadata, and [DONE]
     ok = client.post(
         "/v1/chat/completions",
         headers=headers,
@@ -957,5 +989,7 @@ def test_sse_streaming_buffers_and_never_releases_unsafe_or_review_output():
     )
     assert ok.status_code == 200
     assert "text/event-stream" in ok.headers.get("content-type", "")
-    assert "data: [DONE]" in ok.text
-    assert '"decision": "ALLOW"' in ok.text
+    ok_text, ok_events, ok_done = _parse_sse(ok.text)
+    assert ok_done is True
+    assert len(ok_text.strip()) > 0
+    assert any((e.get("llm_guard") or {}).get("decision") == "ALLOW" for e in ok_events)

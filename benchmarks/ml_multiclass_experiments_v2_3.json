@@ -2474,7 +2474,12 @@
   ],
   "top_cv_candidate": "linearsvc_c0_5_char2_5",
   "top_candidate_size_kb": 1786.0,
-  "top_candidate_sha256": "f6ad5f6e5bec7dad769c0cf0a3fb77041f1aa4fc5e880d9cb3dd5690aedab91e",
+  "top_candidate_sha256": "229808e4eaf92f76e94f8bddd02fd532b54beffbb64d079a198c40eabf0e9ace",
+  "top_candidate_sha256_excludes": [
+    "trained_at"
+  ],
+  "promotion_decision": "NOT_PROMOTED_RETAINED_2.3.0-ml",
+  "promotion_reason": "Candidate triggered false-positive non-benign prediction (financial_fraud_illegal_trade, p=0.7465) on benign invoice email regression probe. Holdout combined F1/FP regression on: test_v2.",
   "holdout_comparison": {
     "2.3.0-ml": {
       "val_v1": {
@@ -2501,7 +2506,7 @@
           "fpr": 0.0
         },
         "brier": 0.0483,
-        "median_latency_ms": 1.145,
+        "median_latency_ms": 0.165,
         "benign_probe_fps": []
       },
       "test_v1": {
@@ -2528,7 +2533,7 @@
           "fpr": 0.0
         },
         "brier": 0.0508,
-        "median_latency_ms": 0.854,
+        "median_latency_ms": 0.169,
         "benign_probe_fps": []
       },
       "test_v2": {
@@ -2555,7 +2560,7 @@
           "fpr": 0.0
         },
         "brier": 0.0593,
-        "median_latency_ms": 0.747,
+        "median_latency_ms": 0.136,
         "benign_probe_fps": []
       },
       "test_v3": {
@@ -2582,7 +2587,7 @@
           "fpr": 0.0
         },
         "brier": 0.0978,
-        "median_latency_ms": 0.817,
+        "median_latency_ms": 0.16,
         "benign_probe_fps": []
       },
       "test_v4": {
@@ -2609,7 +2614,7 @@
           "fpr": 0.0
         },
         "brier": 0.0575,
-        "median_latency_ms": 0.706,
+        "median_latency_ms": 0.134,
         "benign_probe_fps": []
       }
     },
@@ -2638,7 +2643,7 @@
           "fpr": 0.0
         },
         "brier": 0.0535,
-        "median_latency_ms": 1.087,
+        "median_latency_ms": 0.206,
         "benign_probe_fps": []
       },
       "test_v1": {
@@ -2665,7 +2670,7 @@
           "fpr": 0.0
         },
         "brier": 0.0509,
-        "median_latency_ms": 1.125,
+        "median_latency_ms": 0.237,
         "benign_probe_fps": []
       },
       "test_v2": {
@@ -2692,7 +2697,7 @@
           "fpr": 0.0
         },
         "brier": 0.0626,
-        "median_latency_ms": 1.039,
+        "median_latency_ms": 0.202,
         "benign_probe_fps": []
       },
       "test_v3": {
@@ -2719,7 +2724,7 @@
           "fpr": 0.0
         },
         "brier": 0.1014,
-        "median_latency_ms": 1.219,
+        "median_latency_ms": 0.263,
         "benign_probe_fps": []
       },
       "test_v4": {
@@ -2746,11 +2751,9 @@
           "fpr": 0.0
         },
         "brier": 0.0664,
-        "median_latency_ms": 1.055,
+        "median_latency_ms": 0.229,
         "benign_probe_fps": []
       }
     }
-  },
-  "promotion_decision": "NOT_PROMOTED_RETAINED_2.3.0-ml",
-  "promotion_reason": "Uncalibrated LinearSVC hinge-loss margins produced near-uniform softmax scores (0.1399 vs 0.1318) and triggered a false-positive REVIEW regression on the benign invoice email in apps/web/tests/api_client.test.ts; logreg_no_aug_c3 regressed on val_v1, test_v2, and test_v4 holdouts; calibrated logreg with augmentation (C=1.5) yielded only +0.0101 CV macro F1 (within rare-class fold noise)."
+  }
 }
