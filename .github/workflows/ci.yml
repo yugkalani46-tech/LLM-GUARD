@@ -221,15 +221,25 @@ jobs:
           done
           curl -sf http://127.0.0.1:8000/health
           echo ""
+          echo "Checking /ready checks..."
           curl -sf http://127.0.0.1:8000/ready | grep -q '"migrations":"ok"'
           curl -sf http://127.0.0.1:8000/ready | grep -q '"redis":"ok"'
+          echo "Checking /v1/engine/status..."
           curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"model_version":"2.1.0-ml"'
+          echo "Checking web /health..."
           curl -sf http://127.0.0.1:3000/health | grep -q '"status":"ok"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:3000/v1/inspect)" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"email":"none@example.org","password":"WrongPassword123!"}' http://127.0.0.1:3000/v1/auth/login)" = "401"
+          echo "Checking proxy /v1/inspect/input unauthenticated -> 401..."
+          INSPECT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:3000/v1/inspect/input)"
+          echo "INSPECT_CODE=$INSPECT_CODE"
+          test "$INSPECT_CODE" = "401"
+          echo "Checking proxy /v1/auth/login invalid -> 401..."
+          LOGIN_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"email":"none@example.org","password":"WrongPassword123!"}' http://127.0.0.1:3000/v1/auth/login)"
+          echo "LOGIN_CODE=$LOGIN_CODE"
+          test "$LOGIN_CODE" = "401"
           ! docker compose -f docker-compose.yml logs api | grep -q "Traceback"
           echo "Runtime Compose smoke checks PASSED."
           mkdir -p zap-reports
+          chmod 777 zap-reports
           docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py -t http://127.0.0.1:3000 -J zap-web.json -r zap-web.html -I || true
           docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
