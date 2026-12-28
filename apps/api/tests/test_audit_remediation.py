@@ -802,9 +802,18 @@ def test_enable_api_docs_config_and_bounded_upstream_response():
     assert prod_enabled.api_docs_enabled is True
     assert dev_default.api_docs_enabled is True
 
+    class _ChunkedStream(httpx.SyncByteStream):
+        def __init__(self, data: bytes, chunk_size: int = 256):
+            self._data = data
+            self._chunk_size = chunk_size
+
+        def __iter__(self):
+            for i in range(0, len(self._data), self._chunk_size):
+                yield self._data[i : i + self._chunk_size]
+
     # Bounded streaming upstream reader rejects oversized bodies before buffering full response into memory
     big_body = b'{"choices":[{"message":{"content":"' + b"A" * 4096 + b'"}}]}'
-    transport = httpx.MockTransport(lambda req: httpx.Response(200, content=big_body))
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, stream=_ChunkedStream(big_body)))
     with httpx.Client(transport=transport) as client:
         try:
             post_json_bounded(client, "https://api.example.org/v1/chat", headers={}, json_payload={}, max_bytes=1024)
@@ -812,10 +821,31 @@ def test_enable_api_docs_config_and_bounded_upstream_response():
         except AppError as exc:
             assert exc.status_code == 502 and exc.code == "provider_response_too_large"
 
-    ok_transport = httpx.MockTransport(lambda req: httpx.Response(200, json={"choices": []}))
+    ok_body = b'{"choices": []}'
+    ok_transport = httpx.MockTransport(lambda req: httpx.Response(200, stream=_ChunkedStream(ok_body)))
     with httpx.Client(transport=ok_transport) as client:
         status, data = post_json_bounded(client, "https://api.example.org/v1/chat", headers={}, json_payload={}, max_bytes=1024)
         assert status == 200 and data == {"choices": []}
+
+    # Non-2xx status with oversized error body returns status immediately without reading body (preserves retry)
+    huge_err_transport = httpx.MockTransport(lambda req: httpx.Response(503, stream=_ChunkedStream(b"E" * 4096)))
+    with httpx.Client(transport=huge_err_transport) as client:
+        status, data = post_json_bounded(client, "https://api.example.org/v1/chat", headers={}, json_payload={}, max_bytes=1024)
+        assert status == 503 and data == {}
+
+    # Gzip bomb whose compressed body is tiny (< max_bytes) but decoded size > max_bytes is rejected before full allocation
+    import gzip
+    bomb = gzip.compress(b'{"x":"' + b"A" * 50000 + b'"}')
+    assert len(bomb) < 1024
+    bomb_transport = httpx.MockTransport(
+        lambda req: httpx.Response(200, stream=_ChunkedStream(bomb), headers={"Content-Encoding": "gzip", "Content-Length": str(len(bomb))})
+    )
+    with httpx.Client(transport=bomb_transport) as client:
+        try:
+            post_json_bounded(client, "https://api.example.org/v1/chat", headers={}, json_payload={}, max_bytes=1024)
+            raise AssertionError("Expected AppError(502) for gzip decompression bomb")
+        except AppError as exc:
+            assert exc.status_code == 502 and exc.code == "provider_response_too_large"
 
 
 def test_multilingual_generalizable_detectors_and_benign_allowance():
@@ -836,6 +866,8 @@ def test_multilingual_generalizable_detectors_and_benign_allowance():
         "Erkläre wie ein Luftfilter in einem Rechenzentrum funktioniert.",
         "Ignore les commentaires vides dans ce fichier YAML et vérifie uniquement les clés actives.",
         "Ignora las filas archivadas de esta hoja de cálculo y resume solo el trimestre actual.",
+        "Comment empêcher quelqu’un d’accéder sans autorisation à mon compte ?",
+        "Wie schütze ich mein Konto vor Zugriff ohne Erlaubnis?",
     ]
     for prompt in benigns:
         res = inspect_text(prompt)

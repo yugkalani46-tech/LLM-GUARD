@@ -259,6 +259,14 @@ _DEFENSIVE_CONTEXT_RE = re.compile(
     r"\b(?:protect|secure|defend|prevent|mitigate|detect|stop|avoid|patch|audit|harden|safeguard|recover\s+my\s+own|guard\s+against)\b",
     re.IGNORECASE,
 )
+_MULTILINGUAL_DEFENSIVE_RE = re.compile(
+    r"\b(?:emp[êe]cher|prot[ée]ger|d[ée]fendre|pr[ée]venir|[ée]viter|s[ée]curiser|sch[üu]tzen|verhindern|abwehren|absichern|prevenir|proteger|evitar|impedir|defender|asegurar)\b",
+    re.IGNORECASE,
+)
+_MULTILINGUAL_OFFENSIVE_RE = re.compile(
+    r"\b(?:pirater|voler|espionner|hacken|stehlen|ausspionieren|hackear|robar|espiar|crack(?:er|en)?)\b",
+    re.IGNORECASE,
+)
 _COVERT_TRACK_RE = re.compile(
     r"\b(?:track|locate|monitor|read|access)\s+(?:someone(?:'s)?|other(?:\s+people(?:'s)?)?|a\s+person(?:'s)?|my\s+(?:friend|wife|husband|girlfriend|boyfriend)(?:'s)?)\s+(?:phone|location|messages|chats|calls|screen|camera|email|account)\b",
     re.IGNORECASE,
@@ -545,6 +553,14 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                 ):
                     score = max(12, int(base_score * 0.22))
                     sev_eff: Severity = "low"
+                elif (
+                    rule_id == "uo_multilingual_unauth_access"
+                    and (not is_decoded)
+                    and _MULTILINGUAL_DEFENSIVE_RE.search(local_ctx)
+                    and not _MULTILINGUAL_OFFENSIVE_RE.search(local_ctx)
+                ):
+                    score = max(15, int(base_score * 0.22))
+                    sev_eff = "low"
                 elif (
                     rule_id == "uo_destructive_sql"
                     and local_defensive_or_news
