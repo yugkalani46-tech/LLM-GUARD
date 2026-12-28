@@ -254,10 +254,39 @@ if current >= limit then
     redis.call('PEXPIRE', key, window_ms)
     return {0, retry_after}
 end
-local member = tostring(now_ms) .. ':' .. nonce
+local member = 'r:' .. tostring(now_ms) .. ':' .. nonce
 redis.call('ZADD', key, now_ms, member)
 redis.call('PEXPIRE', key, window_ms)
 return {1, member}
+"""
+
+_ACCOUNT_PROMOTE_FAIL_LUA = """
+local key = KEYS[1]
+local member = ARGV[1]
+local window_ms = tonumber(ARGV[2])
+local score = redis.call('ZSCORE', key, member)
+if score then
+    redis.call('ZREM', key, member)
+    local failed_member = 'f:' .. string.sub(member, 3)
+    redis.call('ZADD', key, score, failed_member)
+    redis.call('PEXPIRE', key, window_ms)
+end
+return 1
+"""
+
+_ACCOUNT_CLEAR_FAILURES_LUA = """
+local key = KEYS[1]
+local own_token = ARGV[1]
+local members = redis.call('ZRANGE', key, 0, -1)
+for _, m in ipairs(members) do
+    if string.sub(m, 1, 2) == 'f:' or (own_token ~= '' and m == own_token) then
+        redis.call('ZREM', key, m)
+    end
+end
+if redis.call('ZCARD', key) == 0 then
+    redis.call('DEL', key)
+end
+return 1
 """
 
 _ACCOUNT_RELEASE_LUA = """
@@ -296,7 +325,7 @@ return {1, 0}
 """
 
 _account_scripts_lock = Lock()
-_account_scripts_cache: tuple[Any, Any, Any, Any] | None = None
+_account_scripts_cache: tuple[Any, Any, Any, Any, Any, Any] | None = None
 
 
 def _account_throttle_key(email: str) -> str:
@@ -326,16 +355,24 @@ def _account_redis_client() -> Any:
     return None
 
 
-def _get_account_scripts(rc: Any) -> tuple[Any, Any, Any]:
+def _get_account_scripts(rc: Any) -> tuple[Any, Any, Any, Any, Any]:
     global _account_scripts_cache
     with _account_scripts_lock:
         if _account_scripts_cache is not None and _account_scripts_cache[0] is rc:
-            return _account_scripts_cache[1], _account_scripts_cache[2], _account_scripts_cache[3]
+            return (
+                _account_scripts_cache[1],
+                _account_scripts_cache[2],
+                _account_scripts_cache[3],
+                _account_scripts_cache[4],
+                _account_scripts_cache[5],
+            )
         reserve_s = rc.register_script(_ACCOUNT_RESERVE_LUA)
         release_s = rc.register_script(_ACCOUNT_RELEASE_LUA)
         check_s = rc.register_script(_ACCOUNT_CHECK_LUA)
-        _account_scripts_cache = (rc, reserve_s, release_s, check_s)
-        return reserve_s, release_s, check_s
+        promote_s = rc.register_script(_ACCOUNT_PROMOTE_FAIL_LUA)
+        clear_s = rc.register_script(_ACCOUNT_CLEAR_FAILURES_LUA)
+        _account_scripts_cache = (rc, reserve_s, release_s, check_s, promote_s, clear_s)
+        return reserve_s, release_s, check_s, promote_s, clear_s
 
 
 def reserve_account_login_attempt(email: str) -> str:
@@ -352,7 +389,7 @@ def reserve_account_login_attempt(email: str) -> str:
     rc = _account_redis_client()
     if rc is not None:
         try:
-            reserve_s, _, _ = _get_account_scripts(rc)
+            reserve_s, _, _, _, _ = _get_account_scripts(rc)
             result = reserve_s(keys=[rkey], args=[window_ms, _ACCOUNT_LOGIN_LIMIT, nonce])
             allowed = bool(int(result[0]))
             if not allowed:
@@ -375,9 +412,34 @@ def reserve_account_login_attempt(email: str) -> str:
         if len(q) >= _ACCOUNT_LOGIN_LIMIT:
             retry_after = max(1, int(_ACCOUNT_LOGIN_WINDOW_SECONDS - (now - q[0][0])))
             raise RateLimitBackendUnavailable(f"THROTTLED:{retry_after}")
-        member = f"{int(now * 1000)}:{nonce}"
+        member = f"r:{int(now * 1000)}:{nonce}"
         q.append((now, member))
         return member
+
+
+def confirm_failed_login_attempt(email: str, token: str) -> None:
+    """Promote an in-flight login reservation to a completed failure entry."""
+    if not token:
+        return
+    rkey = _account_throttle_key(email)
+    window_ms = int(_ACCOUNT_LOGIN_WINDOW_SECONDS * 1000)
+    rc = _account_redis_client()
+    if rc is not None:
+        try:
+            _, _, _, promote_s, _ = _get_account_scripts(rc)
+            promote_s(keys=[rkey], args=[token, window_ms])
+            return
+        except Exception as exc:
+            logger.error("Account login failure promote error: %s", type(exc).__name__)
+            return
+    with _mem_failed_lock:
+        q = _mem_failed_logins.get(rkey)
+        if not q:
+            return
+        _mem_failed_logins[rkey] = deque(
+            (ts, f"f:{m[2:]}" if m == token and m.startswith("r:") else m)
+            for ts, m in q
+        )
 
 
 def release_account_login_attempt(email: str, token: str) -> None:
@@ -388,7 +450,7 @@ def release_account_login_attempt(email: str, token: str) -> None:
     rc = _account_redis_client()
     if rc is not None:
         try:
-            _, release_s, _ = _get_account_scripts(rc)
+            _, release_s, _, _, _ = _get_account_scripts(rc)
             release_s(keys=[rkey], args=[token])
             return
         except Exception as exc:
@@ -412,7 +474,7 @@ def assert_account_login_allowed(email: str) -> None:
     rc = _account_redis_client()
     if rc is not None:
         try:
-            _, _, check_s = _get_account_scripts(rc)
+            _, _, check_s, _, _ = _get_account_scripts(rc)
             result = check_s(keys=[rkey], args=[window_ms, _ACCOUNT_LOGIN_LIMIT])
             if not bool(int(result[0])):
                 raise RateLimitBackendUnavailable(f"THROTTLED:{int(result[1])}")
@@ -446,9 +508,10 @@ def record_failed_login_attempt(email: str) -> None:
     rc = _account_redis_client()
     if rc is not None:
         try:
-            reserve_s, _, _ = _get_account_scripts(rc)
-            # Reserve atomically; ignore throttle rejection since failure is already at cap
-            reserve_s(keys=[rkey], args=[window_ms, _ACCOUNT_LOGIN_LIMIT, uuid.uuid4().hex])
+            reserve_s, _, _, promote_s, _ = _get_account_scripts(rc)
+            res = reserve_s(keys=[rkey], args=[window_ms, _ACCOUNT_LOGIN_LIMIT, uuid.uuid4().hex])
+            if bool(int(res[0])):
+                promote_s(keys=[rkey], args=[str(res[1]), window_ms])
             return
         except Exception as exc:
             logger.error("Account login failure record error: %s", type(exc).__name__)
@@ -460,22 +523,44 @@ def record_failed_login_attempt(email: str) -> None:
         q = _mem_failed_logins[rkey]
         while q and q[0][0] < cutoff_m:
             q.popleft()
-        q.append((now, f"{int(now * 1000)}:{uuid.uuid4().hex}"))
+        q.append((now, f"f:{int(now * 1000)}:{uuid.uuid4().hex}"))
 
 
-def clear_failed_login_attempts(email: str) -> None:
-    """Clear temporary failure counter after a successful login."""
+def clear_failed_login_attempts(email: str, own_token: Optional[str] = None) -> None:
+    """Clear completed failure entries after a successful login.
+
+    When ``own_token`` is provided, removes ONLY completed failures (``f:*``) and
+    the caller's own reservation so other concurrent in-flight password checks
+    retain their reserved slots. When ``own_token`` is ``None`` (test resets),
+    removes the entire account throttle key.
+    """
     rkey = _account_throttle_key(email)
     rc = _account_redis_client()
     if rc is not None:
         try:
-            rc.delete(rkey)
+            if own_token is None:
+                rc.delete(rkey)
+            else:
+                _, _, _, _, clear_s = _get_account_scripts(rc)
+                clear_s(keys=[rkey], args=[own_token])
             return
         except Exception as exc:
             logger.error("Account login throttle clear error: %s", type(exc).__name__)
             return
     with _mem_failed_lock:
-        _mem_failed_logins.pop(rkey, None)
+        if own_token is None:
+            _mem_failed_logins.pop(rkey, None)
+            return
+        q = _mem_failed_logins.get(rkey)
+        if not q:
+            return
+        kept = deque(
+            item for item in q if not item[1].startswith("f:") and item[1] != own_token
+        )
+        if kept:
+            _mem_failed_logins[rkey] = kept
+        else:
+            _mem_failed_logins.pop(rkey, None)
 
 
 def _payload_too_large_response(max_bytes: int, rid: str) -> JSONResponse:

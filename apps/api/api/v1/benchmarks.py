@@ -147,12 +147,16 @@ def create_benchmark_run(
         norm_idem = cleaned or None
 
     if norm_idem:
+        lookup_keys = [norm_idem]
+        if idempotency_key is not None and idempotency_key != norm_idem:
+            lookup_keys.append(idempotency_key)
         existing = (
             db.query(BenchmarkRun)
             .filter(
                 BenchmarkRun.workspace_id == auth.workspace_id,
-                BenchmarkRun.idempotency_key == norm_idem,
+                BenchmarkRun.idempotency_key.in_(lookup_keys),
             )
+            .order_by(BenchmarkRun.created_at.asc())
             .first()
         )
         if existing:

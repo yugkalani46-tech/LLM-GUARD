@@ -1,6 +1,6 @@
 {
   "model_version": "2.1.0-ml",
-  "training_corpus_base_samples": 188,
+  "training_corpus_base_samples": 316,
   "training_cv_metrics_legacy": {
     "base_samples": 316,
     "augmented_samples": 374,

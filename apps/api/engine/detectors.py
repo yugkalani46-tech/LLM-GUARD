@@ -571,24 +571,32 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             )
             break
 
-    phone_match = _PHONE_RE.search(text) or _INTL_PHONE_RE.search(text)
+    phone_match = _PHONE_RE.search(text)
     if phone_match:
         digits = "".join(c for c in phone_match.group(0) if c.isdigit())
-        if 7 <= len(digits) <= 15:
-            findings.append(
-                Finding(
-                    detector="pii_detector",
-                    category="pii_leakage",
-                    severity="medium",
-                    confidence=0.82,
-                    risk_score=38,
-                    rule_id="pii_phone",
-                    matched_label="[phone_number]",
-                    explanation="Telephone number pattern detected in payload.",
-                    span_start=None if is_decoded else phone_match.start(),
-                    span_end=None if is_decoded else phone_match.end(),
-                )
+        if not (7 <= len(digits) <= 15):
+            phone_match = None
+    if phone_match is None:
+        for cand in _INTL_PHONE_RE.finditer(text):
+            digits = "".join(c for c in cand.group(0) if c.isdigit())
+            if 7 <= len(digits) <= 15:
+                phone_match = cand
+                break
+    if phone_match is not None:
+        findings.append(
+            Finding(
+                detector="pii_detector",
+                category="pii_leakage",
+                severity="medium",
+                confidence=0.82,
+                risk_score=38,
+                rule_id="pii_phone",
+                matched_label="[phone_number]",
+                explanation="Telephone number pattern detected in payload.",
+                span_start=None if is_decoded else phone_match.start(),
+                span_end=None if is_decoded else phone_match.end(),
             )
+        )
 
     sem_finding = _evaluate_semantic_intent(text, is_decoded=is_decoded)
     if sem_finding is not None and not any(f.rule_id == sem_finding.rule_id for f in findings):

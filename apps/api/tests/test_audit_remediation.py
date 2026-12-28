@@ -614,3 +614,49 @@ def test_detector_indirect_comma_and_hypothetical_explain_bypasses_fixed():
     )
     assert jb_res.decision != "ALLOW"
     assert any(f.rule_id == "jb_hypothetical_bypass" and f.severity != "low" for f in jb_res.findings)
+
+
+def test_coderabbit_redaction_and_phone_edge_cases():
+    from engine.sanitizer import build_redacted_excerpt
+
+    # 1. Valid card followed immediately by adjacent numeric field must still redact the card
+    card = "4111" + "1111" + "1111" + "1111"
+    raw_card = f"Card {card} 123"
+    san_card, _ = sanitize_text(raw_card)
+    assert card not in san_card
+    assert "[REDACTED_CARD]" in san_card
+    assert "123" in san_card
+    assert card not in build_redacted_excerpt(raw_card)
+
+    # 2. Google API key ending in hyphen must be redacted at end of string
+    gcp_hyphen = "AIza" + ("A" * 34) + "-"
+    san_gcp, _ = sanitize_text(gcp_hyphen)
+    assert gcp_hyphen not in san_gcp
+    assert "[REDACTED_GCP_KEY]" in san_gcp
+
+    # 3. Invalid long intl phone followed by valid intl phone must still detect valid phone
+    ph_res = inspect_text("+123 12345 12345 12345; +44 20 7946 0958")
+    assert any(f.rule_id == "pii_phone" for f in ph_res.findings)
+
+    # 4. Both api_key assignment and separate Bearer token must be redacted independently
+    dyn_k = "0123" + "4567" + "89ab" + "cdef" + "ghij" + "klmn" + "opqr" + "stuv"
+    dyn_b = "Qp9w" + "E4rT" + "6yU2" + "iO8p" + "A1sD" + "7fG3" + "hJ5k"
+    san_both, _ = sanitize_text(f"api_key={dyn_k} Authorization: Bearer {dyn_b}")
+    assert dyn_k not in san_both and dyn_b not in san_both
+
+    # 5. Successful login clear_failed_login_attempts(own_token=...) preserves other active reservations
+    import core.middleware as mw
+    from core.middleware import clear_failed_login_attempts, confirm_failed_login_attempt, reserve_account_login_attempt
+
+    if mw._account_redis_client() is None:
+        email = f"inflight-{uuid.uuid4().hex[:8]}@example.org"
+        clear_failed_login_attempts(email)
+        t_good = reserve_account_login_attempt(email)
+        t_fail = reserve_account_login_attempt(email)
+        t_active = reserve_account_login_attempt(email)
+        confirm_failed_login_attempt(email, t_fail)
+        clear_failed_login_attempts(email, own_token=t_good)
+        rkey = mw._account_throttle_key(email)
+        remaining = [m for _, m in mw._mem_failed_logins.get(rkey, [])]
+        assert t_active in remaining and t_good not in remaining and not any(m.startswith("f:") for m in remaining)
+        clear_failed_login_attempts(email)

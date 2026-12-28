@@ -240,10 +240,20 @@ jobs:
           echo "Runtime Compose smoke checks PASSED."
           mkdir -p zap-reports
           chmod 777 zap-reports
+          set +e
           docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -t http://127.0.0.1:3000 -J zap-web.json -r zap-web.html -I || true
+            zap-baseline.py -t http://127.0.0.1:3000 -J zap-web.json -r zap-web.html -I
+          ZAP_WEB_EXIT=$?
           docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -t http://127.0.0.1:8000 -J zap-api.json -r zap-api.html -I || true
+            zap-baseline.py -t http://127.0.0.1:8000 -J zap-api.json -r zap-api.html -I
+          ZAP_API_EXIT=$?
+          set -e
+          echo "ZAP_WEB_EXIT=$ZAP_WEB_EXIT ZAP_API_EXIT=$ZAP_API_EXIT"
+          # Exit code 3 (or >2) is a ZAP operational failure / interrupted scan — never mask it
+          if [ "$ZAP_WEB_EXIT" -ge 3 ] || [ "$ZAP_API_EXIT" -ge 3 ]; then
+            echo "ERROR: OWASP ZAP reported an operational failure (web=$ZAP_WEB_EXIT, api=$ZAP_API_EXIT)."
+            exit 1
+          fi
           python3 - <<'PY'
           import json, pathlib, sys
           high_total = 0

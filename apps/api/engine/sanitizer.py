@@ -1,14 +1,13 @@
 import re
 from typing import Tuple
 
-_CC_CANDIDATE_RE = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
 _AADHAAR_CANDIDATE_RE = re.compile(r"(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)")
 
 _REDACT_PATTERNS = [
     (re.compile(r"-----BEGIN\s+(?:RSA|EC|OPENSSH|PGP|PRIVATE)\s+PRIVATE\s+KEY-----[\s\S]{0,2048}?-----END[^\n-]+-----"), "[REDACTED_PRIVATE_KEY]"),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"), "[REDACTED_API_KEY]"),
     (re.compile(r"\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{24,}\b"), "[REDACTED_STRIPE_KEY]"),
-    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "[REDACTED_GCP_KEY]"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])"), "[REDACTED_GCP_KEY]"),
     (re.compile(r"\bxkeysib-[A-Fa-f0-9]{64}-[A-Za-z0-9]{16}\b"), "[REDACTED_BREVO_KEY]"),
     (re.compile(r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b"), "[REDACTED_SENDGRID_KEY]"),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[REDACTED_AWS_KEY]"),
@@ -103,15 +102,48 @@ def sanitize_text(text: str) -> Tuple[str, int]:
     result = _GENERIC_ASSIGN_RE.sub(_mask_generic_assign, result)
     result = _BEARER_TOKEN_RE.sub(_mask_bearer, result)
 
-    # Redact Luhn-validated payment cards without masking ordinary numeric IDs
-    def _mask_cc(match: re.Match[str]) -> str:
+    # Redact Luhn-validated payment cards without masking ordinary numeric IDs,
+    # and without merging a valid card with an adjacent numeric field (e.g. "4111...1111 123").
+    def _mask_cc(text_in: str) -> str:
         nonlocal count
-        if _luhn_valid(match.group(0)):
-            count += 1
-            return "[REDACTED_CARD]"
-        return match.group(0)
+        out_parts: list[str] = []
+        pos = 0
+        # Collect contiguous digit-or-separator spans so we can inspect sub-groups safely
+        span_re = re.compile(r"\d(?:[ -]?\d)*")
+        for sm in span_re.finditer(text_in):
+            span = sm.group(0)
+            digits_only = "".join(c for c in span if c.isdigit())
+            if len(digits_only) < 13:
+                continue
+            replacement_span = None
+            if 13 <= len(digits_only) <= 19 and _luhn_valid(span):
+                replacement_span = (sm.start(), sm.end())
+            else:
+                # Inspect whitespace-delimited sub-tokens (e.g. "4111111111111111 123")
+                for group_match in re.finditer(r"\d(?:[ -]?\d){12,18}", span):
+                    candidate = group_match.group(0)
+                    # Try exact group first, then trim trailing space-separated short fields (e.g. CVV/pin)
+                    trimmed = candidate
+                    while len("".join(c for c in trimmed if c.isdigit())) >= 13:
+                        if _luhn_valid(trimmed):
+                            replacement_span = (sm.start() + group_match.start(), sm.start() + group_match.start() + len(trimmed))
+                            break
+                        if " " in trimmed:
+                            trimmed = trimmed.rsplit(" ", 1)[0]
+                        else:
+                            break
+                    if replacement_span is not None:
+                        break
+            if replacement_span is not None:
+                s_idx, e_idx = replacement_span
+                out_parts.append(text_in[pos:s_idx])
+                out_parts.append("[REDACTED_CARD]")
+                pos = e_idx
+                count += 1
+        out_parts.append(text_in[pos:])
+        return "".join(out_parts)
 
-    result = _CC_CANDIDATE_RE.sub(_mask_cc, result)
+    result = _mask_cc(result)
 
     # Redact Verhoeff-validated Aadhaar numbers without masking ordinary 12-digit numbers
     def _mask_aadhaar(match: re.Match[str]) -> str:

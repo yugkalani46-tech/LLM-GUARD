@@ -148,7 +148,9 @@ def _eval_model_on_cases(model: Any, cases: List[Dict[str, Any]], threshold: flo
     tracemalloc.stop()
 
     lat_sorted = sorted(latencies_ms)
-    median_ms = lat_sorted[len(lat_sorted) // 2]
+    import statistics
+
+    median_ms = statistics.median(lat_sorted) if lat_sorted else 0.0
     p95_ms = lat_sorted[min(len(lat_sorted) - 1, int(len(lat_sorted) * 0.95))]
 
     by_lang: Dict[str, Dict[str, Any]] = {}
@@ -320,8 +322,8 @@ def main() -> None:
 
         for thr in (0.45, 0.50, 0.55, 0.60, 0.62, 0.65):
             vm = _eval_model_on_cases(cand_model, val_cases, thr)["metrics_at_threshold"]
-            # Prefer highest F1 with FPR == 0 (or minimal FPR), breaking ties by recall then closer to 0.55
-            score_key = (1 if vm["fpr"] == 0.0 else 0, vm["f1"], vm["recall"], -abs(thr - 0.55))
+            # Strictly minimize FPR first (preferring 0.0), then maximize F1 and recall, then prefer threshold near 0.55
+            score_key = (-vm["fpr"], vm["f1"], vm["recall"], -abs(thr - 0.55))
             if best_cfg is None or score_key > best_cfg["score_key"]:
                 best_cfg = {"b_alpha": b_alpha, "thr": thr, "val_metrics": vm, "score_key": score_key}
                 best_model = cand_model
@@ -410,11 +412,24 @@ def main() -> None:
         "new_val_combined": comparison["new_model"]["validation_combined"]["metrics"],
     }, indent=2, ensure_ascii=False))
 
+    # Stage & validate both weight files before replacing either, and repair any divergence on retry
     if should_promote:
-        PY_WEIGHTS.write_text(new_serialized, encoding="utf-8")
-        TS_WEIGHTS.write_text(new_serialized, encoding="utf-8")
+        import os
+
+        tmp_py = PY_WEIGHTS.with_suffix(".json.tmp")
+        tmp_ts = TS_WEIGHTS.with_suffix(".json.tmp")
+        tmp_py.write_text(new_serialized, encoding="utf-8")
+        tmp_ts.write_text(new_serialized, encoding="utf-8")
+        # Validate both staged artifacts parse identically before atomic replace
+        assert json.loads(tmp_py.read_text(encoding="utf-8"))["model_version"] == "2.1.0-ml"
+        assert tmp_py.read_bytes() == tmp_ts.read_bytes()
+        os.replace(tmp_py, PY_WEIGHTS)
+        os.replace(tmp_ts, TS_WEIGHTS)
         print(f"PROMOTED 2.1.0-ml ({new_size_kb} KB) to Python & TypeScript weights.")
     else:
+        if PY_WEIGHTS.read_bytes() != TS_WEIGHTS.read_bytes():
+            TS_WEIGHTS.write_bytes(PY_WEIGHTS.read_bytes())
+            print("REPAIRED divergent TypeScript weights from API weights.")
         print("KEPT 2.0.0-ml (candidate did not pass strict non-regression promotion gate).")
 
 

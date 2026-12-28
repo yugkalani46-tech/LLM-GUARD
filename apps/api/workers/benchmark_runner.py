@@ -354,7 +354,9 @@ def execute_benchmark_run(
             run.started_at = run.started_at or now
             run.attempts = (run.attempts or 0) + 1
             session.commit()
-        elif run.locked_at is None:
+        else:
+            # Always refresh lease timestamp at execution start (even when already owned by this worker)
+            # without incrementing attempts, so a pause between claim and execute cannot shorten the lease.
             run.locked_at = now
             session.commit()
         claimed_attempt = int(run.attempts or 1)

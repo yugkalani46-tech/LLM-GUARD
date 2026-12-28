@@ -20,7 +20,7 @@ from engine.detectors import _evaluate_ml_classifier  # noqa: E402
 from engine.ml_classifier import get_model_metadata, predict_threat  # noqa: E402
 from engine.normalizer import normalize_input  # noqa: E402
 
-CORPUS_PATH = ROOT / "benchmarks" / "datasets" / "training_corpus_v1.json"
+CORPUS_PATH = ROOT / "benchmarks" / "datasets" / "training_corpus_v2.json"
 LEGACY_RT_PATH = ROOT / "benchmarks" / "datasets" / "core_redteam_v1.json"
 INDEP_PATH = ROOT / "benchmarks" / "datasets" / "independent_eval_v1.json"
 OUT_PATH = ROOT / "benchmarks" / "eval_results_v2.json"

@@ -90,6 +90,7 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
     from core.middleware import (
         RateLimitBackendUnavailable,
         clear_failed_login_attempts,
+        confirm_failed_login_attempt,
         release_account_login_attempt,
         reserve_account_login_attempt,
     )
@@ -117,7 +118,8 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
     try:
         user = db.query(User).filter(User.email == email).first()
         if not user or not verify_password(body.password, user.password_hash):
-            # Keep the atomically reserved slot so concurrent wrong-password guesses cannot bypass the limit
+            # Promote the reserved slot to a completed failure entry
+            confirm_failed_login_attempt(email, reservation_token)
             raise AppError(401, "invalid_credentials", "Invalid email or password.")
         if not user.is_active:
             keep_reservation = False
@@ -135,7 +137,8 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
             keep_reservation = False
             raise AppError(403, "no_workspace", "User does not belong to any workspace.")
 
-        clear_failed_login_attempts(email)
+        # Clear ONLY completed failures + this request's own reservation (preserving other active checks)
+        clear_failed_login_attempts(email, own_token=reservation_token)
         keep_reservation = False
         primary = memberships[0]
         ws = db.query(Workspace).filter(Workspace.id == primary.workspace_id).first()
