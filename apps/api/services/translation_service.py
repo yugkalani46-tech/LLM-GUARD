@@ -106,10 +106,54 @@ class _BoundedTTLCache:
 
 
 _CACHE = _BoundedTTLCache()
+_NEGATIVE_CACHE: Dict[str, float] = {}
+_NEGATIVE_CACHE_TTL = 180.0
+_NEGATIVE_LOCK = threading.Lock()
 
 
 def clear_translation_cache() -> None:
     _CACHE.clear()
+    with _NEGATIVE_LOCK:
+        _NEGATIVE_CACHE.clear()
+
+
+def _is_pair_negatively_cached(engine_id: str, source_language: str, target_language: str = "en") -> bool:
+    key = f"{engine_id}:{source_language}:{target_language}"
+    now = time.monotonic()
+    with _NEGATIVE_LOCK:
+        exp = _NEGATIVE_CACHE.get(key)
+        if exp is None:
+            return False
+        if now >= exp:
+            _NEGATIVE_CACHE.pop(key, None)
+            return False
+        return True
+
+
+def _record_unsupported_pair(engine_id: str, source_language: str, target_language: str = "en") -> None:
+    key = f"{engine_id}:{source_language}:{target_language}"
+    with _NEGATIVE_LOCK:
+        if len(_NEGATIVE_CACHE) > 2048:
+            _NEGATIVE_CACHE.clear()
+        _NEGATIVE_CACHE[key] = time.monotonic() + _NEGATIVE_CACHE_TTL
+
+
+def _trusted_private_host(url: str) -> Optional[str]:
+    """Return exact hostname ONLY when server explicitly enables private self-hosted sidecar hosts."""
+    import os
+    from urllib.parse import urlparse
+
+    try:
+        allow = bool(getattr(get_settings(), "TRANSLATION_ALLOW_PRIVATE_HOSTS", False))
+    except Exception:
+        allow = os.getenv("TRANSLATION_ALLOW_PRIVATE_HOSTS", "").strip().lower() in ("1", "true", "yes")
+    if not allow or not url:
+        return None
+    try:
+        host = urlparse(url).hostname
+    except Exception:
+        return None
+    return host.lower().rstrip(".") if host else None
 
 
 def _is_suspicious_translation(original: str, translated: str) -> bool:
@@ -182,11 +226,22 @@ class LibreTranslateProvider(TranslationProvider):
         *,
         timeout_seconds: float = 5.0,
     ) -> TranslationResult:
+        return self.translate(text, source_language, "en", timeout_seconds=timeout_seconds)
+
+    def translate(
+        self,
+        text: str,
+        source_language: str,
+        target_language: str = "en",
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> TranslationResult:
         t0 = time.perf_counter()
         if not self._api_url:
             return TranslationResult(
                 status="unconfigured",
                 source_language=source_language,
+                target_language=target_language,
                 provider=self.name,
                 error_code="translation_url_missing",
             )
@@ -195,7 +250,7 @@ class LibreTranslateProvider(TranslationProvider):
         payload: Dict[str, object] = {
             "q": text,
             "source": src,
-            "target": "en",
+            "target": target_language,
             "format": "text",
         }
         if self._api_key:
@@ -204,9 +259,10 @@ class LibreTranslateProvider(TranslationProvider):
         from core.ssrf_transport import create_pinned_client
         from providers.base import post_json_bounded
 
+        allow_host = _trusted_private_host(self._api_url)
         timeout = httpx.Timeout(timeout_seconds, connect=min(3.0, timeout_seconds))
         try:
-            with create_pinned_client(timeout=timeout) as client:
+            with create_pinned_client(timeout=timeout, allow_private_exact_host=allow_host) as client:
                 status, data = post_json_bounded(
                     client,
                     endpoint,
@@ -552,6 +608,273 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
         )
 
 
+class SelfHostedModelServiceProvider(TranslationProvider):
+    """Unified REST client for self-hosted open-source translation sidecars
+    (SMaLL-100 CC-BY-4.0, M2M100 MIT, IndicTrans2 MIT, NLLB-200 CC-BY-NC-4.0).
+
+    Expected sidecar endpoints:
+      - GET  /health
+      - GET  /languages -> {"languages": [{"code": "hi", "name": "Hindi", "targets": ["en"]}, ...]}
+      - POST /translate -> {"q": "...", "source": "hi", "target": "en"} -> {"translatedText": "..."}
+    """
+
+    def __init__(self, engine_id: str, api_url: str, api_key: str = "") -> None:
+        self.name = engine_id
+        self._api_url = api_url.rstrip("/")
+        self._api_key = api_key
+
+    def cache_namespace(self) -> str:
+        return f"{self.name}:{self._api_url}"
+
+    def discover_languages(self, *, timeout_seconds: float = 4.0) -> bool:
+        """Query /languages on the sidecar and update the dynamic LanguageCapabilityRegistry."""
+        if not self._api_url:
+            return False
+        from core.ssrf_transport import create_pinned_client
+        from engine.language_registry import get_language_registry
+
+        endpoint = f"{self._api_url}/languages"
+        allow_host = _trusted_private_host(self._api_url)
+        headers: Dict[str, str] = {}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        try:
+            with create_pinned_client(timeout=httpx.Timeout(timeout_seconds), allow_private_exact_host=allow_host) as client:
+                resp = client.get(endpoint, headers=headers)
+                if resp.status_code != 200 or len(resp.content) > MAX_TRANSLATION_RESPONSE_BYTES:
+                    return False
+                data = resp.json()
+        except Exception:
+            logger.warning("language_discovery_failed provider=%s", self.name)
+            return False
+
+        items = data.get("languages") if isinstance(data, dict) else (data if isinstance(data, list) else None)
+        if not isinstance(items, list):
+            return False
+        pairs: Dict[str, set[str]] = {}
+        names: Dict[str, str] = {}
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code") or "").strip().lower()
+            if not code:
+                continue
+            names[code] = str(item.get("name") or code.upper())
+            targets = item.get("targets")
+            if isinstance(targets, list):
+                pairs[code] = {str(t).strip().lower() for t in targets if t}
+            else:
+                pairs[code] = {"en"} if code != "en" else set()
+        if not pairs:
+            return False
+        get_language_registry().register_engine_capabilities(self.name, pairs, names=names)
+        return True
+
+    def translate(
+        self,
+        text: str,
+        source_language: str,
+        target_language: str = "en",
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> TranslationResult:
+        t0 = time.perf_counter()
+        if not self._api_url:
+            return TranslationResult(
+                status="unconfigured",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                error_code="translation_url_missing",
+            )
+        endpoint = self._api_url if self._api_url.endswith("/translate") else f"{self._api_url}/translate"
+        headers: Dict[str, str] = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        payload = {"q": text, "source": source_language or "auto", "target": target_language}
+
+        from core.ssrf_transport import create_pinned_client
+        from providers.base import post_json_bounded
+
+        allow_host = _trusted_private_host(self._api_url)
+        timeout = httpx.Timeout(timeout_seconds, connect=min(3.0, timeout_seconds))
+        try:
+            with create_pinned_client(timeout=timeout, allow_private_exact_host=allow_host) as client:
+                status, data = post_json_bounded(
+                    client,
+                    endpoint,
+                    headers=headers,
+                    json_payload=payload,
+                    max_bytes=MAX_TRANSLATION_RESPONSE_BYTES,
+                )
+        except httpx.TimeoutException:
+            return TranslationResult(
+                status="timeout",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                error_code="translation_timeout",
+            )
+        except AppError as exc:
+            logger.warning("translation_provider_error provider=%s code=%s", self.name, exc.code)
+            return TranslationResult(
+                status="failed",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                error_code=exc.code,
+            )
+        except Exception:
+            logger.warning("translation_provider_error provider=%s code=unexpected_error", self.name)
+            return TranslationResult(
+                status="failed",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                error_code="translation_request_failed",
+            )
+
+        elapsed = round((time.perf_counter() - t0) * 1000, 3)
+        if status in (400, 422):
+            _record_unsupported_pair(self.name, source_language, target_language)
+            return TranslationResult(
+                status="unsupported",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_unsupported_language",
+            )
+        if not (200 <= status < 300):
+            return TranslationResult(
+                status="failed",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code=f"translation_http_{status}",
+            )
+        translated = data.get("translatedText")
+        if not isinstance(translated, str):
+            return TranslationResult(
+                status="failed",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_invalid_payload",
+            )
+        if _is_suspicious_translation(text, translated):
+            return TranslationResult(
+                status="truncated",
+                translated_text=translated,
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_suspicious_truncation",
+            )
+        return TranslationResult(
+            status="translated",
+            translated_text=translated,
+            source_language=source_language,
+            target_language=target_language,
+            provider=self.name,
+            latency_ms=elapsed,
+        )
+
+    def translate_to_english(
+        self,
+        text: str,
+        source_language: str,
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> TranslationResult:
+        return self.translate(text, source_language, "en", timeout_seconds=timeout_seconds)
+
+
+class CompositeTranslationRouter(TranslationProvider):
+    """Routes translations across multiple self-hosted engines using dynamic capability
+    discovery, direct-before-pivot preference, and negative-result caching."""
+
+    name = "router"
+
+    def __init__(self, engines: list[TranslationProvider]) -> None:
+        self._engines = {e.name: e for e in engines if not isinstance(e, DisabledTranslationProvider)}
+        self._priority = [e.name for e in engines if not isinstance(e, DisabledTranslationProvider)]
+
+    def cache_namespace(self) -> str:
+        parts = [self._engines[n].cache_namespace() for n in self._priority]
+        return f"router:{'|'.join(parts)}"
+
+    def translate_to_english(
+        self,
+        text: str,
+        source_language: str,
+        *,
+        timeout_seconds: float = 5.0,
+    ) -> TranslationResult:
+        from engine.language_registry import get_language_registry
+
+        if not self._priority:
+            return DisabledTranslationProvider().translate_to_english(text, source_language)
+
+        routes = get_language_registry().resolve_routes_to_english(source_language, self._priority)
+        if not routes:
+            return TranslationResult(
+                status="unsupported",
+                source_language=source_language,
+                provider=self.name,
+                error_code="no_engine_supports_language",
+            )
+
+        last_res: Optional[TranslationResult] = None
+        for engine_id, pivot in routes:
+            engine = self._engines.get(engine_id)
+            if engine is None:
+                continue
+            if pivot is None:
+                if _is_pair_negatively_cached(engine_id, source_language, "en"):
+                    continue
+                res = engine.translate_to_english(text, source_language, timeout_seconds=timeout_seconds)
+                if res.status == "unsupported":
+                    _record_unsupported_pair(engine_id, source_language, "en")
+            else:
+                if _is_pair_negatively_cached(engine_id, source_language, pivot) or _is_pair_negatively_cached(engine_id, pivot, "en"):
+                    continue
+                if not hasattr(engine, "translate"):
+                    continue
+                hop1 = engine.translate(text, source_language, pivot, timeout_seconds=timeout_seconds)  # type: ignore[attr-defined]
+                if hop1.status != "translated" or not hop1.translated_text:
+                    last_res = hop1
+                    continue
+                res = engine.translate(hop1.translated_text, pivot, "en", timeout_seconds=timeout_seconds)  # type: ignore[attr-defined]
+                if res.status == "translated":
+                    res = TranslationResult(
+                        status="translated",
+                        translated_text=res.translated_text,
+                        source_language=source_language,
+                        target_language="en",
+                        provider=f"{engine_id}:pivot:{pivot}",
+                        latency_ms=round(hop1.latency_ms + res.latency_ms, 3),
+                    )
+            if res.status == "translated" and res.translated_text:
+                return res
+            last_res = res
+
+        if last_res is not None:
+            return last_res
+        return TranslationResult(
+            status="unsupported",
+            source_language=source_language,
+            provider=self.name,
+            error_code="all_routes_unsupported_cached",
+        )
+
+
 def get_translation_provider() -> TranslationProvider:
     """Instantiate the configured translation provider from server-side environment variables."""
     settings = get_settings()
@@ -560,6 +883,12 @@ def get_translation_provider() -> TranslationProvider:
         return DisabledTranslationProvider()
     if prov == "libretranslate":
         return LibreTranslateProvider(
+            api_url=getattr(settings, "TRANSLATION_API_URL", "") or "",
+            api_key=getattr(settings, "TRANSLATION_API_KEY", "") or "",
+        )
+    if prov in ("small100", "m2m100", "indictrans2", "nllb200"):
+        return SelfHostedModelServiceProvider(
+            engine_id=prov,
             api_url=getattr(settings, "TRANSLATION_API_URL", "") or "",
             api_key=getattr(settings, "TRANSLATION_API_KEY", "") or "",
         )

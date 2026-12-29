@@ -268,6 +268,40 @@ def engine_status_endpoint():
     }
 
 
+@router.get("/multilingual/capabilities")
+def multilingual_capabilities_endpoint():
+    """Public dynamic language capability registry & open-source engine catalog (no secrets/URLs)."""
+    from engine.language_registry import OPEN_SOURCE_ENGINE_CATALOG, get_language_registry
+
+    settings = get_settings()
+    reg = get_language_registry()
+    return {
+        "app_version": settings.APP_VERSION,
+        "translation_provider": settings.TRANSLATION_PROVIDER,
+        "translation_configured": settings.TRANSLATION_PROVIDER != "none",
+        "translation_failure_mode": settings.TRANSLATION_FAILURE_MODE,
+        "translation_unconfigured_mode": settings.TRANSLATION_UNCONFIGURED_MODE,
+        "summary": reg.summary(),
+        "open_source_engines": [
+            {
+                "engine_id": e.engine_id,
+                "name": e.name,
+                "license": e.license,
+                "commercial_allowed": e.commercial_allowed,
+                "approx_languages": e.approx_languages,
+                "approx_disk_mb": e.approx_disk_mb,
+                "approx_ram_mb": e.approx_ram_mb,
+                "supports_direct_to_en": e.supports_direct_to_en,
+                "supports_pivot": e.supports_pivot,
+                "notes": e.notes,
+            }
+            for e in OPEN_SOURCE_ENGINE_CATALOG.values()
+        ],
+        "languages": reg.list_languages(),
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
 def _enforce_fail_mode_override(override_fail_mode: Optional[str], auth: AuthContext) -> Optional[str]:
     if override_fail_mode is None:
         return None

@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.0] - 2026-12-29 (Universal Zero-Billing Multilingual Translation Infrastructure)
+
+### Added
+- **Dynamic Language Capability Registry (`apps/api/engine/language_registry.py`, `GET /v1/multilingual/capabilities`)**: tracks 4 distinct verification tiers (`detected`, `technically_translatable`, `translation_quality_validated`, `security_detection_validated`) across 54 seeded languages/varieties (all major world, Indian scheduled, RTL, African, Asian, European, and transliterated varieties) plus dynamic runtime discovery from connected translation engines.
+- **Universal Script & Segment-Level Detection (`apps/api/engine/multilingual.py`)**: expanded to 25+ Unicode scripts (adding Odia, Assamese vs Bengali, Sinhala, Urdu vs Persian vs Arabic, Hebrew, Thai, Lao, Myanmar, Khmer, Ethiopic/Amharic, Armenian, Georgian, Ukrainian vs Russian, Vietnamese, Turkish, Portuguese, Italian, Indonesian, Swahili, Arabizi), never silently defaulting unknown Latin text to English, and added `detect_language_segments()` for mixed-language code-switched prompts.
+- **Multi-Engine Self-Hosted Router (`apps/api/services/translation_service.py`)**: added `SelfHostedModelServiceProvider` (`small100`, `m2m100`, `indictrans2`, `nllb200`), `CompositeTranslationRouter` with direct-before-2-hop-pivot routing, negative-result caching (`180s` TTL for unsupported pairs), dynamic `/languages` discovery, segment-level mixed-language translation (bounded by `TRANSLATION_MAX_SEGMENTS=8`), and exact-host private sidecar SSRF allowlisting (`TRANSLATION_ALLOW_PRIVATE_HOSTS=true`; metadata endpoints always blocked).
+- **License & Budget Guardrails (`apps/api/core/config.py`, `infra/TRANSLATION_ARCHITECTURE.md`)**: blocked `nllb200` (`CC-BY-NC-4.0`) in `APP_ENV=production` unless `ALLOW_NONCOMMERCIAL_TRANSLATION_MODEL=true`. Verified Railway trial credit (`$4.49` remaining) — kept sidecar deployment optional via `docker-compose.translation.yml` (`infra/translation/Dockerfile.ctranslate2` + `server.py` defaulting to `SMaLL-100` INT8 `CC-BY-4.0`, zero public ports, zero secrets).
+
 ## [2.3.0] - 2026-12-29 (Multilingual Translation-Assisted Security Upgrade)
 
 ### Added & Fixed
