@@ -247,6 +247,8 @@ def engine_status_endpoint():
         "status": "operational",
         "layers": [
             "unicode_nfkc_and_obfuscation_normalizer",
+            "script_and_language_detector",
+            "pluggable_translation_assisted_inspection",
             "multi_encoding_decoder_base64_hex_url_rot13_leet_homoglyph_spaced",
             "deterministic_policy_and_regex_detectors",
             "pii_luhn_and_secret_entropy_redactor",
@@ -254,6 +256,13 @@ def engine_status_endpoint():
             "dual_head_ml_threat_classifier",
             "output_leakage_and_safety_guard",
         ],
+        "multilingual": {
+            "translation_provider": settings.TRANSLATION_PROVIDER,
+            "translation_configured": settings.TRANSLATION_PROVIDER != "none",
+            "translation_failure_mode": settings.TRANSLATION_FAILURE_MODE,
+            "translation_unconfigured_mode": settings.TRANSLATION_UNCONFIGURED_MODE,
+            "original_text_preserved": True,
+        },
         "ml_model": ml,
         "request_id": request_id_ctx.get("-"),
     }
@@ -303,6 +312,10 @@ def inspect_input_endpoint(
         "event_id": event.id,
         "policy_version_id": event.policy_version_id,
         "engine_version": result.engine_version,
+        "detected_language": result.detected_language,
+        "translation_status": result.translation_status,
+        "translation_degraded": result.translation_degraded,
+        "original_text_preserved": result.original_text_preserved,
         "latency_ms": result.latency_ms,
         "request_id": request_id_ctx.get("-"),
     }
@@ -335,6 +348,10 @@ def inspect_output_endpoint(
         "sanitized_text": result.sanitized_text if result.decision == "SANITIZE" else None,
         "event_id": event.id,
         "engine_version": result.engine_version,
+        "detected_language": result.detected_language,
+        "translation_status": result.translation_status,
+        "translation_degraded": result.translation_degraded,
+        "original_text_preserved": result.original_text_preserved,
         "latency_ms": result.latency_ms,
         "request_id": request_id_ctx.get("-"),
     }
@@ -522,6 +539,12 @@ def openai_chat_completions_proxy(
         "overall_risk_score": outcome.get("overall_risk_score"),
         "llm_called": outcome.get("llm_called", False),
         "engine_version": ENGINE_VERSION,
+        "detected_language": outcome.get("detected_language"),
+        "translation_status": outcome.get("translation_status"),
+        "translation_degraded": outcome.get("translation_degraded", False),
+        "output_detected_language": outcome.get("output_detected_language"),
+        "output_translation_status": outcome.get("output_translation_status"),
+        "original_text_preserved": True,
     }
 
     if body.stream and status_code in (200, 202):
@@ -647,6 +670,14 @@ def playground_analyze_endpoint(
         "ml_threat_probability": result.ml_threat_probability,
         "ml_predicted_class": result.ml_predicted_class,
         "ml_model_version": result.ml_model_version,
+        "detected_language": result.detected_language,
+        "language_confidence": result.language_confidence,
+        "is_mixed_language": result.is_mixed_language,
+        "translation_status": result.translation_status,
+        "translation_provider": result.translation_provider,
+        "translation_degraded": result.translation_degraded,
+        "translation_latency_ms": result.translation_latency_ms,
+        "original_text_preserved": result.original_text_preserved,
         "findings": [
             {
                 "detector": f.detector,

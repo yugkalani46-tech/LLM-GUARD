@@ -464,6 +464,12 @@ def guard_chat_pipeline(
             "response_text": None,
             "output_decision": None,
             "sanitized_input": input_res.sanitized_text,
+            "detected_language": input_res.detected_language,
+            "language_confidence": input_res.language_confidence,
+            "is_mixed_language": input_res.is_mixed_language,
+            "translation_status": input_res.translation_status,
+            "translation_degraded": input_res.translation_degraded,
+            "original_text_preserved": True,
         }
 
     prompt_for_llm = prompt
@@ -928,4 +934,12 @@ def guard_chat_pipeline(
         "output_severity": output_res.severity,
         "output_risk_score": output_res.overall_risk_score,
         "sanitized_input": input_res.sanitized_text if input_res.decision == "SANITIZE" else None,
+        "detected_language": input_res.detected_language,
+        "language_confidence": input_res.language_confidence,
+        "is_mixed_language": input_res.is_mixed_language,
+        "translation_status": input_res.translation_status,
+        "translation_degraded": input_res.translation_degraded or output_res.translation_degraded,
+        "output_detected_language": output_res.detected_language,
+        "output_translation_status": output_res.translation_status,
+        "original_text_preserved": True,
     }

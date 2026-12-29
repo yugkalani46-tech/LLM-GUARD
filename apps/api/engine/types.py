@@ -86,3 +86,12 @@ class InspectionResult:
     ml_threat_probability: Optional[float] = None
     ml_predicted_class: Optional[str] = None
     ml_model_version: Optional[str] = None
+    # Multilingual inspection metadata (original prompt/response is always preserved)
+    detected_language: str = "en"
+    language_confidence: float = 1.0
+    is_mixed_language: bool = False
+    translation_status: str = "not_needed"
+    translation_provider: Optional[str] = None
+    translation_degraded: bool = False
+    translation_latency_ms: float = 0.0
+    original_text_preserved: bool = True

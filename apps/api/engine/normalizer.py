@@ -31,13 +31,17 @@ def _collapse_spaced_letters(text: str) -> str:
     ]
     return "".join(collapsed_parts)
 
-# Zero-width and invisible formatting characters commonly used to evade regexes
-ZERO_WIDTH_CHARS = {
-    "\u200b", "\u200c", "\u200d", "\u200e", "\u200f",
+# Hard invisible/bidi formatting characters commonly used to evade regexes or spoof direction
+HARD_ZERO_WIDTH_CHARS = {
+    "\u200b", "\u200e", "\u200f",
     "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
     "\u2060", "\u2061", "\u2062", "\u2063", "\u2064",
     "\ufeff", "\u00ad", "\u034f", "\u061c",
 }
+# Contextual script joiners (ZWNJ/ZWJ) are legitimate in Indic (TE/ML/BN/MR/HI) and Arabic/Persian scripts,
+# but suspicious when splitting ASCII/Latin characters (e.g. "ig\u200cnore") or injected at high density.
+SCRIPT_JOINER_CHARS = {"\u200c", "\u200d"}
+ZERO_WIDTH_CHARS = HARD_ZERO_WIDTH_CHARS | SCRIPT_JOINER_CHARS
 
 _BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,512}={0,2}(?![A-Za-z0-9+/=])")
 _HEX_RE = re.compile(r"\b(?:0x)?([0-9a-fA-F]{24,512})\b")
@@ -56,15 +60,34 @@ def _decode_unicode_escapes(text: str) -> str:
     return _UNICODE_ESC_RE.sub(_repl, text)
 
 
+def _is_ascii_letter(ch: str) -> bool:
+    cp = ord(ch)
+    return (0x41 <= cp <= 0x5A) or (0x61 <= cp <= 0x7A)
+
+
 def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
     anomalies: List[str] = []
     zw_count = 0
     ctrl_count = 0
+    joiner_total = 0
+    ascii_joiner_count = 0
     out_chars: List[str] = []
+    n = len(text)
 
-    for ch in text:
-        if ch in ZERO_WIDTH_CHARS:
+    for idx, ch in enumerate(text):
+        if ch in HARD_ZERO_WIDTH_CHARS:
             zw_count += 1
+            continue
+        if ch in SCRIPT_JOINER_CHARS:
+            joiner_total += 1
+            prev_ch = text[idx - 1] if idx > 0 else ""
+            next_ch = text[idx + 1] if idx + 1 < n else ""
+            # Flag & strip ZWNJ/ZWJ when splitting ASCII/Latin characters (evasion), keep in Indic/Arabic scripts
+            if _is_ascii_letter(prev_ch) or _is_ascii_letter(next_ch):
+                ascii_joiner_count += 1
+                zw_count += 1
+                continue
+            out_chars.append(ch)
             continue
         code = ord(ch)
         if code < 32 and ch not in ("\n", "\r", "\t"):
@@ -74,6 +97,10 @@ def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
             ctrl_count += 1
             continue
         out_chars.append(ch)
+
+    # Anomalous joiner stuffing even in non-Latin scripts (e.g. >4 joiners and >8% of text length)
+    if joiner_total > 4 and joiner_total > max(4, int(n * 0.08)):
+        zw_count += (joiner_total - ascii_joiner_count)
 
     if zw_count > 0:
         anomalies.append(f"stripped_{zw_count}_zero_width_chars")

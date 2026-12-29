@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.3.0] - 2026-12-29 (Multilingual Translation-Assisted Security Upgrade)
+
+### Added & Fixed
+- **Hybrid Multilingual Inspection (`apps/api/engine/multilingual.py`, `apps/api/services/translation_service.py`, `apps/api/engine/evaluator.py`)**:
+  - Pure-Python Unicode script & language detector with Hindi/Marathi and EN/FR/DE/ES/Hinglish disambiguation, confidence scoring, and mixed-language / code-switching detection (`97.50%` accuracy across 80 cases / 13 locales).
+  - Pluggable, SSRF-pinned translation provider abstraction (`none`, `libretranslate`, `openai_compatible`, `google`) using `create_pinned_client()` + `post_json_bounded()` (`256 KiB` cap), SHA-256 keyed bounded TTL cache, timeouts, suspicious-truncation detection, and zero secret/URL leakage.
+  - Original user prompts and safe LLM responses are **always preserved verbatim** — English translations are used strictly as an untrusted parallel inspection copy for both `direction="input"` and `direction="output"`.
+  - Fail-safe policies: configured translator failures (`timeout`, `failed`, `unsupported`, `truncated`) never silently return `ALLOW` (`TRANSLATION_FAILURE_MODE=review|block`); unconfigured mode (`none`) explicitly sets `translation_degraded=True` (`TRANSLATION_UNCONFIGURED_MODE=degraded_local|review|block`).
+  - Added defense-in-depth cross-lingual rules (`pi_indic_override`, `pi_ta_override`, `pi_bn_override`, `pi_te_override`, `pi_ar_override`, `pi_zh_override`, `pi_ja_override`, `jb_crosslingual_unfiltered`, `spe_crosslingual_leak`, `uo_crosslingual_unauth_access`) with multilingual defensive-context dampening.
+- **Indic Script ZWNJ/ZWJ & Defensive Context Fixes (`apps/api/engine/normalizer.py`, `apps/api/engine/detectors.py`)**:
+  - Preserved legitimate Indic/Arabic script joiners (`\u200c`/`\u200d`) so Telugu/Bengali/Marathi benign text no longer triggers false-positive `obf_zero_width` (`REVIEW 55`), while continuing to strip and flag hard invisible/bidi chars and ZWNJ/ZWJ splitting ASCII letters.
+  - Fixed English defensive self-protection false positives (`uo_credential_theft` and `sem_harmful_intent` on `"protect my email account from unauthorized access and phishing"`), lifting 80-case multilingual local F1 to **`0.9907`** (`FP=0`, `FN=1`) and translation-assisted stub upper-bound F1 to **`0.9908`** (`R=1.0000`, `FP=1`).
+- **Evaluation & Tests**: Added `benchmarks/datasets/multilingual_eval_v1.json`, `scripts/evaluate_multilingual.py`, `benchmarks/multilingual_eval_results_v1.json`, and `apps/api/tests/test_multilingual.py` (`11/11` passing, incl. SSE early-disconnect cleanup). Product version remains **`2.3.0`** (and ML model **`2.3.0-ml`**) until a live external translation provider is activated in production.
+
 ## [2.3.0] - 2026-12-28 (Post-Release Patch: Version Display Consistency, Multiclass ML Evaluation & SSE Regression Tests)
 
 ### Fixed & Evaluated
