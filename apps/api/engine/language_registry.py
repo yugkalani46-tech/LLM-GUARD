@@ -243,7 +243,11 @@ class LanguageCapabilityRegistry:
         *,
         names: Optional[Dict[str, str]] = None,
     ) -> None:
-        """Dynamically register directed source->target pairs advertised by a live engine."""
+        """Dynamically register directed source->target pairs advertised by a live engine.
+
+        Rebuilds engine-derived fields from current snapshots so refreshed engines drop
+        obsolete routes and languages cleanly without affecting other engines.
+        """
         now = time.monotonic()
         with self._lock:
             self._engine_targets[engine_id] = {
@@ -257,10 +261,26 @@ class LanguageCapabilityRegistry:
             self._engine_languages[engine_id] = all_langs
             self._last_discovery_ts[engine_id] = now
 
+            if names:
+                for code, label in names.items():
+                    c = code.lower()
+                    if c not in self._languages:
+                        self._languages[c] = LanguageCapability(
+                            code=c,
+                            name=label,
+                            script="unknown",
+                            region="dynamic",
+                            detected=False,
+                            known_limitations="Dynamically discovered from translation engine; security validation pending.",
+                        )
+                    else:
+                        if self._languages[c].region == "dynamic":
+                            self._languages[c].name = label
+
+            # Ensure all currently advertised languages exist
             for code in all_langs:
-                cap = self._languages.get(code)
-                if cap is None:
-                    cap = LanguageCapability(
+                if code not in self._languages:
+                    self._languages[code] = LanguageCapability(
                         code=code,
                         name=(names or {}).get(code, code.upper()),
                         script="unknown",
@@ -268,22 +288,41 @@ class LanguageCapabilityRegistry:
                         detected=False,
                         known_limitations="Dynamically discovered from translation engine; security validation pending.",
                     )
-                    self._languages[code] = cap
-                cap.supported_engines.add(engine_id)
-                targets = self._engine_targets[engine_id].get(code, set())
-                if "en" in targets or code == "en":
-                    cap.direct_to_en_engines.add(engine_id)
-                    cap.technically_translatable = True
-                else:
-                    # Check 2-hop pivot route src -> pivot -> en on this engine
-                    for pivot in sorted(targets):
-                        pivot_targets = self._engine_targets[engine_id].get(pivot, set())
-                        if "en" in pivot_targets:
-                            route = (engine_id, pivot)
-                            if route not in cap.pivot_routes:
-                                cap.pivot_routes.append(route)
-                            cap.technically_translatable = True
-                            break
+
+            # Rebuild dynamic route contributions across ALL registered engines from scratch
+            active_codes: Set[str] = set()
+            for elangs in self._engine_languages.values():
+                active_codes.update(elangs)
+
+            for code in list(self._languages.keys()):
+                cap = self._languages[code]
+                if cap.region == "dynamic" and code not in active_codes:
+                    del self._languages[code]
+                    continue
+                cap.supported_engines = set()
+                cap.direct_to_en_engines = set()
+                cap.pivot_routes = []
+                cap.technically_translatable = False
+
+            for eid, targets_map in self._engine_targets.items():
+                elangs = self._engine_languages.get(eid, set())
+                for code in elangs:
+                    cap = self._languages.get(code)
+                    if cap is None:
+                        continue
+                    cap.supported_engines.add(eid)
+                    targets = targets_map.get(code, set())
+                    if "en" in targets or code == "en":
+                        cap.direct_to_en_engines.add(eid)
+                        cap.technically_translatable = True
+                    else:
+                        for pivot in sorted(targets):
+                            if "en" in targets_map.get(pivot, set()):
+                                route = (eid, pivot)
+                                if route not in cap.pivot_routes:
+                                    cap.pivot_routes.append(route)
+                                cap.technically_translatable = True
+                                break
 
     def resolve_routes_to_english(self, source_lang: str, engine_priority: List[str]) -> List[Tuple[str, Optional[str]]]:
         """Return ordered `(engine_id, pivot_lang_or_None)` routes for `source_lang -> en`."""

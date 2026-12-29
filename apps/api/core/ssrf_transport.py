@@ -25,6 +25,27 @@ def _normalize_host(host: str) -> str:
     return host.strip().lower().rstrip(".")
 
 
+_METADATA_NETWORKS = (
+    ipaddress.ip_network("169.254.0.0/16"),   # AWS/GCP/Azure IPv4 link-local & IMDS
+    ipaddress.ip_network("fe80::/10"),        # IPv6 link-local
+    ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 IMDS
+    ipaddress.ip_network("100.100.100.200/32"),  # Alibaba Cloud IMDS
+)
+
+
+def _assert_not_metadata_ip(raw_ip: str) -> None:
+    clean = raw_ip.split("%", 1)[0].strip("[]")
+    try:
+        addr = ipaddress.ip_address(clean)
+    except ValueError:
+        raise AppError(400, "ssrf_blocked", "Invalid provider IP address.")
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    for net in _METADATA_NETWORKS:
+        if addr in net:
+            raise AppError(400, "ssrf_blocked", "Cloud metadata endpoints are always blocked.")
+
+
 def resolve_and_validate_ips(
     host: str,
     port: int,
@@ -36,16 +57,18 @@ def resolve_and_validate_ips(
     When `allow_private_exact_host` is explicitly supplied by trusted server-side config
     (used ONLY for private self-hosted translation sidecars on Docker/Railway internal
     networks), that single exact hostname may resolve to RFC1918/internal addresses.
-    Cloud metadata hosts (169.254.169.254 / metadata.google.internal) remain ALWAYS blocked.
+    Cloud metadata hosts AND metadata/link-local IP ranges (169.254.0.0/16, fe80::/10,
+    fd00:ec2::254, 100.100.100.200) remain ALWAYS blocked — even for trusted hostnames.
     """
     norm_host = _normalize_host(host)
     trusted_private = (
         allow_private_exact_host is not None
         and norm_host == _normalize_host(allow_private_exact_host)
-        and norm_host not in {"metadata", "metadata.google.internal", "169.254.169.254"}
+        and norm_host not in {"metadata", "metadata.google.internal", "169.254.169.254", "100.100.100.200"}
     )
     if (
         not norm_host
+        or norm_host in {"metadata", "metadata.google.internal", "169.254.169.254", "100.100.100.200"}
         or (
             not trusted_private
             and (
@@ -64,6 +87,7 @@ def resolve_and_validate_ips(
     except ValueError:
         pass
     else:
+        _assert_not_metadata_ip(norm_host)
         if not trusted_private:
             _assert_public_ip(norm_host)
         return [clean_ip]
@@ -80,6 +104,7 @@ def resolve_and_validate_ips(
     seen: set[str] = set()
     for info in infos:
         raw_ip = str(info[4][0])
+        _assert_not_metadata_ip(raw_ip)
         if not trusted_private:
             _assert_public_ip(raw_ip)
         clean = raw_ip.split("%", 1)[0]

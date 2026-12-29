@@ -208,7 +208,10 @@ def test_self_hosted_provider_discovery_and_scoped_private_ssrf():
 
     def _handler(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/languages":
-            return httpx.Response(200, json={"languages": [{"code": "zu", "name": "Zulu", "targets": ["en"]}]})
+            return httpx.Response(
+                200,
+                stream=httpx.ByteStream(json.dumps({"languages": [{"code": "zu", "name": "Zulu", "targets": ["en"]}]}).encode("utf-8")),
+            )
         return httpx.Response(
             200,
             stream=httpx.ByteStream(json.dumps({"translatedText": "Hello world"}).encode("utf-8")),
@@ -259,3 +262,69 @@ def test_nllb200_noncommercial_license_guard_in_production():
     # Explicit non-commercial override permitted
     s_ok = Settings(**base, ALLOW_NONCOMMERCIAL_TRANSLATION_MODEL=True)
     assert s_ok.TRANSLATION_PROVIDER == "nllb200"
+
+
+def test_coderabbit_pr6_regressions(monkeypatch):
+    from core.config import get_settings
+    from services.translation_service import get_translation_provider
+
+    # 1. French sentence with shared circumflex accent "ê" must NOT be classified as Vietnamese
+    assert detect_language("Explique comment fonctionne la fenêtre.").language == "fr"
+
+    # 2. Digit-bearing Arabizi transliteration token "ta3limat" stays intact
+    assert detect_language("tajahel ta3limat").language == "ar-latn"
+
+    # 3. Cloud metadata IP (incl. Alibaba 100.100.100.200 & AWS IPv4 IMDS) blocked even when exact host allowed
+    with pytest.raises(AppError):
+        resolve_and_validate_ips("100.100.100.200", 80, allow_private_exact_host="100.100.100.200")
+    with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("169.254.169.254", 5001))]):
+        with pytest.raises(AppError):
+            resolve_and_validate_ips("sidecar.internal", 5001, allow_private_exact_host="sidecar.internal")
+
+    # 4. Registry refresh drops obsolete dynamic languages and routes
+    reg = get_language_registry()
+    reg.reset_dynamic()
+    try:
+        reg.register_engine_capabilities("eng_a", {"zzx": {"en"}, "fr": {"en"}}, names={"zzx": "TempLang"})
+        assert reg.get_language("zzx") is not None
+        assert "eng_a" in reg.get_language("fr")["direct_to_en_engines"]
+        reg.register_engine_capabilities("eng_a", {"fr": set()})
+        assert reg.get_language("zzx") is None
+        assert "eng_a" not in reg.get_language("fr")["direct_to_en_engines"]
+    finally:
+        reg.reset_dynamic()
+
+    # 5. SelfHostedModelServiceProvider respects finish_reason="length" & strips /translate root
+    prov = SelfHostedModelServiceProvider("small100", "http://small100.internal:5001/translate")
+    assert prov._root_url == "http://small100.internal:5001"
+    trunc_resp = httpx.Response(
+        200,
+        stream=httpx.ByteStream(json.dumps({"translatedText": "Partial output here", "finish_reason": "length"}).encode("utf-8")),
+    )
+    with patch("core.ssrf_transport.create_pinned_client", return_value=httpx.Client(transport=httpx.MockTransport(lambda _r: trunc_resp))):
+        r = prov.translate_to_english("Bonjour le monde", "fr")
+        assert r.status == "truncated"
+        assert r.error_code == "translation_max_tokens_reached"
+
+    # 6. Generic HTTP 422 validation error does NOT negative-cache a supported pair
+    clear_translation_cache()
+    val_err = httpx.Response(
+        422,
+        stream=httpx.ByteStream(json.dumps({"detail": "Input exceeds max chars"}).encode("utf-8")),
+    )
+    with patch("core.ssrf_transport.create_pinned_client", return_value=httpx.Client(transport=httpx.MockTransport(lambda _r: val_err))):
+        rv = prov.translate_to_english("Bonjour", "fr")
+        assert rv.status == "failed"
+        assert rv.error_code == "translation_validation_422"
+
+    # 7. get_translation_provider() constructs CompositeTranslationRouter when TRANSLATION_FALLBACK_PROVIDERS is set
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "small100")
+    monkeypatch.setenv("TRANSLATION_API_URL", "https://s1.example.org")
+    monkeypatch.setenv("TRANSLATION_FALLBACK_PROVIDERS", "libretranslate")
+    monkeypatch.setenv("TRANSLATION_LIBRETRANSLATE_URL", "https://lt.example.org")
+    get_settings.cache_clear()
+    try:
+        built = get_translation_provider()
+        assert isinstance(built, CompositeTranslationRouter)
+    finally:
+        get_settings.cache_clear()

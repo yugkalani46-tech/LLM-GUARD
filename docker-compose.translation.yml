@@ -1,6 +1,11 @@
 # Optional self-hosted, ZERO-PAID-API multilingual translation sidecar overlay.
-# Usage:
-#   docker compose -f docker-compose.yml -f docker-compose.translation.yml up
+#
+# Step 1 (one-time) — populate the model volume with SMaLL-100 INT8 (~340 MB, CC-BY-4.0):
+#   docker compose -f docker-compose.yml -f docker-compose.translation.yml --profile download-small100 run --rm download-small100
+#
+# Step 2 — start the private translation sidecar (read-only model mount):
+#   docker compose -f docker-compose.yml -f docker-compose.translation.yml up small100
+#
 # Optional LibreTranslate profile (higher RAM ~2-4 GB depending on --load-only):
 #   docker compose -f docker-compose.yml -f docker-compose.translation.yml --profile libretranslate up
 #
@@ -8,12 +13,25 @@
 # and hold ZERO LLM Guard secrets, database credentials, or LLM API keys.
 
 services:
+  download-small100:
+    profiles: ["download-small100"]
+    image: python:3.12-slim
+    command:
+      - sh
+      - -c
+      - |
+        pip install --no-cache-dir "huggingface_hub>=0.26.0" &&
+        python -c "from huggingface_hub import snapshot_download; snapshot_download('solavr/small100-ctranslate2-int8', local_dir='/models/active')"
+    volumes:
+      - translation_models:/models
+
   small100:
     build:
       context: ./infra/translation
       dockerfile: Dockerfile.ctranslate2
     environment:
       MODEL_ID: solavr/small100-ctranslate2-int8
+      MODEL_FAMILY: small100
       MODEL_DIR: /models/active
       BEAM_SIZE: "3"
       CT2_INTRA_THREADS: "2"

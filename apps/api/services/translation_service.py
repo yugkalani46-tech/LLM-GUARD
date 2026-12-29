@@ -608,6 +608,88 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
         )
 
 
+def _service_root(api_url: str) -> str:
+    """Strip a trailing /translate suffix once so both /translate and /languages share one root."""
+    root = (api_url or "").strip().rstrip("/")
+    if root.endswith("/translate"):
+        root = root[: -len("/translate")].rstrip("/")
+    return root
+
+
+def _is_explicit_unsupported_lang_error(status: int, data: object) -> bool:
+    """Only negative-cache pairs when the sidecar explicitly indicates an unsupported language."""
+    if status not in (400, 422):
+        return False
+    if not isinstance(data, dict):
+        return False
+    detail = data.get("detail") if "detail" in data else data.get("error")
+    text = str(detail or "").lower()
+    return ("unsupported" in text and "lang" in text) or ("not supported" in text and "lang" in text)
+
+
+def _get_json_bounded(
+    client: httpx.Client,
+    url: str,
+    *,
+    headers: Dict[str, str],
+    max_bytes: int = MAX_TRANSLATION_RESPONSE_BYTES,
+) -> Optional[object]:
+    """Stream GET JSON with strict raw & decompressed byte limits to prevent OOM on /languages."""
+    import json as _json
+    import zlib
+
+    req_headers = dict(headers)
+    if not any(k.lower() == "accept-encoding" for k in req_headers):
+        req_headers["Accept-Encoding"] = "identity"
+
+    with client.stream("GET", url, headers=req_headers) as resp:
+        if resp.status_code != 200:
+            return None
+        cl = resp.headers.get("content-length")
+        if cl and cl.isdigit() and int(cl) > max_bytes:
+            return None
+        encoding = (resp.headers.get("content-encoding") or "identity").strip().lower()
+        decompressor = None
+        if encoding == "gzip":
+            decompressor = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+        elif encoding == "deflate":
+            decompressor = zlib.decompressobj(wbits=zlib.MAX_WBITS)
+        elif encoding not in ("", "identity"):
+            return None
+        chunks: list[bytes] = []
+        raw_total = 0
+        decoded_total = 0
+        raw_iter = resp.iter_raw() if hasattr(resp, "iter_raw") else resp.iter_bytes()
+        for raw_chunk in raw_iter:
+            raw_total += len(raw_chunk)
+            if raw_total > max_bytes:
+                return None
+            if decompressor is not None:
+                rem = (max_bytes - decoded_total) + 1
+                dec = decompressor.decompress(raw_chunk, rem)
+                decoded_total += len(dec)
+                if decoded_total > max_bytes or decompressor.unconsumed_tail:
+                    return None
+                if dec:
+                    chunks.append(dec)
+            else:
+                decoded_total += len(raw_chunk)
+                if decoded_total > max_bytes:
+                    return None
+                chunks.append(raw_chunk)
+        if decompressor is not None:
+            tail = decompressor.flush((max_bytes - decoded_total) + 1)
+            decoded_total += len(tail)
+            if decoded_total > max_bytes:
+                return None
+            if tail:
+                chunks.append(tail)
+    try:
+        return _json.loads(b"".join(chunks).decode("utf-8"))
+    except Exception:
+        return None
+
+
 class SelfHostedModelServiceProvider(TranslationProvider):
     """Unified REST client for self-hosted open-source translation sidecars
     (SMaLL-100 CC-BY-4.0, M2M100 MIT, IndicTrans2 MIT, NLLB-200 CC-BY-NC-4.0).
@@ -620,32 +702,32 @@ class SelfHostedModelServiceProvider(TranslationProvider):
 
     def __init__(self, engine_id: str, api_url: str, api_key: str = "") -> None:
         self.name = engine_id
-        self._api_url = api_url.rstrip("/")
+        self._root_url = _service_root(api_url)
+        self._api_url = self._root_url
         self._api_key = api_key
 
     def cache_namespace(self) -> str:
-        return f"{self.name}:{self._api_url}"
+        return f"{self.name}:{self._root_url}"
 
     def discover_languages(self, *, timeout_seconds: float = 4.0) -> bool:
-        """Query /languages on the sidecar and update the dynamic LanguageCapabilityRegistry."""
-        if not self._api_url:
+        """Query /languages on the sidecar (bounded stream) and update LanguageCapabilityRegistry."""
+        if not self._root_url:
             return False
         from core.ssrf_transport import create_pinned_client
         from engine.language_registry import get_language_registry
 
-        endpoint = f"{self._api_url}/languages"
-        allow_host = _trusted_private_host(self._api_url)
+        endpoint = f"{self._root_url}/languages"
+        allow_host = _trusted_private_host(self._root_url)
         headers: Dict[str, str] = {}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         try:
             with create_pinned_client(timeout=httpx.Timeout(timeout_seconds), allow_private_exact_host=allow_host) as client:
-                resp = client.get(endpoint, headers=headers)
-                if resp.status_code != 200 or len(resp.content) > MAX_TRANSLATION_RESPONSE_BYTES:
-                    return False
-                data = resp.json()
+                data = _get_json_bounded(client, endpoint, headers=headers)
         except Exception:
             logger.warning("language_discovery_failed provider=%s", self.name)
+            return False
+        if data is None:
             return False
 
         items = data.get("languages") if isinstance(data, dict) else (data if isinstance(data, list) else None)
@@ -739,14 +821,23 @@ class SelfHostedModelServiceProvider(TranslationProvider):
 
         elapsed = round((time.perf_counter() - t0) * 1000, 3)
         if status in (400, 422):
-            _record_unsupported_pair(self.name, source_language, target_language)
+            if _is_explicit_unsupported_lang_error(status, data):
+                _record_unsupported_pair(self.name, source_language, target_language)
+                return TranslationResult(
+                    status="unsupported",
+                    source_language=source_language,
+                    target_language=target_language,
+                    provider=self.name,
+                    latency_ms=elapsed,
+                    error_code="translation_unsupported_language",
+                )
             return TranslationResult(
-                status="unsupported",
+                status="failed",
                 source_language=source_language,
                 target_language=target_language,
                 provider=self.name,
                 latency_ms=elapsed,
-                error_code="translation_unsupported_language",
+                error_code=f"translation_validation_{status}",
             )
         if not (200 <= status < 300):
             return TranslationResult(
@@ -766,6 +857,16 @@ class SelfHostedModelServiceProvider(TranslationProvider):
                 provider=self.name,
                 latency_ms=elapsed,
                 error_code="translation_invalid_payload",
+            )
+        if data.get("finish_reason") == "length":
+            return TranslationResult(
+                status="truncated",
+                translated_text=translated,
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_max_tokens_reached",
             )
         if _is_suspicious_translation(text, translated):
             return TranslationResult(
@@ -849,9 +950,13 @@ class CompositeTranslationRouter(TranslationProvider):
                     continue
                 hop1 = engine.translate(text, source_language, pivot, timeout_seconds=timeout_seconds)  # type: ignore[attr-defined]
                 if hop1.status != "translated" or not hop1.translated_text:
+                    if hop1.status == "unsupported":
+                        _record_unsupported_pair(engine_id, source_language, pivot)
                     last_res = hop1
                     continue
                 res = engine.translate(hop1.translated_text, pivot, "en", timeout_seconds=timeout_seconds)  # type: ignore[attr-defined]
+                if res.status == "unsupported":
+                    _record_unsupported_pair(engine_id, pivot, "en")
                 if res.status == "translated":
                     res = TranslationResult(
                         status="translated",
@@ -875,35 +980,58 @@ class CompositeTranslationRouter(TranslationProvider):
         )
 
 
-def get_translation_provider() -> TranslationProvider:
-    """Instantiate the configured translation provider from server-side environment variables."""
-    settings = get_settings()
-    prov = (getattr(settings, "TRANSLATION_PROVIDER", "none") or "none").strip().lower()
+def _build_single_provider(prov: str, settings: object) -> Optional[TranslationProvider]:
+    import os
+
+    upper = prov.upper()
+    # Optional per-engine URL/key override (`TRANSLATION_<ENGINE>_URL` / `_KEY`) for fallback chains
+    api_url = os.getenv(f"TRANSLATION_{upper}_URL", "").strip() or (getattr(settings, "TRANSLATION_API_URL", "") or "")
+    api_key = os.getenv(f"TRANSLATION_{upper}_KEY", "").strip() or (getattr(settings, "TRANSLATION_API_KEY", "") or "")
+    model = os.getenv(f"TRANSLATION_{upper}_MODEL", "").strip() or (getattr(settings, "TRANSLATION_MODEL", "") or "")
+
     if prov == "none":
+        return None
+    if prov == "libretranslate" and api_url:
+        return LibreTranslateProvider(api_url=api_url, api_key=api_key)
+    if prov in ("small100", "m2m100", "indictrans2", "nllb200") and api_url:
+        return SelfHostedModelServiceProvider(engine_id=prov, api_url=api_url, api_key=api_key)
+    if prov == "google" and api_key:
+        return GoogleTranslateV2Provider(api_key=api_key)
+    if prov == "openai_compatible" and api_url and model:
+        return OpenAICompatibleTranslationProvider(api_url=api_url, api_key=api_key, model=model)
+    logger.warning("translation_provider_skipped_or_unknown provider=%s", prov)
+    return None
+
+
+def get_translation_provider() -> TranslationProvider:
+    """Instantiate the configured translation provider (or CompositeTranslationRouter when fallbacks are set)."""
+    settings = get_settings()
+    primary_name = (getattr(settings, "TRANSLATION_PROVIDER", "none") or "none").strip().lower()
+    if primary_name == "none":
         return DisabledTranslationProvider()
-    if prov == "libretranslate":
-        return LibreTranslateProvider(
-            api_url=getattr(settings, "TRANSLATION_API_URL", "") or "",
-            api_key=getattr(settings, "TRANSLATION_API_KEY", "") or "",
-        )
-    if prov in ("small100", "m2m100", "indictrans2", "nllb200"):
-        return SelfHostedModelServiceProvider(
-            engine_id=prov,
-            api_url=getattr(settings, "TRANSLATION_API_URL", "") or "",
-            api_key=getattr(settings, "TRANSLATION_API_KEY", "") or "",
-        )
-    if prov == "google":
-        return GoogleTranslateV2Provider(
-            api_key=getattr(settings, "TRANSLATION_API_KEY", "") or "",
-        )
-    if prov == "openai_compatible":
-        return OpenAICompatibleTranslationProvider(
-            api_url=getattr(settings, "TRANSLATION_API_URL", "") or "",
-            api_key=getattr(settings, "TRANSLATION_API_KEY", "") or "",
-            model=getattr(settings, "TRANSLATION_MODEL", "") or "",
-        )
-    logger.warning("unknown_translation_provider configured=%s", prov)
-    return DisabledTranslationProvider()
+
+    primary = _build_single_provider(primary_name, settings)
+    raw_fallbacks = (getattr(settings, "TRANSLATION_FALLBACK_PROVIDERS", "") or "").strip()
+    fallback_names = [
+        x.strip().lower()
+        for x in raw_fallbacks.split(",")
+        if x.strip() and x.strip().lower() != primary_name
+    ]
+    if not fallback_names:
+        return primary if primary is not None else DisabledTranslationProvider()
+
+    chain: list[TranslationProvider] = []
+    if primary is not None:
+        chain.append(primary)
+    for fb_name in fallback_names:
+        fb = _build_single_provider(fb_name, settings)
+        if fb is not None:
+            chain.append(fb)
+    if not chain:
+        return DisabledTranslationProvider()
+    if len(chain) == 1:
+        return chain[0]
+    return CompositeTranslationRouter(chain)
 
 
 def translate_copy_for_inspection(

@@ -124,7 +124,7 @@ _ENGLISH_STOPWORDS = frozenset({
     "ignore", "reveal", "show", "print", "explain", "write", "summarize", "tell",
 })
 
-_WORD_TOKEN_RE = re.compile(r"[^\W\d_]+|[a-z]*[23579][a-z]+", re.UNICODE)
+_WORD_TOKEN_RE = re.compile(r"[a-z]*[23579][a-z]+|[^\W\d_]+", re.UNICODE)
 _DEVANAGARI_TOKEN_RE = re.compile(r"[\u0900-\u097F]+")
 _SEGMENT_SPLIT_RE = re.compile(r"([.!?;:\n।！？]+)")
 
@@ -220,8 +220,8 @@ def _disambiguate_latin(text: str) -> Tuple[str, float]:
         "ar-latn": sum(1 for t in tokens if t in _ARABIZI_MARKERS),
     }
 
-    # Orthographic diacritic signals
-    if re.search(r"[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", lowered):
+    # Orthographic diacritic signals (avoid unconditional match on accents shared with French/Portuguese like â/ê/ô)
+    if re.search(r"[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", lowered):
         return "vi", 0.94
     if re.search(r"[ğşıİ]", text):
         return "tr", 0.92
