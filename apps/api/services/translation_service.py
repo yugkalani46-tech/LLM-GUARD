@@ -992,7 +992,6 @@ class SelfHostedModelServiceProvider(TranslationProvider):
         *,
         timeout_seconds: float = 5.0,
     ) -> TranslationResult:
-        self._maybe_discover_languages(timeout_seconds=timeout_seconds)
         return self.translate(text, source_language, "en", timeout_seconds=timeout_seconds)
 
 
