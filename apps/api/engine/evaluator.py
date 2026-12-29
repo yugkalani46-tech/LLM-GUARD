@@ -4,7 +4,7 @@ from typing import Dict, List, Optional
 
 from engine.detectors import run_detectors
 from engine.ml_classifier import predict_threat
-from engine.multilingual import detect_language
+from engine.multilingual import detect_language, detect_language_segments
 from engine.normalizer import normalize_input
 from engine.sanitizer import build_redacted_excerpt, sanitize_text
 from engine.types import (
@@ -118,43 +118,125 @@ def _run_translation_assisted_pass(
     lang_code: str,
     direction: str,
     *,
+    is_mixed_language: bool = False,
     translation_provider=None,
 ) -> tuple[List[Finding], str, Optional[str], bool, float, Optional[str]]:
-    """Translate a separate copy to English and inspect it as untrusted input.
+    """Translate a separate copy (segment-level when mixed-language) to English and inspect as untrusted input.
 
     Returns:
       (findings, translation_status, provider_name, degraded, latency_ms, failure_policy_decision)
     """
     from core.config import get_settings
-    from services.translation_service import translate_copy_for_inspection
+    from services.translation_service import TranslationResult, translate_copy_for_inspection
 
     try:
         settings = get_settings()
         failure_mode = (getattr(settings, "TRANSLATION_FAILURE_MODE", "review") or "review").lower()
         unconf_mode = (getattr(settings, "TRANSLATION_UNCONFIGURED_MODE", "degraded_local") or "degraded_local").lower()
+        max_segments = int(getattr(settings, "TRANSLATION_MAX_SEGMENTS", 8))
     except Exception:
         import os
 
         failure_mode = (os.getenv("TRANSLATION_FAILURE_MODE", "review") or "review").lower()
         unconf_mode = (os.getenv("TRANSLATION_UNCONFIGURED_MODE", "degraded_local") or "degraded_local").lower()
+        max_segments = max(1, min(16, int(os.getenv("TRANSLATION_MAX_SEGMENTS", "8"))))
 
-    from services.translation_service import TranslationResult
+    def _safe_translate(txt: str, src: str) -> TranslationResult:
+        try:
+            return translate_copy_for_inspection(txt, src, provider=translation_provider)
+        except Exception:
+            return TranslationResult(
+                status="failed",
+                source_language=src,
+                provider=getattr(translation_provider, "name", "unknown") if translation_provider else "unknown",
+                error_code="translation_unexpected_error",
+            )
 
-    try:
-        t_res = translate_copy_for_inspection(
-            original_text,
-            lang_code,
-            provider=translation_provider,
-        )
-    except Exception:
-        # Convert any unexpected translator exception into a structured failure so
-        # TRANSLATION_FAILURE_MODE always applies (never falling through to fail_mode="open").
-        t_res = TranslationResult(
-            status="failed",
-            source_language=lang_code,
-            provider=getattr(translation_provider, "name", "unknown") if translation_provider else "unknown",
-            error_code="translation_unexpected_error",
-        )
+    if is_mixed_language:
+        segments = detect_language_segments(original_text, max_segments=max_segments)
+        non_en = [s for s in segments if s.detection.needs_translation]
+        if len(segments) > 1 and non_en:
+            assembled: List[str] = []
+            total_lat = 0.0
+            agg_status = "not_needed"
+            prov: Optional[str] = None
+            worst_fail: Optional[TranslationResult] = None
+            all_cached = True
+            for seg in segments:
+                if not seg.detection.needs_translation:
+                    assembled.append(seg.text)
+                    continue
+                sr = _safe_translate(seg.text, seg.detection.language)
+                total_lat += sr.latency_ms
+                if sr.provider and sr.provider != "none":
+                    prov = sr.provider
+                if sr.status in ("translated", "cached") and sr.translated_text:
+                    assembled.append(sr.translated_text)
+                    if sr.status == "translated":
+                        all_cached = False
+                        agg_status = "translated"
+                    elif agg_status == "not_needed":
+                        agg_status = "cached"
+                else:
+                    worst_fail = sr
+                    assembled.append(seg.text)
+            if worst_fail is None:
+                t_res = TranslationResult(
+                    status="cached" if all_cached and agg_status == "cached" else "translated",
+                    translated_text="\n".join(assembled),
+                    source_language=lang_code,
+                    target_language="en",
+                    provider=prov or "none",
+                    latency_ms=round(total_lat, 3),
+                )
+            elif worst_fail.status == "unconfigured":
+                t_res = TranslationResult(
+                    status="unconfigured",
+                    source_language=lang_code,
+                    provider="none",
+                    latency_ms=round(total_lat, 3),
+                    error_code=worst_fail.error_code,
+                )
+            else:
+                # Inspect whatever segments DID translate AND still apply failure policy for failed segments
+                partial_findings: List[Finding] = []
+                if any(s != "" for s in assembled):
+                    p_norm = normalize_input("\n".join(assembled))
+                    for f in run_detectors(p_norm, direction=direction):
+                        if f.rule_id != "obf_zero_width":
+                            partial_findings.append(
+                                Finding(
+                                    detector=f"translated:{f.detector}",
+                                    category=f.category,
+                                    severity=f.severity,
+                                    confidence=f.confidence,
+                                    risk_score=f.risk_score,
+                                    rule_id=f"tr_{f.rule_id}",
+                                    matched_label=f.matched_label,
+                                    explanation=f"[Translated EN partial segment ({lang_code})] {f.explanation}",
+                                )
+                            )
+                fail_dec: str = "BLOCK" if failure_mode == "block" else "REVIEW"
+                partial_findings.append(
+                    Finding(
+                        detector="translation_guard",
+                        category="multilingual_inspection_unavailable",
+                        severity="high" if fail_dec == "BLOCK" else "medium",
+                        confidence=1.0,
+                        risk_score=85 if fail_dec == "BLOCK" else 60,
+                        rule_id=f"translation_{worst_fail.status}",
+                        matched_label=f"{worst_fail.source_language}:{worst_fail.error_code or worst_fail.status}",
+                        explanation=(
+                            f"Mixed-language segment translation failed ({worst_fail.status}) "
+                            f"for '{worst_fail.source_language}'; applied fail-safe '{fail_dec}' policy."
+                        ),
+                    )
+                )
+                return partial_findings, worst_fail.status, prov, True, round(total_lat, 3), fail_dec
+        else:
+            t_res = _safe_translate(original_text, lang_code)
+    else:
+        t_res = _safe_translate(original_text, lang_code)
     status = t_res.status
     prov = t_res.provider if t_res.provider != "none" else None
     lat = t_res.latency_ms
@@ -252,6 +334,7 @@ def inspect_text(
                 norm.normalized_text,
                 lang.language,
                 direction,
+                is_mixed_language=lang.is_mixed_language,
                 translation_provider=translation_provider,
             )
             if t_findings:

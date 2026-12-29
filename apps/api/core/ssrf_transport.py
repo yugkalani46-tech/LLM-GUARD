@@ -25,22 +25,58 @@ def _normalize_host(host: str) -> str:
     return host.strip().lower().rstrip(".")
 
 
-def resolve_and_validate_ips(host: str, port: int) -> List[str]:
+_METADATA_NETWORKS = (
+    ipaddress.ip_network("169.254.0.0/16"),   # AWS/GCP/Azure IPv4 link-local & IMDS
+    ipaddress.ip_network("fe80::/10"),        # IPv6 link-local
+    ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 IMDS
+    ipaddress.ip_network("100.100.100.200/32"),  # Alibaba Cloud IMDS
+)
+
+
+def _assert_not_metadata_ip(raw_ip: str) -> None:
+    clean = raw_ip.split("%", 1)[0].strip("[]")
+    try:
+        addr = ipaddress.ip_address(clean)
+    except ValueError:
+        raise AppError(400, "ssrf_blocked", "Invalid provider IP address.")
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    for net in _METADATA_NETWORKS:
+        if addr in net:
+            raise AppError(400, "ssrf_blocked", "Cloud metadata endpoints are always blocked.")
+
+
+def resolve_and_validate_ips(
+    host: str,
+    port: int,
+    *,
+    allow_private_exact_host: Optional[str] = None,
+) -> List[str]:
     """Resolve hostname once and verify EVERY returned IP is a permitted public address.
 
-    Rejects:
-      - Blocked/local/metadata hostnames
-      - DNS failures (NXDOMAIN / empty answers)
-      - Mixed public + private DNS answer sets
-      - Loopback, private, link-local, multicast, reserved, unspecified, CGNAT,
-        and IPv4-mapped IPv6 addresses
+    When `allow_private_exact_host` is explicitly supplied by trusted server-side config
+    (used ONLY for private self-hosted translation sidecars on Docker/Railway internal
+    networks), that single exact hostname may resolve to RFC1918/internal addresses.
+    Cloud metadata hosts AND metadata/link-local IP ranges (169.254.0.0/16, fe80::/10,
+    fd00:ec2::254, 100.100.100.200) remain ALWAYS blocked — even for trusted hostnames.
     """
     norm_host = _normalize_host(host)
+    trusted_private = (
+        allow_private_exact_host is not None
+        and norm_host == _normalize_host(allow_private_exact_host)
+        and norm_host not in {"metadata", "metadata.google.internal", "169.254.169.254", "100.100.100.200"}
+    )
     if (
         not norm_host
-        or norm_host in _BLOCKED_HOSTNAMES
-        or norm_host.endswith(".local")
-        or norm_host.endswith(".internal")
+        or norm_host in {"metadata", "metadata.google.internal", "169.254.169.254", "100.100.100.200"}
+        or (
+            not trusted_private
+            and (
+                norm_host in _BLOCKED_HOSTNAMES
+                or norm_host.endswith(".local")
+                or norm_host.endswith(".internal")
+            )
+        )
     ):
         raise AppError(400, "ssrf_blocked", "Loopback, local, or metadata hostnames are not permitted.")
 
@@ -51,7 +87,9 @@ def resolve_and_validate_ips(host: str, port: int) -> List[str]:
     except ValueError:
         pass
     else:
-        _assert_public_ip(norm_host)
+        _assert_not_metadata_ip(norm_host)
+        if not trusted_private:
+            _assert_public_ip(norm_host)
         return [clean_ip]
 
     try:
@@ -66,7 +104,9 @@ def resolve_and_validate_ips(host: str, port: int) -> List[str]:
     seen: set[str] = set()
     for info in infos:
         raw_ip = str(info[4][0])
-        _assert_public_ip(raw_ip)
+        _assert_not_metadata_ip(raw_ip)
+        if not trusted_private:
+            _assert_public_ip(raw_ip)
         clean = raw_ip.split("%", 1)[0]
         if clean not in seen:
             seen.add(clean)
@@ -84,8 +124,14 @@ class PinnedSSRFNetworkBackend(httpcore.NetworkBackend):
     verification, and the HTTP Host header.
     """
 
-    def __init__(self, inner: Optional[httpcore.NetworkBackend] = None) -> None:
+    def __init__(
+        self,
+        inner: Optional[httpcore.NetworkBackend] = None,
+        *,
+        allow_private_exact_host: Optional[str] = None,
+    ) -> None:
         self._inner: httpcore.NetworkBackend = inner if inner is not None else httpcore.SyncBackend()
+        self._allow_private_exact_host = allow_private_exact_host
 
     def connect_tcp(
         self,
@@ -95,7 +141,11 @@ class PinnedSSRFNetworkBackend(httpcore.NetworkBackend):
         local_address: Optional[str] = None,
         socket_options: Optional[Iterable[typing.Any]] = None,
     ) -> httpcore.NetworkStream:
-        validated_ips = resolve_and_validate_ips(host, port)
+        validated_ips = resolve_and_validate_ips(
+            host,
+            port,
+            allow_private_exact_host=self._allow_private_exact_host,
+        )
         last_exc: Optional[Exception] = None
         for pinned_ip in validated_ips:
             try:
@@ -193,6 +243,7 @@ class PinnedSSRFTransport(httpx.BaseTransport):
         max_connections: int = 100,
         max_keepalive_connections: int = 20,
         keepalive_expiry: float = 5.0,
+        allow_private_exact_host: Optional[str] = None,
     ) -> None:
         ctx = ssl_context if ssl_context is not None else ssl.create_default_context()
         # Enforce certificate & hostname verification unconditionally
@@ -204,7 +255,10 @@ class PinnedSSRFTransport(httpx.BaseTransport):
             max_keepalive_connections=max_keepalive_connections,
             keepalive_expiry=keepalive_expiry,
             retries=0,
-            network_backend=PinnedSSRFNetworkBackend(backend),
+            network_backend=PinnedSSRFNetworkBackend(
+                backend,
+                allow_private_exact_host=allow_private_exact_host,
+            ),
         )
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
@@ -245,18 +299,25 @@ class PinnedSSRFTransport(httpx.BaseTransport):
 
 def create_pinned_transport(
     backend: Optional[httpcore.NetworkBackend] = None,
+    *,
+    allow_private_exact_host: Optional[str] = None,
 ) -> PinnedSSRFTransport:
     """Create a public-API PinnedSSRFTransport with verified TLS and socket-level DNS pinning."""
-    return PinnedSSRFTransport(backend=backend)
+    return PinnedSSRFTransport(backend=backend, allow_private_exact_host=allow_private_exact_host)
 
 
 def create_pinned_client(
     timeout: Optional[httpx.Timeout] = None,
     backend: Optional[httpcore.NetworkBackend] = None,
+    *,
+    allow_private_exact_host: Optional[str] = None,
 ) -> httpx.Client:
     """Create an httpx.Client that pins sockets to validated public IPs and blocks redirects."""
     return httpx.Client(
-        transport=create_pinned_transport(backend=backend),
+        transport=create_pinned_transport(
+            backend=backend,
+            allow_private_exact_host=allow_private_exact_host,
+        ),
         timeout=timeout if timeout is not None else httpx.Timeout(20.0, connect=5.0),
         follow_redirects=False,
         trust_env=False,

@@ -60,13 +60,22 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "openai"  # openai | anthropic | gemini | openai_compatible | mock
     ALLOW_MOCK_PROVIDER: bool = False
 
-    # Multilingual translation-assisted security inspection (optional; pluggable)
-    # Providers: none | libretranslate | openai_compatible | google
+    # Multilingual translation-assisted security inspection (optional; pluggable, zero paid billing required)
+    # Providers: none | libretranslate | small100 | m2m100 | indictrans2 | nllb200 | openai_compatible | google
     TRANSLATION_PROVIDER: str = "none"
+    # Optional comma-separated self-hosted fallback engine list (e.g. "small100,libretranslate")
+    TRANSLATION_FALLBACK_PROVIDERS: str = ""
     TRANSLATION_API_URL: str = ""
     TRANSLATION_API_KEY: str = ""
     TRANSLATION_MODEL: str = ""
     TRANSLATION_TIMEOUT_SECONDS: float = 5.0
+    # Allow ONLY the exact hostname in TRANSLATION_API_URL to resolve to RFC1918/.internal
+    # (for self-hosted Docker Compose / Railway private networking; NEVER affects LLM providers).
+    TRANSLATION_ALLOW_PRIVATE_HOSTS: bool = False
+    # License guardrail: NLLB-200 is CC-BY-NC-4.0 (non-commercial research/eval only).
+    ALLOW_NONCOMMERCIAL_TRANSLATION_MODEL: bool = False
+    # Max segments translated independently on mixed-language prompts (DoS bound)
+    TRANSLATION_MAX_SEGMENTS: int = 8
     # Failure policy when a CONFIGURED translator fails/times out/truncates: review | block
     TRANSLATION_FAILURE_MODE: str = "review"
     # Policy when TRANSLATION_PROVIDER=none and non-English/mixed input arrives:
@@ -117,9 +126,19 @@ class Settings(BaseSettings):
 
         # Validate multilingual translation configuration
         t_prov = (self.TRANSLATION_PROVIDER or "none").strip().lower()
-        if t_prov not in ("none", "libretranslate", "openai_compatible", "google"):
+        allowed_t_provs = (
+            "none",
+            "libretranslate",
+            "small100",
+            "m2m100",
+            "indictrans2",
+            "nllb200",
+            "openai_compatible",
+            "google",
+        )
+        if t_prov not in allowed_t_provs:
             raise ValueError(
-                "TRANSLATION_PROVIDER must be one of: none, libretranslate, openai_compatible, google."
+                f"TRANSLATION_PROVIDER must be one of: {', '.join(allowed_t_provs)}."
             )
         self.TRANSLATION_PROVIDER = t_prov
         t_fail = (self.TRANSLATION_FAILURE_MODE or "review").strip().lower()
@@ -133,8 +152,15 @@ class Settings(BaseSettings):
             )
         self.TRANSLATION_UNCONFIGURED_MODE = t_unconf
         self.TRANSLATION_TIMEOUT_SECONDS = max(0.5, min(30.0, float(self.TRANSLATION_TIMEOUT_SECONDS)))
-        if t_prov == "libretranslate" and not (self.TRANSLATION_API_URL or "").strip():
-            raise ValueError("TRANSLATION_API_URL is required when TRANSLATION_PROVIDER=libretranslate.")
+        self.TRANSLATION_MAX_SEGMENTS = max(1, min(16, int(self.TRANSLATION_MAX_SEGMENTS)))
+        if t_prov in ("libretranslate", "small100", "m2m100", "indictrans2", "nllb200") and not (self.TRANSLATION_API_URL or "").strip():
+            raise ValueError(f"TRANSLATION_API_URL is required when TRANSLATION_PROVIDER={t_prov}.")
+        if t_prov == "nllb200" and self.APP_ENV == "production" and not self.ALLOW_NONCOMMERCIAL_TRANSLATION_MODEL:
+            raise ValueError(
+                "NLLB-200 uses CC-BY-NC-4.0 (non-commercial research/evaluation only). "
+                "Use small100 (CC-BY-4.0), m2m100 (MIT), or indictrans2 (MIT) in production, "
+                "or explicitly set ALLOW_NONCOMMERCIAL_TRANSLATION_MODEL=true for non-commercial use."
+            )
         if t_prov == "google" and not (self.TRANSLATION_API_KEY or "").strip():
             raise ValueError("TRANSLATION_API_KEY is required when TRANSLATION_PROVIDER=google.")
         if t_prov == "openai_compatible" and (
