@@ -60,6 +60,19 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "openai"  # openai | anthropic | gemini | openai_compatible | mock
     ALLOW_MOCK_PROVIDER: bool = False
 
+    # Multilingual translation-assisted security inspection (optional; pluggable)
+    # Providers: none | libretranslate | openai_compatible | google
+    TRANSLATION_PROVIDER: str = "none"
+    TRANSLATION_API_URL: str = ""
+    TRANSLATION_API_KEY: str = ""
+    TRANSLATION_MODEL: str = ""
+    TRANSLATION_TIMEOUT_SECONDS: float = 5.0
+    # Failure policy when a CONFIGURED translator fails/times out/truncates: review | block
+    TRANSLATION_FAILURE_MODE: str = "review"
+    # Policy when TRANSLATION_PROVIDER=none and non-English/mixed input arrives:
+    # degraded_local | review | block
+    TRANSLATION_UNCONFIGURED_MODE: str = "degraded_local"
+
     @model_validator(mode="after")
     def validate_security_and_db(self) -> "Settings":
         db_url = (self.DATABASE_URL or "").strip()
@@ -101,6 +114,36 @@ class Settings(BaseSettings):
             if not (redis_url.startswith("redis://") or redis_url.startswith("rediss://")):
                 raise ValueError("REDIS_URL must start with redis:// or rediss://.")
             self.REDIS_URL = redis_url
+
+        # Validate multilingual translation configuration
+        t_prov = (self.TRANSLATION_PROVIDER or "none").strip().lower()
+        if t_prov not in ("none", "libretranslate", "openai_compatible", "google"):
+            raise ValueError(
+                "TRANSLATION_PROVIDER must be one of: none, libretranslate, openai_compatible, google."
+            )
+        self.TRANSLATION_PROVIDER = t_prov
+        t_fail = (self.TRANSLATION_FAILURE_MODE or "review").strip().lower()
+        if t_fail not in ("review", "block"):
+            raise ValueError("TRANSLATION_FAILURE_MODE must be 'review' or 'block'.")
+        self.TRANSLATION_FAILURE_MODE = t_fail
+        t_unconf = (self.TRANSLATION_UNCONFIGURED_MODE or "degraded_local").strip().lower()
+        if t_unconf not in ("degraded_local", "review", "block"):
+            raise ValueError(
+                "TRANSLATION_UNCONFIGURED_MODE must be 'degraded_local', 'review', or 'block'."
+            )
+        self.TRANSLATION_UNCONFIGURED_MODE = t_unconf
+        self.TRANSLATION_TIMEOUT_SECONDS = max(0.5, min(30.0, float(self.TRANSLATION_TIMEOUT_SECONDS)))
+        if t_prov == "libretranslate" and not (self.TRANSLATION_API_URL or "").strip():
+            raise ValueError("TRANSLATION_API_URL is required when TRANSLATION_PROVIDER=libretranslate.")
+        if t_prov == "google" and not (self.TRANSLATION_API_KEY or "").strip():
+            raise ValueError("TRANSLATION_API_KEY is required when TRANSLATION_PROVIDER=google.")
+        if t_prov == "openai_compatible" and (
+            not (self.TRANSLATION_API_URL or "").strip() or not (self.TRANSLATION_MODEL or "").strip()
+        ):
+            raise ValueError(
+                "TRANSLATION_API_URL and TRANSLATION_MODEL are required when "
+                "TRANSLATION_PROVIDER=openai_compatible."
+            )
 
         # Strict Brevo-only email provider & mandatory Redis enforcement in production
         if self.APP_ENV == "production":

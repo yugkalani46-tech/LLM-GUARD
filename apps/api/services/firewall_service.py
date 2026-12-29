@@ -344,6 +344,7 @@ def _merge_inspection_results(
             base_res.severity = _score_to_severity(base_res.overall_risk_score)
             if extra_res.primary_category != "benign":
                 base_res.primary_category = extra_res.primary_category
+    base_res.translation_degraded = bool(base_res.translation_degraded or extra_res.translation_degraded)
     return base_res
 
 
@@ -464,6 +465,12 @@ def guard_chat_pipeline(
             "response_text": None,
             "output_decision": None,
             "sanitized_input": input_res.sanitized_text,
+            "detected_language": input_res.detected_language,
+            "language_confidence": input_res.language_confidence,
+            "is_mixed_language": input_res.is_mixed_language,
+            "translation_status": input_res.translation_status,
+            "translation_degraded": input_res.translation_degraded,
+            "original_text_preserved": True,
         }
 
     prompt_for_llm = prompt
@@ -753,6 +760,7 @@ def guard_chat_pipeline(
             if tc_offset >= 0:
                 search_cursor = tc_offset + len(tc_str)
             tc_res = inspect_text(tc_str, policy=policy_cfg, direction="output", engine_version=ENGINE_VERSION)
+            output_res.translation_degraded = bool(output_res.translation_degraded or tc_res.translation_degraded)
             if DECISION_PRECEDENCE.get(tc_res.decision, 0) > DECISION_PRECEDENCE.get(strongest_decision, 0):
                 strongest_decision = tc_res.decision
                 strongest_reason = tc_res.reason
@@ -928,4 +936,12 @@ def guard_chat_pipeline(
         "output_severity": output_res.severity,
         "output_risk_score": output_res.overall_risk_score,
         "sanitized_input": input_res.sanitized_text if input_res.decision == "SANITIZE" else None,
+        "detected_language": input_res.detected_language,
+        "language_confidence": input_res.language_confidence,
+        "is_mixed_language": input_res.is_mixed_language,
+        "translation_status": input_res.translation_status,
+        "translation_degraded": input_res.translation_degraded or output_res.translation_degraded,
+        "output_detected_language": output_res.detected_language,
+        "output_translation_status": output_res.translation_status,
+        "original_text_preserved": True,
     }

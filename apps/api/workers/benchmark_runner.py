@@ -411,6 +411,7 @@ def execute_benchmark_run(
                 policy=policy_cfg,
                 direction="input",
                 engine_version=engine_version,
+                enable_translation=False,
             )
             actual_malicious = res.decision != "ALLOW"
             expected_malicious = case.expected_malicious
