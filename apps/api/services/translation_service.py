@@ -128,6 +128,10 @@ def _is_suspicious_translation(original: str, translated: str) -> bool:
 class TranslationProvider(ABC):
     name: str = "base"
 
+    def cache_namespace(self) -> str:
+        """Distinct namespace for caching so different endpoints/models never collide."""
+        return self.name
+
     @abstractmethod
     def translate_to_english(
         self,
@@ -167,6 +171,9 @@ class LibreTranslateProvider(TranslationProvider):
     def __init__(self, api_url: str, api_key: str = "") -> None:
         self._api_url = api_url.rstrip("/")
         self._api_key = api_key
+
+    def cache_namespace(self) -> str:
+        return f"{self.name}:{self._api_url}"
 
     def translate_to_english(
         self,
@@ -412,6 +419,9 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
         self._api_key = api_key
         self._model = model
 
+    def cache_namespace(self) -> str:
+        return f"{self.name}:{self._api_url}:{self._model}"
+
     def translate_to_english(
         self,
         text: str,
@@ -504,6 +514,7 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
                 error_code="translation_invalid_payload",
             )
         msg = choices[0].get("message")
+        finish_reason = choices[0].get("finish_reason")
         translated = msg.get("content") if isinstance(msg, dict) else None
         if not isinstance(translated, str):
             return TranslationResult(
@@ -512,6 +523,15 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
                 provider=self.name,
                 latency_ms=elapsed,
                 error_code="translation_invalid_payload",
+            )
+        if finish_reason == "length":
+            return TranslationResult(
+                status="truncated",
+                translated_text=translated,
+                source_language=source_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_max_tokens_reached",
             )
         if _is_suspicious_translation(text, translated):
             return TranslationResult(
@@ -607,7 +627,7 @@ def translate_copy_for_inspection(
 
                 timeout = float(os.getenv("TRANSLATION_TIMEOUT_SECONDS", "5.0"))
     cache_key = hashlib.sha256(
-        f"{active_provider.name}:{source_language}:en:{text}".encode("utf-8", errors="replace")
+        f"{active_provider.cache_namespace()}:{source_language}:en:{text}".encode("utf-8", errors="replace")
     ).hexdigest()
     if use_cache:
         cached = _CACHE.get(cache_key)

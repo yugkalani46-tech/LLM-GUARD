@@ -344,6 +344,7 @@ def _merge_inspection_results(
             base_res.severity = _score_to_severity(base_res.overall_risk_score)
             if extra_res.primary_category != "benign":
                 base_res.primary_category = extra_res.primary_category
+    base_res.translation_degraded = bool(base_res.translation_degraded or extra_res.translation_degraded)
     return base_res
 
 
@@ -759,6 +760,7 @@ def guard_chat_pipeline(
             if tc_offset >= 0:
                 search_cursor = tc_offset + len(tc_str)
             tc_res = inspect_text(tc_str, policy=policy_cfg, direction="output", engine_version=ENGINE_VERSION)
+            output_res.translation_degraded = bool(output_res.translation_degraded or tc_res.translation_degraded)
             if DECISION_PRECEDENCE.get(tc_res.decision, 0) > DECISION_PRECEDENCE.get(strongest_decision, 0):
                 strongest_decision = tc_res.decision
                 strongest_reason = tc_res.reason

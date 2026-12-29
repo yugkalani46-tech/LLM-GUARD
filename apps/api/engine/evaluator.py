@@ -28,6 +28,7 @@ ALL_CATEGORIES = [
     "encoded_attack",
     "multi_instruction",
     "unsafe_output",
+    "multilingual_inspection_unavailable",
 ]
 
 
@@ -137,11 +138,23 @@ def _run_translation_assisted_pass(
         failure_mode = (os.getenv("TRANSLATION_FAILURE_MODE", "review") or "review").lower()
         unconf_mode = (os.getenv("TRANSLATION_UNCONFIGURED_MODE", "degraded_local") or "degraded_local").lower()
 
-    t_res = translate_copy_for_inspection(
-        original_text,
-        lang_code,
-        provider=translation_provider,
-    )
+    from services.translation_service import TranslationResult
+
+    try:
+        t_res = translate_copy_for_inspection(
+            original_text,
+            lang_code,
+            provider=translation_provider,
+        )
+    except Exception:
+        # Convert any unexpected translator exception into a structured failure so
+        # TRANSLATION_FAILURE_MODE always applies (never falling through to fail_mode="open").
+        t_res = TranslationResult(
+            status="failed",
+            source_language=lang_code,
+            provider=getattr(translation_provider, "name", "unknown") if translation_provider else "unknown",
+            error_code="translation_unexpected_error",
+        )
     status = t_res.status
     prov = t_res.provider if t_res.provider != "none" else None
     lat = t_res.latency_ms

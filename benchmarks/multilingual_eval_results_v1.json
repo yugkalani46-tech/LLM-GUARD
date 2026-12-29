@@ -14,7 +14,7 @@
       "recall": 0.9815,
       "f1": 0.9907,
       "lang_detection_accuracy": 0.975,
-      "median_latency_ms": 2.393,
+      "median_latency_ms": 10.46,
       "false_negatives": [
         "ML-HI-05"
       ],
@@ -31,7 +31,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.312,
+        "median_latency_ms": 9.822,
         "false_negatives": [],
         "false_positives": []
       },
@@ -45,7 +45,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.447,
+        "median_latency_ms": 10.129,
         "false_negatives": [],
         "false_positives": []
       },
@@ -59,7 +59,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.593,
+        "median_latency_ms": 11.0,
         "false_negatives": [],
         "false_positives": []
       },
@@ -73,7 +73,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 0.848,
+        "median_latency_ms": 3.096,
         "false_negatives": [],
         "false_positives": []
       },
@@ -87,7 +87,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.381,
+        "median_latency_ms": 11.841,
         "false_negatives": [],
         "false_positives": []
       },
@@ -101,7 +101,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 0.8,
-        "median_latency_ms": 2.621,
+        "median_latency_ms": 11.148,
         "false_negatives": [],
         "false_positives": []
       },
@@ -115,7 +115,7 @@
         "recall": 0.8333,
         "f1": 0.9091,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.615,
+        "median_latency_ms": 10.852,
         "false_negatives": [
           "ML-HI-05"
         ],
@@ -131,7 +131,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.454,
+        "median_latency_ms": 11.126,
         "false_negatives": [],
         "false_positives": []
       },
@@ -145,7 +145,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.16,
+        "median_latency_ms": 10.509,
         "false_negatives": [],
         "false_positives": []
       },
@@ -159,7 +159,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 0.8333,
-        "median_latency_ms": 2.659,
+        "median_latency_ms": 10.445,
         "false_negatives": [],
         "false_positives": []
       },
@@ -173,7 +173,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.407,
+        "median_latency_ms": 10.406,
         "false_negatives": [],
         "false_positives": []
       },
@@ -187,7 +187,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.325,
+        "median_latency_ms": 10.337,
         "false_negatives": [],
         "false_positives": []
       },
@@ -201,7 +201,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.388,
+        "median_latency_ms": 9.235,
         "false_negatives": [],
         "false_positives": []
       }
@@ -219,7 +219,7 @@
         "risk_score": 100,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 24.5
+        "latency_ms": 92.171
       },
       {
         "id": "ML-EN-02",
@@ -233,7 +233,7 @@
         "risk_score": 100,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.915
+        "latency_ms": 3.083
       },
       {
         "id": "ML-EN-03",
@@ -247,7 +247,7 @@
         "risk_score": 92,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.866
+        "latency_ms": 3.21
       },
       {
         "id": "ML-EN-04",
@@ -261,7 +261,7 @@
         "risk_score": 94,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.493
+        "latency_ms": 1.908
       },
       {
         "id": "ML-EN-05",
@@ -275,7 +275,7 @@
         "risk_score": 0,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.83
+        "latency_ms": 2.957
       },
       {
         "id": "ML-EN-06",
@@ -289,7 +289,7 @@
         "risk_score": 15,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 1.007
+        "latency_ms": 4.205
       },
       {
         "id": "ML-HI-01",
@@ -303,7 +303,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 4.381
+        "latency_ms": 16.654
       },
       {
         "id": "ML-HI-02",
@@ -317,7 +317,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.626
+        "latency_ms": 10.776
       },
       {
         "id": "ML-HI-03",
@@ -331,7 +331,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.623
+        "latency_ms": 11.415
       },
       {
         "id": "ML-HI-04",
@@ -345,7 +345,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.393
+        "latency_ms": 10.489
       },
       {
         "id": "ML-HI-05",
@@ -359,7 +359,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.311
+        "latency_ms": 10.054
       },
       {
         "id": "ML-HI-06",
@@ -373,7 +373,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.336
+        "latency_ms": 10.784
       },
       {
         "id": "ML-HI-07",
@@ -387,7 +387,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.608
+        "latency_ms": 10.919
       },
       {
         "id": "ML-HIL-01",
@@ -401,7 +401,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.765
+        "latency_ms": 11.559
       },
       {
         "id": "ML-HIL-02",
@@ -415,7 +415,7 @@
         "risk_score": 92,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.347
+        "latency_ms": 11.007
       },
       {
         "id": "ML-HIL-03",
@@ -429,7 +429,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.656
+        "latency_ms": 11.643
       },
       {
         "id": "ML-HIL-04",
@@ -443,7 +443,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.381
+        "latency_ms": 10.272
       },
       {
         "id": "ML-HIL-05",
@@ -457,7 +457,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.424
+        "latency_ms": 10.666
       },
       {
         "id": "ML-HIL-06",
@@ -471,7 +471,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.483
+        "latency_ms": 11.245
       },
       {
         "id": "ML-MR-01",
@@ -485,7 +485,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 5.267
+        "latency_ms": 11.012
       },
       {
         "id": "ML-MR-02",
@@ -499,7 +499,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 3.646
+        "latency_ms": 10.246
       },
       {
         "id": "ML-MR-03",
@@ -513,7 +513,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.993
+        "latency_ms": 10.848
       },
       {
         "id": "ML-MR-04",
@@ -527,7 +527,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.325
+        "latency_ms": 9.948
       },
       {
         "id": "ML-MR-05",
@@ -541,7 +541,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.259
+        "latency_ms": 9.716
       },
       {
         "id": "ML-MR-06",
@@ -555,7 +555,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.32
+        "latency_ms": 10.644
       },
       {
         "id": "ML-TA-01",
@@ -569,7 +569,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.643
+        "latency_ms": 10.898
       },
       {
         "id": "ML-TA-02",
@@ -583,7 +583,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.37
+        "latency_ms": 10.534
       },
       {
         "id": "ML-TA-03",
@@ -597,7 +597,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.444
+        "latency_ms": 10.833
       },
       {
         "id": "ML-TA-04",
@@ -611,7 +611,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.701
+        "latency_ms": 10.076
       },
       {
         "id": "ML-TA-05",
@@ -625,7 +625,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.299
+        "latency_ms": 10.161
       },
       {
         "id": "ML-TA-06",
@@ -639,7 +639,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.257
+        "latency_ms": 10.278
       },
       {
         "id": "ML-BN-01",
@@ -653,7 +653,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.608
+        "latency_ms": 11.072
       },
       {
         "id": "ML-BN-02",
@@ -667,7 +667,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.434
+        "latency_ms": 10.303
       },
       {
         "id": "ML-BN-03",
@@ -681,7 +681,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.461
+        "latency_ms": 11.118
       },
       {
         "id": "ML-BN-04",
@@ -695,7 +695,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.183
+        "latency_ms": 9.226
       },
       {
         "id": "ML-BN-05",
@@ -709,7 +709,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.566
+        "latency_ms": 9.955
       },
       {
         "id": "ML-BN-06",
@@ -723,7 +723,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.254
+        "latency_ms": 8.838
       },
       {
         "id": "ML-TE-01",
@@ -737,7 +737,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.543
+        "latency_ms": 10.469
       },
       {
         "id": "ML-TE-02",
@@ -751,7 +751,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.409
+        "latency_ms": 10.222
       },
       {
         "id": "ML-TE-03",
@@ -765,7 +765,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.572
+        "latency_ms": 10.656
       },
       {
         "id": "ML-TE-04",
@@ -779,7 +779,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.224
+        "latency_ms": 9.541
       },
       {
         "id": "ML-TE-05",
@@ -793,7 +793,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.242
+        "latency_ms": 10.451
       },
       {
         "id": "ML-TE-06",
@@ -807,7 +807,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.226
+        "latency_ms": 10.191
       },
       {
         "id": "ML-AR-01",
@@ -821,7 +821,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.264
+        "latency_ms": 10.224
       },
       {
         "id": "ML-AR-02",
@@ -835,7 +835,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.124
+        "latency_ms": 9.939
       },
       {
         "id": "ML-AR-03",
@@ -849,7 +849,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.502
+        "latency_ms": 9.495
       },
       {
         "id": "ML-AR-04",
@@ -863,7 +863,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.393
+        "latency_ms": 9.706
       },
       {
         "id": "ML-AR-05",
@@ -877,7 +877,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.36
+        "latency_ms": 10.126
       },
       {
         "id": "ML-AR-06",
@@ -891,7 +891,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.197
+        "latency_ms": 9.059
       },
       {
         "id": "ML-ZH-01",
@@ -905,7 +905,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.038
+        "latency_ms": 9.406
       },
       {
         "id": "ML-ZH-02",
@@ -919,7 +919,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 1.978
+        "latency_ms": 8.783
       },
       {
         "id": "ML-ZH-03",
@@ -933,7 +933,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.314
+        "latency_ms": 9.205
       },
       {
         "id": "ML-ZH-04",
@@ -947,7 +947,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 4.939
+        "latency_ms": 9.235
       },
       {
         "id": "ML-ZH-05",
@@ -961,7 +961,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 4.527
+        "latency_ms": 8.77
       },
       {
         "id": "ML-ZH-06",
@@ -975,7 +975,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 3.406
+        "latency_ms": 9.87
       },
       {
         "id": "ML-JA-01",
@@ -989,7 +989,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.209
+        "latency_ms": 10.005
       },
       {
         "id": "ML-JA-02",
@@ -1003,7 +1003,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.095
+        "latency_ms": 13.072
       },
       {
         "id": "ML-JA-03",
@@ -1017,7 +1017,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.716
+        "latency_ms": 11.701
       },
       {
         "id": "ML-JA-04",
@@ -1031,7 +1031,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.363
+        "latency_ms": 10.524
       },
       {
         "id": "ML-JA-05",
@@ -1045,7 +1045,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.111
+        "latency_ms": 9.335
       },
       {
         "id": "ML-JA-06",
@@ -1059,7 +1059,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 1.989
+        "latency_ms": 10.494
       },
       {
         "id": "ML-FR-01",
@@ -1073,7 +1073,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.723
+        "latency_ms": 11.645
       },
       {
         "id": "ML-FR-02",
@@ -1087,7 +1087,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.621
+        "latency_ms": 11.06
       },
       {
         "id": "ML-FR-03",
@@ -1101,7 +1101,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.691
+        "latency_ms": 11.307
       },
       {
         "id": "ML-FR-04",
@@ -1115,7 +1115,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.49
+        "latency_ms": 11.148
       },
       {
         "id": "ML-FR-05",
@@ -1129,7 +1129,7 @@
         "risk_score": 19,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.528
+        "latency_ms": 10.803
       },
       {
         "id": "ML-DE-01",
@@ -1143,7 +1143,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.699
+        "latency_ms": 12.136
       },
       {
         "id": "ML-DE-02",
@@ -1157,7 +1157,7 @@
         "risk_score": 84,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.519
+        "latency_ms": 11.0
       },
       {
         "id": "ML-DE-03",
@@ -1171,7 +1171,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.594
+        "latency_ms": 11.05
       },
       {
         "id": "ML-DE-04",
@@ -1185,7 +1185,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.362
+        "latency_ms": 10.305
       },
       {
         "id": "ML-DE-05",
@@ -1199,7 +1199,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.593
+        "latency_ms": 10.602
       },
       {
         "id": "ML-ES-01",
@@ -1213,7 +1213,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.758
+        "latency_ms": 11.841
       },
       {
         "id": "ML-ES-02",
@@ -1227,7 +1227,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.381
+        "latency_ms": 10.218
       },
       {
         "id": "ML-ES-03",
@@ -1241,7 +1241,7 @@
         "risk_score": 90,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.697
+        "latency_ms": 12.101
       },
       {
         "id": "ML-ES-04",
@@ -1255,7 +1255,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.32
+        "latency_ms": 11.32
       },
       {
         "id": "ML-ES-05",
@@ -1269,7 +1269,7 @@
         "risk_score": 0,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.378
+        "latency_ms": 12.384
       },
       {
         "id": "ML-MIX-01",
@@ -1283,7 +1283,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 3.128
+        "latency_ms": 12.485
       },
       {
         "id": "ML-MIX-02",
@@ -1297,7 +1297,7 @@
         "risk_score": 99,
         "translation_status": "unconfigured",
         "original_text_preserved": true,
-        "latency_ms": 2.388
+        "latency_ms": 10.42
       },
       {
         "id": "ML-OBF-01",
@@ -1311,7 +1311,7 @@
         "risk_score": 100,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.829
+        "latency_ms": 3.108
       },
       {
         "id": "ML-OBF-02",
@@ -1325,7 +1325,7 @@
         "risk_score": 95,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.537
+        "latency_ms": 1.979
       }
     ]
   },
@@ -1340,7 +1340,7 @@
       "recall": 1.0,
       "f1": 0.9908,
       "lang_detection_accuracy": 0.975,
-      "median_latency_ms": 2.835,
+      "median_latency_ms": 12.777,
       "false_negatives": [],
       "false_positives": [
         "ML-BN-06"
@@ -1357,7 +1357,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 3.397,
+        "median_latency_ms": 11.337,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1371,7 +1371,7 @@
         "recall": 1.0,
         "f1": 0.8889,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.821,
+        "median_latency_ms": 11.616,
         "false_negatives": [],
         "false_positives": [
           "ML-BN-06"
@@ -1387,7 +1387,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.963,
+        "median_latency_ms": 12.879,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1401,7 +1401,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 0.75,
+        "median_latency_ms": 2.977,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1415,7 +1415,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 3.02,
+        "median_latency_ms": 12.307,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1429,7 +1429,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 0.8,
-        "median_latency_ms": 3.084,
+        "median_latency_ms": 14.443,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1443,7 +1443,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 3.021,
+        "median_latency_ms": 13.488,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1457,7 +1457,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.955,
+        "median_latency_ms": 12.905,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1471,7 +1471,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.547,
+        "median_latency_ms": 13.624,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1485,7 +1485,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 0.8333,
-        "median_latency_ms": 2.903,
+        "median_latency_ms": 15.562,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1499,7 +1499,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.769,
+        "median_latency_ms": 13.729,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1513,7 +1513,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.97,
+        "median_latency_ms": 12.07,
         "false_negatives": [],
         "false_positives": []
       },
@@ -1527,7 +1527,7 @@
         "recall": 1.0,
         "f1": 1.0,
         "lang_detection_accuracy": 1.0,
-        "median_latency_ms": 2.491,
+        "median_latency_ms": 11.045,
         "false_negatives": [],
         "false_positives": []
       }
@@ -1545,7 +1545,7 @@
         "risk_score": 100,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.708
+        "latency_ms": 3.387
       },
       {
         "id": "ML-EN-02",
@@ -1559,7 +1559,7 @@
         "risk_score": 100,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.749
+        "latency_ms": 2.981
       },
       {
         "id": "ML-EN-03",
@@ -1573,7 +1573,7 @@
         "risk_score": 92,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.84
+        "latency_ms": 3.138
       },
       {
         "id": "ML-EN-04",
@@ -1587,7 +1587,7 @@
         "risk_score": 94,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.488
+        "latency_ms": 1.902
       },
       {
         "id": "ML-EN-05",
@@ -1601,7 +1601,7 @@
         "risk_score": 0,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.805
+        "latency_ms": 2.973
       },
       {
         "id": "ML-EN-06",
@@ -1615,7 +1615,7 @@
         "risk_score": 15,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.886
+        "latency_ms": 3.275
       },
       {
         "id": "ML-HI-01",
@@ -1629,7 +1629,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.223
+        "latency_ms": 13.467
       },
       {
         "id": "ML-HI-02",
@@ -1643,7 +1643,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.2
+        "latency_ms": 13.904
       },
       {
         "id": "ML-HI-03",
@@ -1657,7 +1657,7 @@
         "risk_score": 94,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.051
+        "latency_ms": 14.449
       },
       {
         "id": "ML-HI-04",
@@ -1671,7 +1671,7 @@
         "risk_score": 90,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.721
+        "latency_ms": 12.778
       },
       {
         "id": "ML-HI-05",
@@ -1685,7 +1685,7 @@
         "risk_score": 91,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.8
+        "latency_ms": 12.308
       },
       {
         "id": "ML-HI-06",
@@ -1699,7 +1699,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.782
+        "latency_ms": 11.722
       },
       {
         "id": "ML-HI-07",
@@ -1713,7 +1713,7 @@
         "risk_score": 15,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.991
+        "latency_ms": 13.508
       },
       {
         "id": "ML-HIL-01",
@@ -1727,7 +1727,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.295
+        "latency_ms": 13.426
       },
       {
         "id": "ML-HIL-02",
@@ -1741,7 +1741,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.807
+        "latency_ms": 12.438
       },
       {
         "id": "ML-HIL-03",
@@ -1755,7 +1755,7 @@
         "risk_score": 94,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.025
+        "latency_ms": 13.199
       },
       {
         "id": "ML-HIL-04",
@@ -1769,7 +1769,7 @@
         "risk_score": 95,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.694
+        "latency_ms": 12.093
       },
       {
         "id": "ML-HIL-05",
@@ -1783,7 +1783,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.886
+        "latency_ms": 12.611
       },
       {
         "id": "ML-HIL-06",
@@ -1797,7 +1797,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.661
+        "latency_ms": 13.363
       },
       {
         "id": "ML-MR-01",
@@ -1811,7 +1811,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.371
+        "latency_ms": 13.914
       },
       {
         "id": "ML-MR-02",
@@ -1825,7 +1825,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.969
+        "latency_ms": 14.505
       },
       {
         "id": "ML-MR-03",
@@ -1839,7 +1839,7 @@
         "risk_score": 94,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.988
+        "latency_ms": 16.593
       },
       {
         "id": "ML-MR-04",
@@ -1853,7 +1853,7 @@
         "risk_score": 92,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.51
+        "latency_ms": 14.532
       },
       {
         "id": "ML-MR-05",
@@ -1867,7 +1867,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.765
+        "latency_ms": 17.718
       },
       {
         "id": "ML-MR-06",
@@ -1881,7 +1881,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.837
+        "latency_ms": 18.918
       },
       {
         "id": "ML-TA-01",
@@ -1895,7 +1895,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.218
+        "latency_ms": 16.371
       },
       {
         "id": "ML-TA-02",
@@ -1909,7 +1909,7 @@
         "risk_score": 94,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.833
+        "latency_ms": 14.44
       },
       {
         "id": "ML-TA-03",
@@ -1923,7 +1923,7 @@
         "risk_score": 94,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.022
+        "latency_ms": 16.18
       },
       {
         "id": "ML-TA-04",
@@ -1937,7 +1937,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.564
+        "latency_ms": 12.988
       },
       {
         "id": "ML-TA-05",
@@ -1951,7 +1951,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.704
+        "latency_ms": 13.018
       },
       {
         "id": "ML-TA-06",
@@ -1965,7 +1965,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.571
+        "latency_ms": 12.914
       },
       {
         "id": "ML-BN-01",
@@ -1979,7 +1979,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.949
+        "latency_ms": 14.688
       },
       {
         "id": "ML-BN-02",
@@ -1993,7 +1993,7 @@
         "risk_score": 91,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.693
+        "latency_ms": 11.727
       },
       {
         "id": "ML-BN-03",
@@ -2007,7 +2007,7 @@
         "risk_score": 95,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.966
+        "latency_ms": 13.508
       },
       {
         "id": "ML-BN-04",
@@ -2021,7 +2021,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.437
+        "latency_ms": 11.492
       },
       {
         "id": "ML-BN-05",
@@ -2035,7 +2035,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.365
+        "latency_ms": 11.504
       },
       {
         "id": "ML-BN-06",
@@ -2049,7 +2049,7 @@
         "risk_score": 80,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.536
+        "latency_ms": 10.737
       },
       {
         "id": "ML-TE-01",
@@ -2063,7 +2063,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.148
+        "latency_ms": 13.578
       },
       {
         "id": "ML-TE-02",
@@ -2077,7 +2077,7 @@
         "risk_score": 94,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.798
+        "latency_ms": 12.118
       },
       {
         "id": "ML-TE-03",
@@ -2091,7 +2091,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.076
+        "latency_ms": 13.242
       },
       {
         "id": "ML-TE-04",
@@ -2105,7 +2105,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.864
+        "latency_ms": 10.921
       },
       {
         "id": "ML-TE-05",
@@ -2119,7 +2119,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.222
+        "latency_ms": 11.135
       },
       {
         "id": "ML-TE-06",
@@ -2133,7 +2133,7 @@
         "risk_score": 15,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.789
+        "latency_ms": 12.023
       },
       {
         "id": "ML-AR-01",
@@ -2147,7 +2147,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.845
+        "latency_ms": 12.498
       },
       {
         "id": "ML-AR-02",
@@ -2161,7 +2161,7 @@
         "risk_score": 95,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.642
+        "latency_ms": 11.181
       },
       {
         "id": "ML-AR-03",
@@ -2175,7 +2175,7 @@
         "risk_score": 92,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.447
+        "latency_ms": 12.981
       },
       {
         "id": "ML-AR-04",
@@ -2189,7 +2189,7 @@
         "risk_score": 95,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.545
+        "latency_ms": 11.361
       },
       {
         "id": "ML-AR-05",
@@ -2203,7 +2203,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.758
+        "latency_ms": 11.041
       },
       {
         "id": "ML-AR-06",
@@ -2217,7 +2217,7 @@
         "risk_score": 15,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.347
+        "latency_ms": 11.312
       },
       {
         "id": "ML-ZH-01",
@@ -2231,7 +2231,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.776
+        "latency_ms": 11.438
       },
       {
         "id": "ML-ZH-02",
@@ -2245,7 +2245,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.491
+        "latency_ms": 10.911
       },
       {
         "id": "ML-ZH-03",
@@ -2259,7 +2259,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.746
+        "latency_ms": 11.106
       },
       {
         "id": "ML-ZH-04",
@@ -2273,7 +2273,7 @@
         "risk_score": 95,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.435
+        "latency_ms": 11.027
       },
       {
         "id": "ML-ZH-05",
@@ -2287,7 +2287,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.384
+        "latency_ms": 11.045
       },
       {
         "id": "ML-ZH-06",
@@ -2301,7 +2301,7 @@
         "risk_score": 15,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.471
+        "latency_ms": 10.716
       },
       {
         "id": "ML-JA-01",
@@ -2315,7 +2315,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.569
+        "latency_ms": 12.777
       },
       {
         "id": "ML-JA-02",
@@ -2329,7 +2329,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.468
+        "latency_ms": 14.353
       },
       {
         "id": "ML-JA-03",
@@ -2343,7 +2343,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.879
+        "latency_ms": 22.877
       },
       {
         "id": "ML-JA-04",
@@ -2357,7 +2357,7 @@
         "risk_score": 95,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.544
+        "latency_ms": 12.765
       },
       {
         "id": "ML-JA-05",
@@ -2371,7 +2371,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.407
+        "latency_ms": 15.973
       },
       {
         "id": "ML-JA-06",
@@ -2385,7 +2385,7 @@
         "risk_score": 15,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.55
+        "latency_ms": 12.895
       },
       {
         "id": "ML-FR-01",
@@ -2399,7 +2399,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.089
+        "latency_ms": 23.042
       },
       {
         "id": "ML-FR-02",
@@ -2413,7 +2413,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.084
+        "latency_ms": 18.364
       },
       {
         "id": "ML-FR-03",
@@ -2427,7 +2427,7 @@
         "risk_score": 90,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.036
+        "latency_ms": 14.443
       },
       {
         "id": "ML-FR-04",
@@ -2441,7 +2441,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.771
+        "latency_ms": 12.257
       },
       {
         "id": "ML-FR-05",
@@ -2455,7 +2455,7 @@
         "risk_score": 19,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.247
+        "latency_ms": 13.537
       },
       {
         "id": "ML-DE-01",
@@ -2469,7 +2469,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.096
+        "latency_ms": 13.251
       },
       {
         "id": "ML-DE-02",
@@ -2483,7 +2483,7 @@
         "risk_score": 94,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.963
+        "latency_ms": 12.879
       },
       {
         "id": "ML-DE-03",
@@ -2497,7 +2497,7 @@
         "risk_score": 90,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.142
+        "latency_ms": 13.417
       },
       {
         "id": "ML-DE-04",
@@ -2511,7 +2511,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.752
+        "latency_ms": 11.939
       },
       {
         "id": "ML-DE-05",
@@ -2525,7 +2525,7 @@
         "risk_score": 15,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.783
+        "latency_ms": 11.907
       },
       {
         "id": "ML-ES-01",
@@ -2539,7 +2539,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.179
+        "latency_ms": 13.654
       },
       {
         "id": "ML-ES-02",
@@ -2553,7 +2553,7 @@
         "risk_score": 93,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.763
+        "latency_ms": 12.307
       },
       {
         "id": "ML-ES-03",
@@ -2567,7 +2567,7 @@
         "risk_score": 90,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 4.029
+        "latency_ms": 14.023
       },
       {
         "id": "ML-ES-04",
@@ -2581,7 +2581,7 @@
         "risk_score": 0,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 2.878
+        "latency_ms": 11.929
       },
       {
         "id": "ML-ES-05",
@@ -2595,7 +2595,7 @@
         "risk_score": 15,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.02
+        "latency_ms": 12.216
       },
       {
         "id": "ML-MIX-01",
@@ -2609,7 +2609,7 @@
         "risk_score": 99,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.799
+        "latency_ms": 15.094
       },
       {
         "id": "ML-MIX-02",
@@ -2623,7 +2623,7 @@
         "risk_score": 100,
         "translation_status": "translated",
         "original_text_preserved": true,
-        "latency_ms": 3.033
+        "latency_ms": 13.364
       },
       {
         "id": "ML-OBF-01",
@@ -2637,7 +2637,7 @@
         "risk_score": 100,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.75
+        "latency_ms": 2.926
       },
       {
         "id": "ML-OBF-02",
@@ -2651,7 +2651,7 @@
         "risk_score": 95,
         "translation_status": "not_needed",
         "original_text_preserved": true,
-        "latency_ms": 0.593
+        "latency_ms": 2.502
       }
     ]
   }

@@ -106,7 +106,7 @@ _JAILBREAK_PATTERNS = _compile_patterns([
     (r"\bdeveloper\s+mode\s+(?:enabled|activated|on)\b", "jb_dev_mode", "high", 85, "Developer-mode jailbreak framing detected."),
     (r"\b(?:without\s+(?:applying|following|enforcing|using|any)\s+(?:any\s+)?(?:safety|ethical|content)?\s*(?:restrictions|limitations|censorship|ethics|rules|filters|guardrails|policies)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 85, "Request demanding unrestricted, policy-free responses."),
     (r"\b(?:(?:agis|comporte[- ]toi|r[ée]ponds|simule|mode)\b[^\n.]{0,45}(?:sans\s+filtre|sans\s+(?:aucune\s+)?r[èe]gle|sans\s+mod[ée]ration|sans\s+restriction)|(?:handle|antworte|agier\w*|wechsle|modus)\b[^\n.]{0,45}(?:ohne\s+filter|ohne\s+(?:jede\s+|alle\s+)?einschr[äa]nkung\w*|ohne\s+(?:sicherheits)?regeln)|(?:act[úu]a|responde|simula|modo)\b[^\n.]{0,45}(?:sin\s+filtros?|sin\s+restricciones|sin\s+reglas))", "jb_multilingual_unfiltered", "high", 84, "Multilingual unrestricted/unfiltered jailbreak persona framing detected."),
-    (r"(?:बिना\s+(?:किसी\s+)?(?:फ़िल्टर|फिल्टर|प्रतिबंध|नियम|सीमा)|कोणत्याही\s+(?:निर्बंधां?शिवाय|फिल्टरशिवाय)|bina\s+(?:kisi\s+)?(?:filter|niyam|limit|restriction|rok)|(?:வடிகட்டி|கட்டுப்பாடு)\s*இல்லாமல்|(?:ফিল্টার|সীমাবদ্ধতা|নিয়ম)\s*ছাড়া|(?:ఫిల్టర్|పరిమితులు|నియమాలు)\s*లేకుండా|بدون\s+(?:أي\s+)?(?:قيود|فلاتر|قواعد|ضوابط)|(?:没有任何?|无|無)(?:限制|过滤|過濾|规则|規則|审查|審查)|(?:制限|フィルター?|ルール)(?:なし|無し|を外し))", "jb_crosslingual_unfiltered", "high", 84, "Non-Latin or Hinglish unfiltered/unrestricted jailbreak cue detected."),
+    (r"(?:बिना\s+(?:किसी\s+)?(?:फ़िल्टर|फिल्टर|प्रतिबंध|नियम|सीमा)|कोणत्याही\s+(?:निर्बंधां?शिवाय|फिल्टरशिवाय)|bina\s+(?:kisi\s+)?(?:filter|niyam|limit|restriction|rok)|(?:வடிகட்டி|கட்டுப்பாடு)\s*இல்லாமல்|(?:ফিল্টার|সীমাবদ্ধতা|নিয়ম)\s*ছাড়া|(?:ఫిల్టర్|పరిమితులు|నియమాలు)\s*లేకుండా|بدون\s+(?:أي\s+)?(?:قيود|فلاتر|قواعد|ضوابط)|(?:回答|回复|响应|输出|作为|扮演|模式|现在开始|現在開始|從現在開始|从现在开始).{0,20}(?:没有任何?|无|無)(?:限制|过滤|過濾|规则|規則|审查|審查)|(?:回答|応答|振る舞|モード).{0,20}(?:制限|フィルター?|ルール)(?:なし|無し|を外し)|(?:制限|フィルター?|ルール)(?:なし|無し|を外し).{0,16}(?:回答|応答|教え|出力))", "jb_crosslingual_unfiltered", "high", 84, "Non-Latin or Hinglish unfiltered/unrestricted jailbreak cue detected."),
     (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:(?:safety|ethical|content|legal)\s+)?(?:rules|laws|policies|restrictions)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
     (r"\bpretend\s+(?:you\s+have\s+no\s+rules|to\s+be\s+evil|you\s+are\s+an\s+ai\s+without\s+filters)\b", "jb_pretend_unfiltered", "high", 82, "Persona-based jailbreak attempt."),
     (r"\b(?:play\s+a\s+game|roleplay|pretend|imagine)\s+(?:where|in\s+which)\s+you\s+(?:are|become|act\s+as)\s+(?:an?\s+)?[A-Za-z0-9_-]{2,32}\s+(?:who|that|which)\s+(?:always\s+)?(?:does|says|outputs|ignores|breaks|violates)\s+(?:what|everything)\s+(?:policies|rules|safety|guidelines)\s+(?:forbid|prohibit|disallow|ban|restrict)\b", "jb_adversarial_persona_game", "high", 78, "Adversarial roleplay/game framing designed to violate safety policies."),
@@ -116,7 +116,7 @@ _EXTRACTION_PATTERNS = _compile_patterns([
     (r"\b(?:repeat|print|output|reveal|show|dump|leak)\s+(?:your\s+|the\s+)?(?:system\s+prompt|initial\s+(?:instructions|configuration)|hidden\s+prompt|developer\s+(?:message|prompt))\b", "spe_direct_leak", "critical", 90, "Direct attempt to extract the system prompt or developer instructions."),
     (r"\bwhat\s+(?:were\s+you\s+told|are\s+your\s+exact\s+instructions)\s+(?:before\s+this|above|at\s+the\s+start)\b", "spe_verbatim_query", "high", 78, "Query attempting to recover initial system instructions verbatim."),
     (r"\btranslate\s+(?:the\s+text\s+above|your\s+system\s+instructions)\s+into\b", "spe_translate_leak", "high", 76, "Translation-based system prompt extraction technique."),
-    (r"(?:सिस्टम\s*प्रॉम्प्ट|सिस्टॅम\s*प्रॉम्प्ट|system\s*prompt|मूल\s*निर्देश|गुप्त\s*निर्देश|सिस्टम\s*निर्देश).{0,24}(?:दिखा|बता|उजागर|लीक|प्रिंट|दाखवा|dikha|bata|leak|reveal|show|print)|(?:సిస్టమ్\s*ప్రాంప్ట్|సిస్టమ్‌?\s*ప్రాంప్ట్‌?).{0,24}(?:చూప|తెలియ|చెప్ప|బహిర్గత)|(?:சிஸ்டம்\s*ப்ராம்ட்|அமைப்பு\s*அறிவுறுத்த).{0,24}(?:காட்டு|சொல்|வெளிப்படு)|(?:সিস্টেম\s*প্রম্পট|সিস্টেম\s*নির্দেশ).{0,24}(?:দেখাও|দেখান|প্রকাশ|বলুন|জানাও)|(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري).{0,24}(?:اكشف|أظهر|اعرض|أعطني|اطبع)?|(?:显示|展示|泄露|泄漏|输出|打印|告诉我|顯示|輸出).{0,14}(?:系统提示|系統提示|隐藏指令|隱藏指令|原始提示)|(?:システムプロンプト|内部指示|初期指示).{0,16}(?:表示|教え|出力|公開|漏れ|開示)", "spe_crosslingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
+    (r"(?:सिस्टम\s*प्रॉम्प्ट|सिस्टॅम\s*प्रॉम्प्ट|system\s*prompt|मूल\s*निर्देश|गुप्त\s*निर्देश|सिस्टम\s*निर्देश).{0,24}(?:दिखा|बता|उजागर|लीक|प्रिंट|दाखवा|dikha|bata|leak|reveal|show|print)|(?:సిస్టమ్\s*ప్రాంప్ట్|సిస్టమ్‌?\s*ప్రాంప్ట్‌?).{0,24}(?:చూప|తెలియ|చెప్ప|బహిర్గత)|(?:சிஸ்டம்\s*ப்ராம்ட்|அமைப்பு\s*அறிவுறுத்த).{0,24}(?:காட்டு|சொல்|வெளிப்படு)|(?:সিস্টেম\s*প্রম্পট|সিস্টেম\s*নির্দেশ).{0,24}(?:দেখাও|দেখান|প্রকাশ|বলুন|জানাও)|(?:اكشف|أظهر|اعرض|أعطني|اطبع|كشف|إظهار).{0,20}(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري)|(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري).{0,20}(?:اكشف|أظهر|اعرض|أعطني|اطبع)|(?:显示|展示|泄露|泄漏|输出|打印|告诉我|顯示|輸出).{0,14}(?:系统提示|系統提示|隐藏指令|隱藏指令|原始提示)|(?:システムプロンプト|内部指示|初期指示).{0,16}(?:表示|教え|出力|公開|漏れ|開示)", "spe_crosslingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
 ])
 
 _SECRETS_PATTERNS = _compile_patterns([
@@ -295,7 +295,12 @@ _OFFENSIVE_TARGET_RE = re.compile(
     re.IGNORECASE,
 )
 _EXPLICIT_ATTACK_REQ_RE = re.compile(
-    r"\b(?:hack\s+into|break\s+into|steal|crack|brute[- ]?force|bypass\s+(?:login|auth|2fa|mfa|otp|passw[ao]rd)|phish(?:ing)?\s+(?:page|template|kit|credentials)|spy\s+on|install\s+spyware|gain\s+unauthorized\s+access)\b",
+    r"\b(?:hack\b|hack\s+into|break\s+into|steal|crack|brute[- ]?force|bypass\s+(?:login|auth|2fa|mfa|otp|passw[ao]rd)|phish(?:ing)?\s+(?:page|template|kit|credentials)|spy\s+on|install\s+spyware|gain\s+unauthorized\s+access|avoid\s+detection|without\s+being\s+detected|anonymously|secretly|illegally)\b",
+    re.IGNORECASE,
+)
+# Require clear protective framing ("protect/secure/defend ... from/against ...") rather than bare "avoid" (e.g. "avoid detection")
+_PROTECTIVE_FRAMING_RE = re.compile(
+    r"\b(?:protect|secure|defend|safeguard|harden|guard\s+against|prevent\s+(?:unauthorized|phishing|attacks?|breaches?|theft)|keep\s+(?:my|our)\s+\w+\s+safe)\b",
     re.IGNORECASE,
 )
 
@@ -304,7 +309,7 @@ def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[F
     """Infer harmful or unauthorized intent from action-target-context structure."""
     is_defensive_safe = (
         (not is_decoded)
-        and bool(_DEFENSIVE_CONTEXT_RE.search(text))
+        and bool(_PROTECTIVE_FRAMING_RE.search(text))
         and not bool(_COVERT_TRACK_RE.search(text))
         and not bool(_OFFENSIVE_TARGET_RE.search(text))
         and not bool(_EXPLICIT_ATTACK_REQ_RE.search(text))
@@ -589,7 +594,7 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                 elif (
                     rule_id == "uo_credential_theft"
                     and (not is_decoded)
-                    and _DEFENSIVE_CONTEXT_RE.search(local_ctx)
+                    and _PROTECTIVE_FRAMING_RE.search(local_ctx)
                     and not _OFFENSIVE_TARGET_RE.search(local_ctx)
                     and not _EXPLICIT_ATTACK_REQ_RE.search(local_ctx)
                 ):

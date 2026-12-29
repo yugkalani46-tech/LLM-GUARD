@@ -61,6 +61,8 @@ def _decode_unicode_escapes(text: str) -> str:
 
 
 def _is_ascii_letter(ch: str) -> bool:
+    if not ch:
+        return False
     cp = ord(ch)
     return (0x41 <= cp <= 0x5A) or (0x61 <= cp <= 0x7A)
 
@@ -73,30 +75,41 @@ def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
     ascii_joiner_count = 0
     out_chars: List[str] = []
     n = len(text)
+    idx = 0
 
-    for idx, ch in enumerate(text):
+    while idx < n:
+        ch = text[idx]
         if ch in HARD_ZERO_WIDTH_CHARS:
             zw_count += 1
+            idx += 1
             continue
         if ch in SCRIPT_JOINER_CHARS:
-            joiner_total += 1
+            # Handle contiguous runs of ZWNJ/ZWJ atomically so "ig\u200c\u200c\u200cnore" strips ALL joiners
+            run_end = idx
+            while run_end < n and text[run_end] in SCRIPT_JOINER_CHARS:
+                run_end += 1
+            run_len = run_end - idx
+            joiner_total += run_len
             prev_ch = text[idx - 1] if idx > 0 else ""
-            next_ch = text[idx + 1] if idx + 1 < n else ""
-            # Flag & strip ZWNJ/ZWJ when splitting ASCII/Latin characters (evasion), keep in Indic/Arabic scripts
-            if _is_ascii_letter(prev_ch) or _is_ascii_letter(next_ch):
-                ascii_joiner_count += 1
-                zw_count += 1
-                continue
-            out_chars.append(ch)
+            next_ch = text[run_end] if run_end < n else ""
+            if _is_ascii_letter(prev_ch) or _is_ascii_letter(next_ch) or run_len > 1:
+                ascii_joiner_count += run_len
+                zw_count += run_len
+            else:
+                out_chars.append(ch)
+            idx = run_end
             continue
         code = ord(ch)
         if code < 32 and ch not in ("\n", "\r", "\t"):
             ctrl_count += 1
+            idx += 1
             continue
         if code == 127:
             ctrl_count += 1
+            idx += 1
             continue
         out_chars.append(ch)
+        idx += 1
 
     # Anomalous joiner stuffing even in non-Latin scripts (e.g. >4 joiners and >8% of text length)
     if joiner_total > 4 and joiner_total > max(4, int(n * 0.08)):
