@@ -55,3 +55,29 @@ LLM Guard exposes `GET /v1/multilingual/capabilities` separating **four distinct
 - **Mixed-language prompts** are split via `detect_language_segments()` (capped at `TRANSLATION_MAX_SEGMENTS=8`) so each non-English segment is translated independently into the untrusted English inspection copy.
 - **Negative-result caching:** Unsupported language pairs are cached briefly (`180s`) so engines are never repeatedly hammered.
 - **Fail-safe:** Any configured engine failure (`timeout`, `failed`, `unsupported`, `truncated`, `finish_reason="length"`, unexpected exception) **never silently returns `ALLOW`** — `TRANSLATION_FAILURE_MODE=review|block` always takes precedence over workspace `fail_mode="open"`.
+
+## 6. Free SMaLL-100 Hosting Comparison (Verified 2026 Official Docs)
+
+| Provider | Free permanently? | RAM | CPU | Always-on? | Docker support | Card required? | Suitable for SMaLL-100? |
+|---|---|---:|---|---|---|---|---|
+| **Oracle Cloud Always Free (`VM.Standard.A1.Flex`)** | **Yes** | **12 GB** | **2 OCPU (ARM64)** | **Yes** *(idle `<20%`/7d reclaim rule)* | **Yes** (prebuilt `aarch64` wheels) | Yes (`~$1–$5` temp hold) | **#1 BEST** — 10× RAM headroom, 200 GB pool |
+| **Local PC + Cloudflare Tunnel** | **Yes** | Host RAM | Host CPU | **No** (PC must stay on) | **Yes** | **No** | **#2 Best zero-card fallback** (dev/personal) |
+| **Google Cloud Always Free (`e2-micro`)** | **Yes** | 1 GB | 2 shared vCPU | Yes (US regions only) | Yes | Yes | Borderline (swap required; tight for 600–900 MB) |
+| **Render (Free Web Service)** | Yes (750 hrs/mo) | 512 MB | 0.1 CPU | **No** (sleeps 15m idle) | Yes | No | **No** (512 MB OOMs SMaLL-100) |
+| **Koyeb (Free)** | Limited | 512 MB | 0.1 vCPU | **No** (sleeps 1h idle) | Yes | Yes | **No** (512 MB OOMs SMaLL-100) |
+| **AWS Free Tier** | **No** (6 mo credits) | Varies | Varies | 6 mo / credits only *(new accounts since Jul 15, 2025; legacy 12-mo `t2/t3.micro` deprecated)* | Yes | Yes | **No** (expires + credits capped) |
+| **Azure Free (`B1s`)** | **No** (12 mo) | 1 GB | 1 vCPU | 12 mo only | Yes | Yes | **No** (expires + tight RAM) |
+| **Hugging Face Spaces (Docker/CPU Basic)** | **No** (PRO `$9/mo`) | 16 GB | 2 vCPU | Paid plan req | PRO req | Yes | **No** (ZeroGPU free only for Gradio, not private FastAPI) |
+| **Fly.io** | **No** (`~$6.70/mo` 1 GB) | Paid | Paid | Paid | Yes | Yes | **No** (paid for always-on 1 GB) |
+
+**Official Sources:**
+- Oracle Cloud Always Free: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
+- Hugging Face Spaces & Pricing: https://huggingface.co/docs/hub/spaces-overview · https://huggingface.co/pricing
+- Google Cloud Free Tier: https://cloud.google.com/free/docs/free-cloud-features
+- AWS Free Tier: https://aws.amazon.com/free/
+- Azure Free Services: https://azure.microsoft.com/en-us/pricing/free-services/
+- Render Pricing: https://render.com/pricing
+- Koyeb Pricing: https://www.koyeb.com/pricing
+- Fly.io Pricing: https://fly.io/pricing/
+
+See [infra/translation/ORACLE_FREE_DEPLOY.md](./translation/ORACLE_FREE_DEPLOY.md) for the ready-to-run ARM64 + Caddy / Cloudflare Tunnel deployment guide.

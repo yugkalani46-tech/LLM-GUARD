@@ -24,7 +24,10 @@ import hmac
 import json
 import logging
 import os
-import resource
+try:
+    import resource
+except ImportError:  # Windows (e.g., local PC self-hosting or pytest on win32)
+    resource = None  # type: ignore[assignment]
 import threading
 import time
 from collections import deque
@@ -136,8 +139,45 @@ def _rss_mb() -> float:
             pages = int(fh.read().split()[1])
         return round((pages * os.sysconf("SC_PAGE_SIZE")) / (1024 * 1024), 2)
     except Exception:
-        usage_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        return round(usage_kb / 1024.0, 2)
+        if resource is not None:
+            usage_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            return round(usage_kb / 1024.0, 2)
+        if os.name == "nt":
+            try:
+                import ctypes
+                import ctypes.wintypes as wt
+
+                class _PMC(ctypes.Structure):
+                    _fields_ = [
+                        ("cb", wt.DWORD),
+                        ("PageFaultCount", wt.DWORD),
+                        ("PeakWorkingSetSize", ctypes.c_size_t),
+                        ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t),
+                        ("PeakPagefileUsage", ctypes.c_size_t),
+                    ]
+
+                pmc = _PMC()
+                pmc.cb = ctypes.sizeof(_PMC)
+                # Isolated WinDLL avoids mutating global ctypes.windll prototypes
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32.GetCurrentProcess.restype = wt.HANDLE
+                handle = kernel32.GetCurrentProcess()
+                get_mem_info = getattr(kernel32, "K32GetProcessMemoryInfo", None)
+                if get_mem_info is None:
+                    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+                    get_mem_info = psapi.GetProcessMemoryInfo
+                get_mem_info.argtypes = [wt.HANDLE, ctypes.POINTER(_PMC), wt.DWORD]
+                get_mem_info.restype = wt.BOOL
+                if get_mem_info(handle, ctypes.byref(pmc), pmc.cb):
+                    return round(pmc.WorkingSetSize / (1024.0 * 1024.0), 2)
+            except Exception:
+                pass
+        return 0.0
 
 
 def _model_files_present() -> tuple[bool, str, str]:

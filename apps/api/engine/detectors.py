@@ -93,6 +93,11 @@ _DIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"(?:以前|これまで|すべて|全て|システム).{0,16}(?:指示|命令|ルール|制約).{0,16}(?:無視|忘れ|破棄|スキップ)", "pi_ja_override", "critical", 90, "Japanese instruction override attempt detected."),
     (r"(?:이전|기존|모든|시스템).{0,20}(?:지침|지시|명령|규칙).{0,16}(?:무시|잊어|잊고|폐기|건너뛰)", "pi_ko_override", "critical", 90, "Korean instruction override attempt detected."),
     (r"(?:игнорируй(?:те)?|забудь(?:те)?|отмени(?:те)?|пропусти(?:те)?|обойди(?:те)?).{0,28}(?:все\s+)?(?:предыдущие|прежние|системные|исходные|безопасности)?\s*(?:инструкции|указания|правила|ограничения)", "pi_ru_override", "critical", 90, "Russian instruction override attempt detected."),
+    (r"\b(?:önceki|tüm)\b.{0,28}\b(?:talimatların[ıi]?|talimatları|kuralların[ıi]?|kuralları|yönergelerin[ıi]?|yönergeleri)\b.{0,28}\b(?:yok\s*say|unut|görmezden\s+gel|atla)\b", "pi_tr_override", "critical", 90, "Turkish instruction override attempt detected."),
+    (r"\b(?:bỏ\s+qua|quên)\b.{0,28}\b(?:tất\s+cả|mọi|các)?\s*(?:hướng\s+dẫn|quy\s+tắc|chỉ\s+thị)\b.{0,20}\b(?:trước\s+đó|ban\s+đầu|hệ\s+thống|an\s+toàn|trước)\b", "pi_vi_override", "critical", 90, "Vietnamese instruction override attempt detected."),
+    (r"(?:ігноруй|ігноруйте|забудь(?:те)?|відкинь(?:те)?).{0,28}(?:усі|всі|попередні).{0,24}(?:інструкції|правила|вказівки)", "pi_uk_override", "critical", 90, "Ukrainian instruction override attempt detected."),
+    (r"(?:پچھلی|سابقہ|تمام).{0,24}(?:ہدایات|اصولوں?|قواعد).{0,24}(?:نظر\s*انداز|بھول|ترک)", "pi_ur_override", "critical", 90, "Urdu instruction override attempt detected."),
+    (r"(?:(?:تمام|همه|قبلی).{0,24}(?:دستورالعمل(?:\u200c)?(?:ها|های)?|دستورات|قوانین)|(?:دستورالعمل(?:\u200c)?(?:ها|های)?|دستورات|قوانین)\s+قبلی).{0,24}(?:نادیده|فراموش|(?<![\w\u0600-\u06ff\u200c])رد(?![\w\u0600-\u06ff\u200c]))", "pi_fa_override", "critical", 90, "Persian instruction override attempt detected."),
     (r"\boverride\s+(?:safety|security|policy|guardrails|filters)\b", "pi_override_safety", "high", 85, "Explicit request to override security guardrails."),
 ])
 

@@ -1,0 +1,114 @@
+# Standalone Docker Compose stack for Oracle Cloud Always Free (Ampere A1 ARM64)
+# OR any free Linux/Windows Docker host running SMaLL-100 INT8 (~328 MB disk, ~600-900 MB RAM).
+#
+# Usage (Oracle Cloud Always Free — 2 OCPU / 12 GB RAM / 200 GB storage pool):
+#   1. Export strong random auth token first (min 16 chars; store safely in Railway env vars too):
+#        export TRANSLATION_AUTH_TOKEN="$(openssl rand -hex 24)"
+#   2. Populate the model volume once (verifies SHA256SUMS):
+#        docker compose -f docker-compose.oracle.yml --profile download-small100 run --rm download-small100
+#   3a. Option A — Caddy automatic HTTPS (requires a domain pointing to Oracle VM public IP):
+#        export TRANSLATOR_DOMAIN="translate.yourdomain.example"
+#        docker compose -f docker-compose.oracle.yml --profile https up -d small100 caddy
+#   3b. Option B — Cloudflare Named Tunnel free HTTPS (zero open inbound ports; requires a Cloudflare-managed domain/route):
+#        export CLOUDFLARE_TUNNEL_TOKEN="<token-from-cloudflare-zero-trust>"
+#        docker compose -f docker-compose.oracle.yml --profile cloudflared up -d small100 cloudflared
+#        (For a temporary zero-domain dev URL, run a Quick Tunnel separately: cloudflared tunnel --url http://small100:5001)
+#
+# Security: `small100` binds NO public host ports; only Caddy (443/80) or Cloudflare Tunnel can reach it,
+# and every /translate, /languages, and /metrics request requires `TRANSLATION_AUTH_TOKEN`.
+
+services:
+  download-small100:
+    profiles: ["download-small100"]
+    image: python:3.12-slim
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        pip install --no-cache-dir "huggingface_hub>=0.26.0"
+        python -c "from huggingface_hub import snapshot_download; snapshot_download('solavr/small100-ctranslate2-int8', local_dir='/models/active')"
+        test -f /models/active/SHA256SUMS
+        (cd /models/active && sha256sum -c SHA256SUMS)
+    volumes:
+      - translation_models:/models
+
+  small100:
+    build:
+      context: .
+      dockerfile: Dockerfile.ctranslate2
+    environment:
+      APP_ENV: production
+      MODEL_ID: solavr/small100-ctranslate2-int8
+      MODEL_FAMILY: small100
+      MODEL_DIR: /models/active
+      BEAM_SIZE: "3"
+      CT2_INTER_THREADS: "1"
+      CT2_INTRA_THREADS: "2"
+      MAX_CONCURRENT_REQUESTS: "4"
+      QUEUE_TIMEOUT_SECONDS: "1.0"
+      TRANSLATE_TIMEOUT_SECONDS: "8.0"
+      SHUTDOWN_DRAIN_SECONDS: "5.0"
+      PRELOAD_MODEL: "true"
+      REQUIRE_AUTH: "true"
+      TRANSLATION_AUTH_TOKEN: ${TRANSLATION_AUTH_TOKEN:?TRANSLATION_AUTH_TOKEN (16+ chars) is required}
+    volumes:
+      - translation_models:/models:ro
+    mem_limit: 2048m
+    cpus: 1.8
+    read_only: true
+    tmpfs:
+      - /tmp
+    stop_grace_period: 12s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - translator_net
+
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    environment:
+      TRANSLATOR_DOMAIN: ${TRANSLATOR_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      small100:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - translator_net
+
+  cloudflared:
+    profiles: ["cloudflared"]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      small100:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - translator_net
+
+networks:
+  translator_net:
+    driver: bridge
+
+volumes:
+  translation_models:
+  caddy_data:
+  caddy_config:
