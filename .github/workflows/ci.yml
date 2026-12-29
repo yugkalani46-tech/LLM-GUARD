@@ -63,9 +63,9 @@ jobs:
       - name: Dependency compatibility check
         run: pip check
       - name: Python lint check (ruff)
-        run: ruff check --select E4,E7,E9,F apps/api sdk/python
+        run: ruff check --select E4,E7,E9,F apps/api sdk/python infra/translation scripts
       - name: Python SAST scan (bandit)
-        run: bandit -q -r apps/api sdk/python -x apps/api/tests,sdk/python/tests -ll
+        run: bandit -q -r apps/api sdk/python infra/translation -x apps/api/tests,sdk/python/tests -ll
       - name: Run PostgreSQL database migrations
         working-directory: apps/api
         run: alembic upgrade head
@@ -125,17 +125,21 @@ jobs:
           BREVO_API_KEY: xkeysib-ci-dummy
           BREVO_SENDER_EMAIL: ci@example.org
           CORS_ORIGINS: https://example.org
+          TRANSLATION_AUTH_TOKEN: ci-dummy-translation-token-123456
         run: |
           docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.translation.yml config -q
           docker compose -f docker-compose.production.yml config -q
-      - name: Build API and Web production images
+      - name: Build API, Web, and Translation production images
         run: |
           docker build -t llm-guard-api:ci ./apps/api
           docker build -t llm-guard-web:ci ./apps/web
+          docker build -t llm-guard-translation:ci -f ./infra/translation/Dockerfile.ctranslate2 ./infra/translation
       - name: Verify non-root container users
         run: |
           test "$(docker run --rm llm-guard-api:ci id -u)" = "10001"
           test "$(docker run --rm llm-guard-web:ci id -u)" = "10001"
+          test "$(docker run --rm llm-guard-translation:ci id -u)" = "10001"
       - name: Run pip-audit on runtime and dev/test backend requirements
         run: |
           pip install --quiet pip-audit

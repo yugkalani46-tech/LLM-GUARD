@@ -15,21 +15,27 @@ All figures below reflect public model specifications (NOT fabricated runtime be
 
 > **License Guardrail:** Setting `TRANSLATION_PROVIDER=nllb200` with `APP_ENV=production` **refuses to start** unless `ALLOW_NONCOMMERCIAL_TRANSLATION_MODEL=true` is explicitly configured, protecting commercial deployments from accidental CC-BY-NC-4.0 violations.
 
-## 2. Railway Trial Budget Reality Check (Verified 2026-12-29)
+## 2. Railway Trial / Free vs Hobby Budget Reality Check (Verified 2026-12-29)
 
-Live read-only check on workspace `yugkalani46-tech's Projects`:
-- **Plan:** Railway **trial / free tier** (no paid plan, no billing card required).
-- **Available Credits:** **`$4.49`** (`$0.01` used so far).
-- **Decision:** **Do NOT deploy a 1.5–4 GB translation sidecar onto the Railway trial workspace without owner approval.** Keeping `TRANSLATION_PROVIDER=none` on Railway trial preserves the existing `$4.49` credit while local defense-in-depth rules + script detection remain active (`translation_degraded=True` reported honestly). When ready on a self-hosted host or upgraded budget, deploy `docker-compose.translation.yml` privately and set:
+Live read-only inspection on workspace `yugkalani46-tech's Projects` (`bountiful-fascination`, `ams`):
+- **Current Plan:** Railway **Trial** (`$4.49` credits remaining, `$0.02` used this billing period, no card attached).
+- **Hard Trial Resource Caps:** **1 GB (1,000,000,000 bytes) RAM ceiling per service**, shared vCPU, **5 services max per project** (`Postgres`, `Redis`, `modest-wisdom`, `web` = 4/5 used).
+- **Post-Trial Free Fallback:** Drops to **0.5 GB RAM, 1 vCPU, 0.5 GB volume, 3 services max**, and **auto-sleeps after 5–10 min idle** (cannot host an always-on 600–900 MB SMaLL-100 service reliably).
+- **Current Production Baseline:** `modest-wisdom` ~160 MB RAM, `web` ~93 MB RAM, `Postgres` ~55 MB RAM, `Redis` ~13 MB RAM; `TRANSLATION_PROVIDER=none`, `TRANSLATION_UNCONFIGURED_MODE=degraded_local`.
+- **Reliable Deployment Estimate:** SMaLL-100 CT2 INT8 requires ~340 MB read-only model storage and ~600–900 MB active RAM (near the 1 GB Trial ceiling under concurrent load). Reliable 24/7 operation requires upgrading to **Railway Hobby** (`$5/month` minimum + usage, estimated `~$10–$13/month` for API + Web + DB + Redis + 1 vCPU / ~1 GB translation worker) or deploying `docker-compose.translation.yml` on an existing private Docker host.
+- **Decision (No Unapproved Spend):** Keep `TRANSLATION_PROVIDER=none` on Railway Trial until the owner explicitly approves a Hobby upgrade or external Docker host. When authorized, deploy `docker-compose.translation.yml` privately and set:
   ```env
   TRANSLATION_PROVIDER=small100
-  TRANSLATION_API_URL=http://small100:5001
+  TRANSLATION_API_URL=http://small100.railway.internal:5001
+  TRANSLATION_API_KEY=<shared-secret-matching-TRANSLATION_AUTH_TOKEN>
   TRANSLATION_ALLOW_PRIVATE_HOSTS=true
   TRANSLATION_FAILURE_MODE=review
   ```
 
-## 3. Private Networking & SSRF Security Boundary
+## 3. Private Networking, Sidecar Hardening & SSRF Boundary
 
+- **Service Endpoints & Attribution:** `infra/translation/server.py` exposes `GET /health` (liveness), `GET /ready` (503 until model + SentencePiece tokenizer finish loading), `GET /metrics` (latency p50/p95 histograms, RSS MB, concurrency counters, zero prompt text logged), `GET /languages` (verified vocabulary language list), `POST /translate`, and ships `/app/NOTICE` for CC-BY-4.0 attribution.
+- **Hardening Controls:** Constant-time `TRANSLATION_AUTH_TOKEN` verification (`Authorization: Bearer` / `X-Translation-Token`), body-size cap (`413`), token-count cap (`413`), `BoundedSemaphore` concurrency cap (`429`), per-request execution timeout (`504`), and graceful `lifespan` drain (`10s`).
 - `TRANSLATION_ALLOW_PRIVATE_HOSTS=true` permits **ONLY the single exact hostname** configured in server-side `TRANSLATION_API_URL` (e.g., `small100`, `libretranslate`, or `small100.railway.internal`) to resolve to RFC1918 / `.internal` addresses.
 - Cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`) remain **ALWAYS blocked**.
 - **All LLM provider URLs** (OpenAI, Anthropic, Gemini, custom) and all user-supplied URLs remain strictly public-IP SSRF-pinned.

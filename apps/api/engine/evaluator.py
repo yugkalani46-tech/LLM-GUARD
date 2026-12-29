@@ -120,11 +120,11 @@ def _run_translation_assisted_pass(
     *,
     is_mixed_language: bool = False,
     translation_provider=None,
-) -> tuple[List[Finding], str, Optional[str], bool, float, Optional[str]]:
+) -> tuple[List[Finding], str, Optional[str], bool, float, Optional[str], Optional[object]]:
     """Translate a separate copy (segment-level when mixed-language) to English and inspect as untrusted input.
 
     Returns:
-      (findings, translation_status, provider_name, degraded, latency_ms, failure_policy_decision)
+      (findings, translation_status, provider_name, degraded, latency_ms, failure_policy_decision, translated_ml_pred)
     """
     from core.config import get_settings
     from services.translation_service import TranslationResult, translate_copy_for_inspection
@@ -183,7 +183,7 @@ def _run_translation_assisted_pass(
             if worst_fail is None:
                 t_res = TranslationResult(
                     status="cached" if all_cached and agg_status == "cached" else "translated",
-                    translated_text="\n".join(assembled),
+                    translated_text=" ".join(assembled),
                     source_language=lang_code,
                     target_language="en",
                     provider=prov or "none",
@@ -200,8 +200,10 @@ def _run_translation_assisted_pass(
             else:
                 # Inspect whatever segments DID translate AND still apply failure policy for failed segments
                 partial_findings: List[Finding] = []
+                partial_ml = None
                 if any(s != "" for s in assembled):
-                    p_norm = normalize_input("\n".join(assembled))
+                    p_norm = normalize_input(" ".join(assembled))
+                    partial_ml = predict_threat(p_norm.normalized_text)
                     for f in run_detectors(p_norm, direction=direction):
                         if f.rule_id != "obf_zero_width":
                             partial_findings.append(
@@ -232,7 +234,7 @@ def _run_translation_assisted_pass(
                         ),
                     )
                 )
-                return partial_findings, worst_fail.status, prov, True, round(total_lat, 3), fail_dec
+                return partial_findings, worst_fail.status, prov, True, round(total_lat, 3), fail_dec, partial_ml
         else:
             t_res = _safe_translate(original_text, lang_code)
     else:
@@ -244,6 +246,7 @@ def _run_translation_assisted_pass(
     if status in ("translated", "cached") and t_res.translated_text:
         # Treat translated text strictly as untrusted input: normalize + detectors + ML
         t_norm = normalize_input(t_res.translated_text)
+        t_ml = predict_threat(t_norm.normalized_text)
         raw_findings = run_detectors(t_norm, direction=direction)
         tagged: List[Finding] = []
         for f in raw_findings:
@@ -264,7 +267,7 @@ def _run_translation_assisted_pass(
                     span_end=None,
                 )
             )
-        return tagged, status, prov, False, lat, None
+        return tagged, status, prov, False, lat, None, t_ml
 
     if status == "unconfigured":
         fail_dec: Optional[str] = None
@@ -272,7 +275,7 @@ def _run_translation_assisted_pass(
             fail_dec = "BLOCK"
         elif unconf_mode == "review":
             fail_dec = "REVIEW"
-        return [], status, None, True, lat, fail_dec
+        return [], status, None, True, lat, fail_dec, None
 
     if status in ("failed", "timeout", "unsupported", "truncated"):
         # NEVER silently allow when a configured translator fails, times out, or truncates.
@@ -290,10 +293,10 @@ def _run_translation_assisted_pass(
                 f"for language '{lang_code}'; applied fail-safe '{fail_dec}' policy."
             ),
         )
-        return [fail_finding], status, prov, True, lat, fail_dec
+        return [fail_finding], status, prov, True, lat, fail_dec, None
 
     # skipped_oversized is already caught by payload_truncated in normalize_input/run_detectors
-    return [], status, prov, status == "skipped_oversized", lat, None
+    return [], status, prov, status == "skipped_oversized", lat, None, None
 
 
 def inspect_text(
@@ -330,6 +333,7 @@ def inspect_text(
                 translation_degraded,
                 translation_latency_ms,
                 forced_fail_decision,
+                t_ml_pred,
             ) = _run_translation_assisted_pass(
                 norm.normalized_text,
                 lang.language,
@@ -337,6 +341,14 @@ def inspect_text(
                 is_mixed_language=lang.is_mixed_language,
                 translation_provider=translation_provider,
             )
+            if t_ml_pred is not None and (
+                ml_pred is None
+                or (
+                    t_ml_pred.predicted_class != "benign"
+                    and (ml_pred.predicted_class == "benign" or t_ml_pred.threat_probability > ml_pred.threat_probability)
+                )
+            ):
+                ml_pred = t_ml_pred  # type: ignore[assignment]
             if t_findings:
                 seen_rules = {(f.rule_id, f.category) for f in findings}
                 for tf in t_findings:

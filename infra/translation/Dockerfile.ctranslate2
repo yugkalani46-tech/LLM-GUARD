@@ -5,7 +5,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    MODEL_DIR=/models/active
+    MODEL_DIR=/models/active \
+    PORT=5001
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
@@ -19,12 +20,13 @@ RUN pip install --no-cache-dir \
     "ctranslate2>=4.5.0" \
     "sentencepiece>=0.2.0"
 
+COPY NOTICE /app/NOTICE
 COPY server.py /app/server.py
 RUN chown -R translator:translator /app
 
 USER 10001
 EXPOSE 5001
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -sf http://127.0.0.1:5001/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+    CMD curl -sf http://127.0.0.1:${PORT:-5001}/ready || curl -sf http://127.0.0.1:${PORT:-5001}/health || exit 1
 
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "5001", "--workers", "1"]
+CMD ["sh", "-c", "exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-5001} --workers 1"]

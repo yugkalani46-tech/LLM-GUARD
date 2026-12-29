@@ -1,0 +1,20 @@
+SMaLL-100 Translation Sidecar — License & Attribution Notice
+
+This translation service loads the SMaLL-100 multilingual machine translation
+model (`alirezamsh/small100`, community CTranslate2 INT8 conversion
+`solavr/small100-ctranslate2-int8`).
+
+Original Model Attribution:
+  Mohammadshafi, Alireza, et al. (2022).
+  "SMaLL-100: Introducing Shallow Multilingual Machine Translation Model for
+  Low-Resource Languages" (EMNLP 2022).
+  Source repository: https://huggingface.co/alirezamsh/small100
+  License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+  https://creativecommons.org/licenses/by/4.0/
+
+Quantized CTranslate2 INT8 Conversion:
+  https://huggingface.co/solavr/small100-ctranslate2-int8
+  License: CC-BY-4.0 (inherited from alirezamsh/small100)
+
+Optional Alternative Model Family:
+  Meta M2M-100 418M (`facebook/m2m100_418M`) — MIT License.

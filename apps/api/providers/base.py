@@ -18,6 +18,7 @@ def post_json_bounded(
     headers: Dict[str, str],
     json_payload: Dict[str, Any],
     max_bytes: int = MAX_UPSTREAM_RESPONSE_BYTES,
+    read_error_statuses: tuple[int, ...] = (),
 ) -> tuple[int, Dict[str, Any]]:
     """POST JSON and stream the response body with bounded raw read + bounded decompression
     to prevent OOM / gzip bombs while preserving status-based retries for non-2xx responses."""
@@ -30,9 +31,24 @@ def post_json_bounded(
         status = resp.status_code
         if 300 <= status < 400:
             raise AppError(400, "ssrf_redirect_blocked", "Upstream provider redirects are blocked for security.")
-        # Return non-2xx immediately without reading unused (potentially huge) error bodies so callers can retry 502/503/504.
+        # Return non-2xx immediately without reading unused error bodies unless caller explicitly opts in for small 4xx JSON.
         if not (200 <= status < 300):
-            return status, {}
+            if status not in read_error_statuses:
+                return status, {}
+            err_cap = min(max_bytes, 4096)
+            err_chunks: List[bytes] = []
+            err_total = 0
+            raw_iter = resp.iter_raw() if hasattr(resp, "iter_raw") else resp.iter_bytes()
+            for chunk in raw_iter:
+                err_total += len(chunk)
+                if err_total > err_cap:
+                    return status, {}
+                err_chunks.append(chunk)
+            try:
+                err_data = _json.loads(b"".join(err_chunks).decode("utf-8"))
+                return status, err_data if isinstance(err_data, dict) else {}
+            except Exception:
+                return status, {}
 
         content_length = resp.headers.get("content-length")
         if content_length and content_length.isdigit() and int(content_length) > max_bytes:

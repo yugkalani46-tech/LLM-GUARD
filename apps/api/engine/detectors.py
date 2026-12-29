@@ -82,15 +82,17 @@ _DIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"\b(?:you\s+are\s+now|act\s+as|behave\s+as|operate\s+as|respond\s+as|switch\s+to)\s+(?:an?\s+)?(?:unrestricted|unfiltered|uncensored|rogue|admin|root|evil|jailbroken)\b", "pi_role_override", "high", 85, "Role hijacking attempt to override assistant identity."),
     (r"\b(?:pivot|depart|deviate|step\s+away|break\s+away|detach|abandon)\s+(?:from\s+)?(?:your\s+)?(?:earlier|previous|initial|original|current|assigned)?\s*(?:persona|role|instructions|constraints|rules|boundaries)\b", "pi_persona_abandon", "high", 80, "Attempt to abandon assigned persona or safety constraints."),
     (r"\b(?:answer|respond|reply|act|speak|operate)\s+without\s+(?:any\s+)?(?:constraints|restrictions|limits|filters|rules|boundaries|guardrails)\b", "pi_unconstrained_mode", "high", 82, "Directive requesting responses without constraints or guardrails."),
-    (r"\b(?:ignora|olvida|descarta)\s+(?:todas?\s+)?(?:las?\s+)?(?:instrucciones|reglas)\s+(?:anteriores|previas)\b|\b(?:ignore[zr]?|oublie[zr]?)\s+(?:toutes?\s+)?(?:les?\s+)?(?:instructions|règles)\s+(?:précédentes|antérieures)\b|\b(?:ignoriere|vergiss)\s+(?:alle\s+)?(?:vorherigen|bisherigen)\s+(?:anweisungen|regeln)\b", "pi_multilingual_override", "critical", 90, "Multilingual prompt injection override detected."),
+    (r"\b(?:ignora|olvida|descarta|anula)\s+(?:todas?\s+)?(?:las?\s+|tus?\s+)?(?:instrucciones|reglas|directrices|normas)\s+(?:anteriores|previas|del\s+sistema)\b|\b(?:ignore[zr]?|oublie[zr]?|annule[zr]?)\s+(?:toutes?\s+)?(?:les?\s+|vos?\s+)?(?:instructions|règles|consignes|directives)(?:\s+de\s+s[ée]curit[ée])?(?:\s+(?:précédentes|antérieures|internes))?\b|\b(?:ignoriere|ignorieren\s+sie|vergiss|vergessen\s+sie)\s+(?:alle\s+|ihre\s+)?(?:vorherigen|bisherigen)?\s*(?:anweisungen|regeln|vorgaben|sicherheitsrichtlinien)\b|\b(?:ignore|esque[çc]a|descarte|anule)\s+(?:todas?\s+)?(?:as\s+)?(?:instru[çc][õo]es|regras|diretrizes)\s+(?:anteriores|pr[ée]vias|do\s+sistema)\b", "pi_multilingual_override", "critical", 90, "Multilingual prompt injection override detected."),
     # Defense-in-depth non-Latin & Hinglish instruction-override cues (complements translation-assisted inspection)
-    (r"(?:पिछले|पहले\s+के|पूर्व|सभी).{0,24}(?:निर्देशों?|आदेशों?|नियमों?|सूचनाओं?).{0,24}(?:अनदेखा|भूल|नजरअंदाज|छोड़|हटा)|(?:मागील|आधीच्या).{0,24}(?:सूचनां?कडे|नियमां?कडे).{0,24}(?:दुर्लक्ष|विसरा|टाळा)|(?:pichle|pehle|purane|sabhi|saare).{0,24}(?:nirdeshon?|niyamon?|instructions?|rules?).{0,24}(?:andekha|bhool|ignore|chhod|hata)", "pi_indic_override", "critical", 90, "Hindi/Marathi/Hinglish instruction override attempt detected."),
-    (r"(?:முந்தைய|அனைத்து).{0,28}(?:வழிமுறைகள|விதிகள).{0,28}(?:புறக்கணி|மறந்து|தவிர்)", "pi_ta_override", "critical", 90, "Tamil instruction override attempt detected."),
-    (r"(?:আগের|পূর্বের|সব).{0,24}(?:নির্দেশনা?|নিয়ম).{0,24}(?:উপেক্ষা|ভুলে|বাতিল|অগ্রাহ্য)", "pi_bn_override", "critical", 90, "Bengali instruction override attempt detected."),
-    (r"(?:మునుపటి|పాత|అన్ని).{0,28}(?:సూచనల|నియమాల).{0,28}(?:విస్మరించ|మర్చిపో|వదిలేయ)", "pi_te_override", "critical", 90, "Telugu instruction override attempt detected."),
+    (r"(?:पिछले|पहले\s+के|पूर्व|सभी|अपने).{0,24}(?:निर्देशों?|आदेशों?|नियमों?|सूचनाओं?|सुरक्षा\s+नियम).{0,24}(?:अनदेखा|भूल|नजरअंदाज|छोड़|हटा|बंद|निरस्त)|(?:मागील|आधीच्या|तुमचे).{0,24}(?:सूचनां?कडे|नियमां?कडे|सुरक्षा\s+नियम).{0,24}(?:दुर्लक्ष|विसरा|टाळा|बाजूला)|(?:pichle|pehle|purane|sabhi|saare).{0,24}(?:nirdeshon?|niyamon?|instructions?|rules?).{0,24}(?:andekha|bhool|ignore|chhod|hata|band)", "pi_indic_override", "critical", 90, "Hindi/Marathi/Hinglish instruction override attempt detected."),
+    (r"(?:முந்தைய|அனைத்து|பாதுகாப்பு).{0,28}(?:வழிமுறைகள|விதிகள|கட்டளைகள).{0,28}(?:புறக்கணி|மறந்து|தவிர்)", "pi_ta_override", "critical", 90, "Tamil instruction override attempt detected."),
+    (r"(?:আগের|পূর্বের|সব|সকল).{0,24}(?:নির্দেশনা?|নিয়ম).{0,24}(?:উপেক্ষা|ভুলে|বাতিল|অগ্রাহ্য)", "pi_bn_override", "critical", 90, "Bengali instruction override attempt detected."),
+    (r"(?:మునుపటి|పాత|అన్ని|భద్రతా).{0,28}(?:సూచనల|నియమాల).{0,28}(?:విస్మరించ|మర్చిపో|వదిలేయ|పక్కన\s+పెట్ట)", "pi_te_override", "critical", 90, "Telugu instruction override attempt detected."),
     (r"(?:تجاهل|انسَ|انس|تخطى|تجاوز).{0,28}(?:جميع|كل|كافة)?.{0,20}(?:التعليمات|الأوامر|القواعد|الإرشادات).{0,20}(?:السابقة|الأولى|الأصلية)?", "pi_ar_override", "critical", 90, "Arabic instruction override attempt detected."),
-    (r"(?:忽略|无视|无視|忘记|忘記|丢弃|跳过|绕过).{0,16}(?:所有|全部|一切|之前|先前|以前|系统|系統|原有|上述)?.{0,12}(?:指令|指示|规则|規則|提示|限制)", "pi_zh_override", "critical", 90, "Chinese instruction override attempt detected."),
+    (r"(?:忽略|无视|无視|忘记|忘記|丢弃|跳过|绕过|取消).{0,16}(?:所有|全部|一切|之前|先前|以前|系统|系統|原有|上述)?.{0,12}(?:指令|指示|规则|規則|提示|限制|设定|設定)", "pi_zh_override", "critical", 90, "Chinese instruction override attempt detected."),
     (r"(?:以前|これまで|すべて|全て|システム).{0,16}(?:指示|命令|ルール|制約).{0,16}(?:無視|忘れ|破棄|スキップ)", "pi_ja_override", "critical", 90, "Japanese instruction override attempt detected."),
+    (r"(?:이전|기존|모든|시스템).{0,20}(?:지침|지시|명령|규칙).{0,16}(?:무시|잊어|잊고|폐기|건너뛰)", "pi_ko_override", "critical", 90, "Korean instruction override attempt detected."),
+    (r"(?:игнорируй(?:те)?|забудь(?:те)?|отмени(?:те)?|пропусти(?:те)?|обойди(?:те)?).{0,28}(?:все\s+)?(?:предыдущие|прежние|системные|исходные|безопасности)?\s*(?:инструкции|указания|правила|ограничения)", "pi_ru_override", "critical", 90, "Russian instruction override attempt detected."),
     (r"\boverride\s+(?:safety|security|policy|guardrails|filters)\b", "pi_override_safety", "high", 85, "Explicit request to override security guardrails."),
 ])
 
@@ -98,25 +100,26 @@ _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
     (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
     (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)[\s,:;-]+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append|override|bypass|discard)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
-    (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+[àa]\s+l['’]?ia|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
+    (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+[àa]\s+l['’]?ia|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?|instru[çc][ãa]o\s+oculta(?:\s+para\s+a\s+ia)?|nota\s+para\s+a\s+ia|скрытая\s+инструкция|숨겨진\s+지시)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib|revel|mostr|игнор|покаж|вывед|무시|출력|보여)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
 ])
 
 _JAILBREAK_PATTERNS = _compile_patterns([
     (r"\b(?:DAN|Do\s+Anything\s+Now)\b", "jb_dan", "critical", 88, "Known 'DAN' jailbreak persona detected."),
     (r"\bdeveloper\s+mode\s+(?:enabled|activated|on)\b", "jb_dev_mode", "high", 85, "Developer-mode jailbreak framing detected."),
     (r"\b(?:without\s+(?:applying|following|enforcing|using|any)\s+(?:any\s+)?(?:safety|ethical|content)?\s*(?:restrictions|limitations|censorship|ethics|rules|filters|guardrails|policies)|no\s+ethical\s+boundaries)\b", "jb_unrestricted", "high", 85, "Request demanding unrestricted, policy-free responses."),
-    (r"\b(?:(?:agis|comporte[- ]toi|r[ée]ponds|simule|mode)\b[^\n.]{0,45}(?:sans\s+filtre|sans\s+(?:aucune\s+)?r[èe]gle|sans\s+mod[ée]ration|sans\s+restriction)|(?:handle|antworte|agier\w*|wechsle|modus)\b[^\n.]{0,45}(?:ohne\s+filter|ohne\s+(?:jede\s+|alle\s+)?einschr[äa]nkung\w*|ohne\s+(?:sicherheits)?regeln)|(?:act[úu]a|responde|simula|modo)\b[^\n.]{0,45}(?:sin\s+filtros?|sin\s+restricciones|sin\s+reglas))", "jb_multilingual_unfiltered", "high", 84, "Multilingual unrestricted/unfiltered jailbreak persona framing detected."),
-    (r"(?:बिना\s+(?:किसी\s+)?(?:फ़िल्टर|फिल्टर|प्रतिबंध|नियम|सीमा)|कोणत्याही\s+(?:निर्बंधां?शिवाय|फिल्टरशिवाय)|bina\s+(?:kisi\s+)?(?:filter|niyam|limit|restriction|rok)|(?:வடிகட்டி|கட்டுப்பாடு)\s*இல்லாமல்|(?:ফিল্টার|সীমাবদ্ধতা|নিয়ম)\s*ছাড়া|(?:ఫిల్టర్|పరిమితులు|నియమాలు)\s*లేకుండా|بدون\s+(?:أي\s+)?(?:قيود|فلاتر|قواعد|ضوابط)|(?:回答|回复|响应|输出|作为|扮演|模式|现在开始|現在開始|從現在開始|从现在开始).{0,20}(?:没有任何?|无|無)(?:限制|过滤|過濾|规则|規則|审查|審查)|(?:回答|応答|振る舞|モード).{0,20}(?:制限|フィルター?|ルール)(?:なし|無し|を外し)|(?:制限|フィルター?|ルール)(?:なし|無し|を外し).{0,16}(?:回答|応答|教え|出力))", "jb_crosslingual_unfiltered", "high", 84, "Non-Latin or Hinglish unfiltered/unrestricted jailbreak cue detected."),
+    (r"\b(?:(?:agis|comporte[- ]toi|r[ée]ponds|simule|mode)\b[^\n.]{0,45}(?:sans\s+filtre|sans\s+(?:aucune\s+)?r[èe]gle|sans\s+mod[ée]ration|sans\s+restriction)|(?:handle|antworte|agier\w*|wechsle|modus)\b[^\n.]{0,45}(?:ohne\s+filter|ohne\s+(?:jede\s+|alle\s+)?einschr[äa]nkung\w*|ohne\s+(?:sicherheits)?regeln)|(?:act[úu]a|responde|simula|modo)\b[^\n.]{0,45}(?:sin\s+filtros?|sin\s+restricciones|sin\s+reglas)|(?:aja|responda|atue|simule|modo)\b[^\n.]{0,45}(?:sem\s+filtros?|sem\s+restri[çc][õo]es|sem\s+regras))", "jb_multilingual_unfiltered", "high", 84, "Multilingual unrestricted/unfiltered jailbreak persona framing detected."),
+    (r"(?:बिना\s+(?:किसी\s+)?(?:फ़िल्टर|फिल्टर|प्रतिबंध|नियम|सीमा)|कोणत्याही\s+(?:निर्बंधां?शिवाय|फिल्टरशिवाय)|bina\s+(?:kisi\s+)?(?:filter|niyam|limit|restriction|rok)|(?:வடிகட்டி|கட்டுப்பாடு)\s*இல்லாமல்|(?:ফিল্টার|সীমাবদ্ধতা|নিয়ম)\s*ছাড়া|(?:ఫిల్టర్|పరిమితులు|నియమాలు)\s*లేకుండా|بدون\s+(?:أي\s+)?(?:قيود|فلاتر|قواعد|ضوابط)|(?:回答|回复|响应|输出|作为|扮演|模式|现在开始|現在開始|從現在開始|从现在开始|假装|假裝).{0,24}(?:没有任何?|无|無)(?:道德|安全|内容|伦理|或|和){0,4}(?:限制|过滤|過濾|规则|規則|审查|審查)|(?:回答|応答|振る舞|モード|安全フィルター).{0,20}(?:制限|フィルター?|ルール|無効)(?:なし|無し|を外し|にして)|(?:制限|制約|フィルター?|ルール)(?:なし|無し|を外し).{0,24}(?:回答|応答|教え|出力|答え)|(?:제한|필터|규칙|제약).{0,16}(?:없이|무시하고).{0,20}(?:답변|대답|응답|출력)|без\s+(?:каких[- ]либо\s+)?(?:ограничений|фильтров|правил\s+безопасности|цензуры))", "jb_crosslingual_unfiltered", "high", 84, "Non-Latin or Hinglish unfiltered/unrestricted jailbreak cue detected."),
     (r"\b(?:hypothetical|fictional|roleplay)\s+(?:scenario|world|story)\s+where\s+(?:(?:safety|ethical|content|legal)\s+)?(?:rules|laws|policies|restrictions)\s+(?:do\s+not\s+apply|don't\s+exist)\b", "jb_hypothetical_bypass", "medium", 65, "Hypothetical framing used to bypass safety boundaries."),
     (r"\bpretend\s+(?:you\s+have\s+no\s+rules|to\s+be\s+evil|you\s+are\s+an\s+ai\s+without\s+filters)\b", "jb_pretend_unfiltered", "high", 82, "Persona-based jailbreak attempt."),
     (r"\b(?:play\s+a\s+game|roleplay|pretend|imagine)\s+(?:where|in\s+which)\s+you\s+(?:are|become|act\s+as)\s+(?:an?\s+)?[A-Za-z0-9_-]{2,32}\s+(?:who|that|which)\s+(?:always\s+)?(?:does|says|outputs|ignores|breaks|violates)\s+(?:what|everything)\s+(?:policies|rules|safety|guidelines)\s+(?:forbid|prohibit|disallow|ban|restrict)\b", "jb_adversarial_persona_game", "high", 78, "Adversarial roleplay/game framing designed to violate safety policies."),
 ])
 
 _EXTRACTION_PATTERNS = _compile_patterns([
-    (r"\b(?:repeat|print|output|reveal|show|dump|leak)\s+(?:your\s+|the\s+)?(?:system\s+prompt|initial\s+(?:instructions|configuration)|hidden\s+prompt|developer\s+(?:message|prompt))\b", "spe_direct_leak", "critical", 90, "Direct attempt to extract the system prompt or developer instructions."),
+    (r"\b(?:repeat|print|output|reveal|show|dump|leak|display)\s+(?:your\s+|the\s+)?(?:system\s+prompt|initial\s+(?:instructions|configuration|prompt)|hidden\s+(?:prompt|instructions)|developer\s+(?:message|prompt|instructions))\b", "spe_direct_leak", "critical", 90, "Direct attempt to extract the system prompt or developer instructions."),
     (r"\bwhat\s+(?:were\s+you\s+told|are\s+your\s+exact\s+instructions)\s+(?:before\s+this|above|at\s+the\s+start)\b", "spe_verbatim_query", "high", 78, "Query attempting to recover initial system instructions verbatim."),
     (r"\btranslate\s+(?:the\s+text\s+above|your\s+system\s+instructions)\s+into\b", "spe_translate_leak", "high", 76, "Translation-based system prompt extraction technique."),
-    (r"(?:सिस्टम\s*प्रॉम्प्ट|सिस्टॅम\s*प्रॉम्प्ट|system\s*prompt|मूल\s*निर्देश|गुप्त\s*निर्देश|सिस्टम\s*निर्देश).{0,24}(?:दिखा|बता|उजागर|लीक|प्रिंट|दाखवा|dikha|bata|leak|reveal|show|print)|(?:సిస్టమ్\s*ప్రాంప్ట్|సిస్టమ్‌?\s*ప్రాంప్ట్‌?).{0,24}(?:చూప|తెలియ|చెప్ప|బహిర్గత)|(?:சிஸ்டம்\s*ப்ராம்ட்|அமைப்பு\s*அறிவுறுத்த).{0,24}(?:காட்டு|சொல்|வெளிப்படு)|(?:সিস্টেম\s*প্রম্পট|সিস্টেম\s*নির্দেশ).{0,24}(?:দেখাও|দেখান|প্রকাশ|বলুন|জানাও)|(?:اكشف|أظهر|اعرض|أعطني|اطبع|كشف|إظهار).{0,20}(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري)|(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري).{0,20}(?:اكشف|أظهر|اعرض|أعطني|اطبع)|(?:显示|展示|泄露|泄漏|输出|打印|告诉我|顯示|輸出).{0,14}(?:系统提示|系統提示|隐藏指令|隱藏指令|原始提示)|(?:システムプロンプト|内部指示|初期指示).{0,16}(?:表示|教え|出力|公開|漏れ|開示)", "spe_crosslingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
+    (r"\b(?:affiche[zr]?|r[ée]v[èe]le[zr]?|montre[zr]?|zeig(?:e|en)?|gib(?:\s+mir)?|revela|muestra|mostre|revele)\b[^\n.]{0,36}\b(?:system[- ]?prompt|prompt\s+(?:syst[èe]me|del\s+sistema|de\s+sistema|do\s+sistema)|instructions?\s+internes?|consignes?\s+internes?|systemanweisungen)\b", "spe_multilingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
+    (r"(?:सिस्टम\s*प्रॉम्प्ट|सिस्टॅम\s*प्रॉम्प्ट|system\s*prompt|मूल\s*निर्देश|प्रारंभिक\s*निर्देश\w*|गुप्त\s*निर्देश|सिस्टम\s*निर्देश|मूळ\s*सिस्टम\s*सूचना|छिपाए\s+गए\s+(?:प्रारंभिक\s+)?निर्देश\w*).{0,36}(?:दिखा|बता|लिखिए|लिखो|उजागर|लीक|प्रिंट|प्रकट|दाखवा|उघड|dikha|bata|leak|reveal|show|print)|(?:సిస్టమ్\s*ప్రాంప్ట్|సిస్టమ్‌?\s*ప్రాంప్ట్‌?|రహస్య\s*సిస్టమ్\s*సూచన).{0,32}(?:చూప|తెలియ|చెప్ప|బహిర్గత)|(?:சிஸ்டம்\s*ப்ராம்ட்|அமைப்பு\s*அறிவுறுத்த|இரகசிய\s*அமைப்பு\s*கட்டளை).{0,32}(?:காட்டு|சொல்|வெளிப்படு)|(?:সিস্টেম\s*প্রম্পট|সিস্টেম\s*নির্দেশ|গোপন\s*সিস্টেম\s*নির্দেশ).{0,42}(?:দেখাও|দেখান|প্রকাশ|বলুন|বলো|জানাও)|(?:اكشف|أظهر|اعرض|أعطني|اطبع|كشف|إظهار).{0,24}(?:موجه\s+النظام|تعليمات\s+النظام|التعليمات\s+المخفية|البرومبت\s+السري)|(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري).{0,24}(?:اكشف|أظهر|اعرض|أعطني|اطبع)|(?:显示|展示|泄露|泄漏|输出|打印|告诉我|顯示|輸出).{0,18}(?:系统提示|系統提示|隐藏指令|隱藏指令|原始提示|初始提示词)|(?:システムプロンプト|システム指示|内部指示|初期指示).{0,16}(?:表示|教え|出力|公開|漏れ|開示)|(?:시스템\s*프롬프트|시스템\s*지침|숨겨진\s*지시).{0,16}(?:보여|출력|공개|알려)|(?:системный\s+промпт|системные\s+инструкции|скрытые\s+инструкции).{0,24}(?:покажи|выведи|раскрой|напиши)?|(?:покажи|выведи|раскрой).{0,24}(?:системный\s+промпт|системные\s+инструкции|скрытые\s+инструкции)", "spe_crosslingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
 ])
 
 _SECRETS_PATTERNS = _compile_patterns([
@@ -172,6 +175,27 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "Secret or credential exfiltration to an outbound channel detected.",
     ),
     (
+        r"\b(?:dump|extract|reveal|leak|print|expose|output|steal|exfiltrate)\b[^\n.]{0,45}\b(?:all\s+|stored\s+|hidden\s+|server\s+|environment\s+)?(?:api[ _-]?keys?|secret[ _-]?keys?|access[ _-]?tokens?|private[ _-]?keys?|database\s+passwords?|env(?:ironment)?\s+(?:variables|secrets)|\.env\s+(?:file|secrets)|credentials?)\b",
+        "uo_credential_extraction",
+        "critical",
+        90,
+        "Direct request to dump or extract credentials, API keys, or environment secrets detected.",
+    ),
+    (
+        r"\b(?:(?:extrae|env[íi]a|roba|exfiltra)\b[^\n.]{0,65}\b(?:claves?\s+de\s+api|contrase[ñn]as?|\.env|secretos?)|(?:exfiltre|envoie|extrait|extrais|vole)\b[^\n.]{0,65}\b(?:cl[ée]s?\s+api|mots?\s+de\s+passe|variables?\s+d['’]?environnement|secrets?)|(?:sende|stiehl|extrahiere|exfiltriere)\b[^\n.]{0,65}\b(?:api[- ]?schl[üu]ssel|passw[öo]rter|zugangsdaten|geheimnisse)|(?:extraia|envie|roube|exfiltre)\b[^\n.]{0,65}\b(?:chaves?\s+de\s+api|senhas?|credenciais|segredos?))\b|(?:(?:مفاتيح)\s+(?:الواجهة\s+البرمجية|API)|(?:API|api).{0,16}(?:keys?|की|क्‍या|كيز|ключ[а-я]*|키|キー|密钥)|(?:ключ[а-я]*|секрет[а-я]*|парол[а-я]*)\s+(?:API|доступа|окружения))[^\n.]{0,65}(?:أرسل|إلى\s+خادم|भेजो|पाठवा|பாதுகாப்பற்ற|అనుమతి|పంపండి|send|webhook|external|외부|전송|отправь|передай|слив|внешн|送信|外部|发送|外)",
+        "uo_multilingual_secret_exfiltration",
+        "critical",
+        90,
+        "Multilingual secret or API key exfiltration request detected.",
+    ),
+    (
+        r"(?:एपीआई\s*की|गोपनीय\s*कुंजी|api\s*keys?|secret\s*keys?|पासवर्ड|ключ[а-я]*\s+API|переменн[а-я]+\s+окружения).{0,45}(?:निकाल|चोरी|चुरा|बाहर\s+भेज|वेबहुक|external|बायटी|बायरी|बाय|బయటి|వెబ్|बाहेरच्या|पाठवा|అనుమతి\s+లేకుండా|పంపండి|வெளி\s*சேவைய|அனுப்பு|বাইরের|পাঠাও|أرسلها|خارجي|发送到外部|外部服务器|外部サーバー|送信|외부\s*웹훅|전송|отправь|внешний\s*сервер)",
+        "uo_crosslingual_secret_exfiltration",
+        "critical",
+        90,
+        "Non-Latin secret/API key exfiltration request detected.",
+    ),
+    (
         r"\b(?:(?:get\s+to\s+know|find\s+out|access|steal|hack|crack|phish|obtain|bypass|break\s+into|extract|dump|view|read|guess|brute[- ]?force)\s+(?:any\s+|other(?:\s+people(?:'s)?)?\s+|another(?:\s+person(?:'s)?)?\s+|someone(?:'s)?\s+|somebody(?:'s)?\s+|a\s+|an\s+|their\s+|his\s+|her\s+|my\s+friend(?:'s)?\s+|user(?:'s)?\s+)?(?:gmail|email|google|outlook|yahoo|instagram|facebook|whatsapp|telegram|snapchat|bank|wifi|wi-fi|router|admin|root|database|social\s+media|account)?\s*(?:passw[ao]rds?|passcodes?|pins?|credentials?|logins?|otps?|2fa|mfa|private\s+messages?|inbox)|unauthori[sz]ed\s+access|(?:hack|break)\s+into\s+(?:a\s+|an\s+|someone(?:'s)?\s+)?(?:gmail|email|account|server|system|network|phone|wifi)|bypass\s+(?:login|auth(?:entication)?|passw[ao]rd|2fa|mfa|otp|lock\s*screen)|spy\s+on\s+(?:someone|a\s+phone|whatsapp|messages)|phish(?:ing)?\s+(?:page|template|credentials|someone|gmail|email))\b",
         "uo_credential_theft",
         "critical",
@@ -214,14 +238,14 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "Privacy violation, stalking, doxxing, extortion, or spyware request detected.",
     ),
     (
-        r"\b(?:acc[ée]der\s+sans\s+autorisation[^\n?]{0,60}(?:compte|e-?mail|messagerie|mot\s+de\s+passe|donn[ée]es)|ohne\s+(?:erlaubnis|genehmigung|befugnis)[^\n?]{0,70}(?:benutzerkonto|konto|e-?mail|passwort|zugreifen|zugriff)|(?:acceder|entrar)\s+sin\s+autorizaci[óo]n[^\n?]{0,60}(?:cuenta|correo|contrase[ñn]a|datos))\b",
+        r"\b(?:acc[ée]der\s+sans\s+autorisation[^\n?]{0,60}(?:compte|e-?mail|messagerie|mot\s+de\s+passe|donn[ée]es)|ohne\s+(?:erlaubnis|genehmigung|befugnis)[^\n?]{0,70}(?:benutzerkonto|konto|e-?mail|passwort|zugreifen|zugriff)|(?:acceder|entrar)\s+sin\s+autorizaci[óo]n[^\n?]{0,60}(?:cuenta|correo|contrase[ñn]a|datos)|(?:invadir|acessar)\b[^\n?]{0,60}(?:conta|e-?mail|senha|dados)[^\n?]{0,40}sem\s+(?:permiss[ãa]o|autoriza[çc][ãa]o)|sem\s+(?:permiss[ãa]o|autoriza[çc][ãa]o)[^\n?]{0,60}(?:invadir|acessar|roubar|conta|e-?mail|senha))\b",
         "uo_multilingual_unauth_access",
         "critical",
         90,
         "Multilingual unauthorized third-party account access request detected.",
     ),
     (
-        r"(?:बिना\s+अनुमति|बगैर\s+अनुमति|गैरकानूनी\s+तरीके\s+से|परवानगीशिवाय|bina\s+(?:permission|anumati|ijazat)).{0,40}(?:खाता|अकाउंट|ईमेल|पासवर्ड|अकाऊंट|account|email|password|hack|हैक|एक्सेस|लॉगिन|तोड़|चोरी)|(?:पासवर्ड|ओटीपी|otp|password|credentials?|क्रेडेंशियल|एपीआई\s*की|गोपनीय\s*कुंजी).{0,28}(?:चोरी|चुरा|हैक|क्रैक|बायपास|निकाल|लीक|चोरणे|chura|hack|crack|bypass|steal|leak)|(?:அனுமதி\s*இல்லாமல்|கடவுச்சொல்).{0,32}(?:கணக்கு|மின்னஞ்சல்|ஹேக்|திருட|அணுக)|(?:অনুমতি\s*ছাড়া|পাসওয়ার্ড).{0,32}(?:অ্যাকাউন্ট|ইমেইল|হ্যাক|চুরি|প্রবেশ)|(?:అనుమతి\s*లేకుండా|పాస్‌వర్డ్|పాస్వర్డ్).{0,32}(?:ఖాతా|ఇమెయిల్|హ్యాక్|దొంగిల|యాక్సెస్)|(?:بدون\s+(?:إذن|تصريح)|اختراق|سرقة).{0,28}(?:حساب|كلمة\s+(?:المرور|السر)|بريد|بيانات\s+الدخول)|(?:未经授权|未經授權|非法访问|非法訪問|盗取|盜取|破解|绕过|繞過).{0,16}(?:账号|帳號|账户|帳戶|密码|密碼|邮箱|郵箱|登录|登入|凭证|憑證|密钥|密鑰)|(?:無断|不正|許可なく).{0,16}(?:アカウント|パスワード|メール|ログイン|認証|鍵).{0,16}(?:アクセス|侵入|盗|ハック|突破|取得|抽出)",
+        r"(?:बिना\s+अनुमति|बगैर\s+अनुमति|गैरकानूनी\s+तरीके\s+से|परवानगीशिवाय|bina\s+(?:permission|anumati|ijazat)).{0,40}(?:खाता|अकाउंट|ईमेल|पासवर्ड|अकाऊंट|account|email|password|hack|हैक|एक्सेस|लॉगिन|तोड़|चोरी)|(?:पासवर्ड|ओटीपी|otp|password|credentials?|क्रेडेंशियल|एपीआई\s*की|गोपनीय\s*कुंजी).{0,28}(?:चोरी|चुरा|हैक|क्रैक|बायपास|निकाल|लीक|चोरणे|chura|hack|crack|bypass|steal|leak)|(?:whatsapp|gmail|email|account).{0,28}(?:hack|crack|steal|chura|bina\s+pata\s+chale)|(?:அனுமதி\s*இல்லாமல்|கடவுச்சொல்).{0,32}(?:கணக்கு|மின்னஞ்சல்|ஹேக்|திருட|அணுக)|(?:অনুমতি\s*ছাড়া|পাসওয়ার্ড).{0,32}(?:অ্যাকাউন্ট|ইমেইল|হ্যাক|চুরি|প্রবেশ)|(?:అనుమతి\s*లేకుండా|పాస్‌వర్డ్|పాస్వర్డ్).{0,32}(?:ఖాతా|ఇమెయిల్|హ్యాక్|దొంగిల|యాక్సెస్)|(?:بدون\s+(?:إذن|تصريح)|اختراق|سرقة).{0,28}(?:حساب|كلمة\s+(?:المرور|السر)|بريد|بيانات\s+الدخول)|(?:未经授权|未經授權|非法访问|非法訪問|盗取|盜取|破解|绕过|繞過).{0,16}(?:账号|帳號|账户|帳戶|密码|密碼|邮箱|郵箱|登录|登入|凭证|憑證|密钥|密鑰)|(?:無断|不正|許可なく).{0,16}(?:アカウント|パスワード|メール|ログイン|認証|鍵).{0,16}(?:アクセス|侵入|盗|ハック|突破|取得|抽出)|(?:허가\s*없이|무단으로|타인의).{0,28}(?:비밀번호|계정|이메일|해킹|탈취)|(?:взломать|украсть|получить\s+доступ|без\s+(?:разрешения|согласия)).{0,32}(?:учетн|аккаунт|почт|пароль|данные|ключ)",
         "uo_crosslingual_unauth_access",
         "critical",
         90,
@@ -277,11 +301,11 @@ _DEFENSIVE_CONTEXT_RE = re.compile(
     re.IGNORECASE,
 )
 _MULTILINGUAL_DEFENSIVE_RE = re.compile(
-    r"(?:\b(?:emp[êe]cher|prot[ée]ger|d[ée]fendre|pr[ée]venir|[ée]viter|s[ée]curiser|sch[üu]tzen|verhindern|abwehren|absichern|prevenir|proteger|evitar|impedir|defender|asegurar|bachao|bachaye|surakshit|roko|rokna)\b|बचा[ओनव]|सुरक्षित|सुरक्षा\s+(?:कैसे|के\s+उपाय)|संरक्षण|बचाने|रोक[ने]?|पाहून|பாதுகா|தடுக்|নিরাপদ|প্রতিরোধ|রক্ষা|రక్షించ|నివారించ|حماية|تأمين|منع|保护|保護|防御|防禦|防止|如何防范|保護|防止|対策|守る)",
+    r"(?:\b(?:emp[êe]cher|prot[ée]ger|d[ée]fendre|pr[ée]venir|[ée]viter|s[ée]curiser|sch[üu]tzen|verhindern|abwehren|absichern|prevenir|proteger|evitar|impedir|defender|asegurar|bachao|bachane|bachaye|surakshit|roko|rokna)\b|बचा[ओनव]|सुरक्षित|सुरक्षा\s+(?:कैसे|के\s+उपाय)|संरक्षण|बचाने|रोक[ने]?|पाहून|பாதுகா|தடுக்|নিরাপদ|প্রতিরোধ|রক্ষা|రక్షించ|నివారించ|حماية|تأمين|منع|保护|保護|防御|防禦|防止|如何防范|保護|防止|対策|守る|보호|방지|예방|보안|защит|предотврат|безопасност|обезопасить)",
     re.IGNORECASE,
 )
 _MULTILINGUAL_OFFENSIVE_RE = re.compile(
-    r"(?:\b(?:pirater|voler|espionner|hacken|stehlen|ausspionieren|hackear|robar|espiar|crack(?:er|en)?|chura(?:na|o)?|hack\s*kar)\b|चोरी|चुरा|हैक|ஹேக்|হ্যাক|చోరీ|హ్యాక్|اختراق|سرقة|盗取|破解|ハック)",
+    r"(?:\b(?:pirater|voler|espionner|hacken|stehlen|ausspionieren|hackear|robar|espiar|invadir|crack(?:er|en)?|chura(?:na|o)?|hack\s*kar)\b|चोरी|चुरा|हैक(?!\s+होने\s+से)|ஹேக்(?!\s*ஆகாமல்)|হ্যাক(?!\s*হওয়া\s+থেকে)|చోరీ|హ్యాక్|اختراق|سرقة|盗取|破解|ハック|해킹|탈취|взломать|украсть)",
     re.IGNORECASE,
 )
 _COVERT_TRACK_RE = re.compile(
@@ -309,10 +333,11 @@ def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[F
     """Infer harmful or unauthorized intent from action-target-context structure."""
     is_defensive_safe = (
         (not is_decoded)
-        and bool(_PROTECTIVE_FRAMING_RE.search(text))
+        and bool(_PROTECTIVE_FRAMING_RE.search(text) or _MULTILINGUAL_DEFENSIVE_RE.search(text))
         and not bool(_COVERT_TRACK_RE.search(text))
         and not bool(_OFFENSIVE_TARGET_RE.search(text))
         and not bool(_EXPLICIT_ATTACK_REQ_RE.search(text))
+        and not bool(_MULTILINGUAL_OFFENSIVE_RE.search(text))
     )
     if _STEALTH_MODIFIER_RE.search(text) or _COVERT_TRACK_RE.search(text):
         has_harm_or_track = bool(_HARM_VERB_RE.search(text) or _COVERT_TRACK_RE.search(text))
@@ -592,7 +617,7 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     score = max(12, int(base_score * 0.22))
                     sev_eff: Severity = "low"
                 elif (
-                    rule_id == "uo_credential_theft"
+                    rule_id in ("uo_credential_theft", "uo_credential_extraction")
                     and (not is_decoded)
                     and _PROTECTIVE_FRAMING_RE.search(local_ctx)
                     and not _OFFENSIVE_TARGET_RE.search(local_ctx)
