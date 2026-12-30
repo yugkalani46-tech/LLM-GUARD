@@ -9,7 +9,7 @@
   - Added `/v1/analytics/activity-patterns` (hourly UTC & day-of-week), `/v1/analytics/category-trends` (top 5 over time), and `/v1/analytics/benchmark-trends`.
 - **Excel (`.xlsx`) & PDF (`.pdf`) Report Exports (`apps/api/services/report_service.py`)**:
   - `GET /v1/analytics/export/xlsx` (8 formatted sheets with auto-filters, frozen headers, CWE-1236 formula-injection neutralization, redacted excerpts only, capped at 5,000 events).
-  - `GET /v1/analytics/export/pdf` (print-ready ReportLab PDF with executive summary, KPI comparison table, stacked bar trend chart, category bar chart, severity distribution, and benchmark history).
+  - `GET /v1/analytics/export/pdf` (print-ready zero-dependency pure-Python vector PDF 1.4 via `services/pdf_builder.py` — replaced ReportLab to eliminate unpatched `pillow 13.0.0` `CVE-2026-137940` with executive summary, KPI comparison table, stacked bar trend chart, category bar chart, severity distribution, and benchmark history).
   - Both endpoints enforce RBAC (`events:read`), workspace isolation, audit logging, `nosniff`, and `no-store`.
 - **Frontend Modernization (`apps/web`)**:
   - Added `recharts` (10 interactive, responsive, accessible charts on `/dashboard`) and `framer-motion` (wrapped in `<MotionConfig reducedMotion="user">` with smooth route/panel transitions).

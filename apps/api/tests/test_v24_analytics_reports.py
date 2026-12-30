@@ -167,8 +167,29 @@ def test_excel_and_pdf_report_generation_with_mocked_data():
         assert str(wb["Security Events"].cell(row=2, column=11).value).startswith("'=SUM")
 
         pdf_bytes = build_pdf_report(_FakeDB(), "ws-1", w)
-        assert pdf_bytes.startswith(b"%PDF-")
+        assert pdf_bytes.startswith(b"%PDF-1.4\n")
+        assert pdf_bytes.rstrip().endswith(b"%%EOF")
         assert len(pdf_bytes) > 1500
+        # Verify exact xref offsets and zlib-compressed FlateDecode stream integrity
+        import re as _re
+        import zlib as _zlib
+
+        startxref_match = _re.search(rb"startxref\n(\d+)\n%%EOF", pdf_bytes)
+        assert startxref_match is not None
+        xref_offset = int(startxref_match.group(1))
+        assert pdf_bytes[xref_offset : xref_offset + 5] == b"xref\n"
+        xref_entries = _re.findall(rb"(\d{10}) 00000 n \n", pdf_bytes[xref_offset:])
+        assert len(xref_entries) >= 7
+        for idx, off_bytes in enumerate(xref_entries, start=1):
+            off = int(off_bytes)
+            assert pdf_bytes[off : off + len(f"{idx} 0 obj\n")] == f"{idx} 0 obj\n".encode("ascii")
+        streams = _re.findall(rb"/Filter /FlateDecode >>\nstream\n(.*?)\nendstream", pdf_bytes, _re.S)
+        assert len(streams) >= 1
+        decompressed = b"".join(_zlib.decompress(s) for s in streams)
+        assert b"Security Analytics Report" in decompressed
+        assert b"Firewall Decisions" in decompressed
+        assert b"Top Threat Categories" in decompressed
+        assert b"Page 1 of " in decompressed
 
 
 def test_v24_hinglish_and_defensive_cyber_regressions():

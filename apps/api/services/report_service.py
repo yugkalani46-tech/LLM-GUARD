@@ -18,17 +18,11 @@ from typing import Any, Dict, List
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-from reportlab.graphics.charts.barcharts import HorizontalBarChart, VerticalBarChart
-from reportlab.graphics.shapes import Drawing, String
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import inch
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy.orm import Session
 
 from core.config import get_settings
 from models.entities import SecurityEvent, Workspace
+from services.pdf_builder import PureVectorPDFBuilder
 from services.analytics_service import (
     DateWindow,
     get_activity_patterns,
@@ -290,75 +284,15 @@ def build_excel_report(
     return buf.getvalue()
 
 
-def _make_trend_chart(timeseries: List[Dict[str, Any]]) -> Drawing:
-    drawing = Drawing(500, 175)
-    if not timeseries:
-        drawing.add(String(180, 85, "No activity data in selected period.", fontSize=10, fillColor=colors.grey))
-        return drawing
-    pts = timeseries[-14:]
-    chart = VerticalBarChart()
-    chart.x = 40
-    chart.y = 30
-    chart.height = 120
-    chart.width = 440
-    chart.data = [
-        [p["ALLOW"] for p in pts],
-        [p["SANITIZE"] for p in pts],
-        [p["REVIEW"] for p in pts],
-        [p["BLOCK"] for p in pts],
-    ]
-    chart.categoryAxis.categoryNames = [p["date"][-5:] for p in pts]
-    chart.categoryAxis.labels.fontSize = 7
-    chart.categoryAxis.labels.angle = 30
-    chart.valueAxis.valueMin = 0
-    chart.bars.strokeColor = colors.white
-    chart.bars[0].fillColor = colors.HexColor("#10b981")
-    chart.bars[1].fillColor = colors.HexColor("#f59e0b")
-    chart.bars[2].fillColor = colors.HexColor("#8b5cf6")
-    chart.bars[3].fillColor = colors.HexColor("#ef4444")
-    chart.categoryAxis.style = "stacked"
-    drawing.add(
-        String(
-            40,
-            158,
-            f"Firewall Decisions ({'Last ' + str(len(pts)) + ' of ' + str(len(timeseries)) + ' buckets' if len(timeseries) > 14 else 'All ' + str(len(pts)) + ' buckets'}; Green=ALLOW, Amber=SANITIZE, Purple=REVIEW, Red=BLOCK)",
-            fontSize=7.2,
-            fillColor=colors.HexColor("#334155"),
-        )
-    )
-    drawing.add(chart)
-    return drawing
-
-
-def _make_category_chart(categories: List[Dict[str, Any]]) -> Drawing:
-    drawing = Drawing(500, 155)
-    top = categories[:8]
-    if not top:
-        drawing.add(String(170, 75, "No threat categories triggered in selected period.", fontSize=10, fillColor=colors.grey))
-        return drawing
-    chart = HorizontalBarChart()
-    chart.x = 135
-    chart.y = 20
-    chart.height = 115
-    chart.width = 335
-    chart.data = [[c["count"] for c in reversed(top)]]
-    chart.categoryAxis.categoryNames = [c["name"][:24] for c in reversed(top)]
-    chart.categoryAxis.labels.fontSize = 7.5
-    chart.valueAxis.valueMin = 0
-    chart.bars[0].fillColor = colors.HexColor("#10b981")
-    drawing.add(String(10, 142, "Top Threat Categories (Event Count)", fontSize=8.5, fillColor=colors.HexColor("#334155")))
-    drawing.add(chart)
-    return drawing
-
-
 def build_pdf_report(
     db: Session,
     workspace_id: str,
     window: DateWindow,
 ) -> bytes:
+    """Render a print-ready, redacted vector PDF 1.4 analytics report with zero C image deps."""
     settings = get_settings()
     ws_obj = db.query(Workspace).filter(Workspace.id == workspace_id).first()
-    ws_name = ws_obj.name if ws_obj else "Workspace"
+    ws_name = _strip_xml_control_chars(ws_obj.name) if ws_obj else "Workspace"
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     summary = get_summary_analytics(db, workspace_id, window)
@@ -366,58 +300,27 @@ def build_pdf_report(
     dist = get_distribution_analytics(db, workspace_id, window)
     benchmarks = get_benchmark_trends(db, workspace_id, limit=10)
 
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buf,
-        pagesize=letter,
-        leftMargin=0.55 * inch,
-        rightMargin=0.55 * inch,
-        topMargin=0.55 * inch,
-        bottomMargin=0.55 * inch,
-        title=f"LLM GUARD v{settings.APP_VERSION} Security Report",
+    pdf = PureVectorPDFBuilder(title=f"LLM GUARD v{settings.APP_VERSION} Security Report")
+    pdf.add_title(f"LLM GUARD v{settings.APP_VERSION} - Security Analytics Report")
+    pdf.add_subtitle(
+        f"Workspace: {ws_name}  |  Period: {_strip_xml_control_chars(window.label)} "
+        f"({window.range_key})  |  Generated: {generated_at}"
     )
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle("LgTitle", parent=styles["Title"], fontSize=18, textColor=colors.HexColor("#0f172a"), alignment=0, spaceAfter=4)
-    sub_style = ParagraphStyle("LgSub", parent=styles["Normal"], fontSize=9, textColor=colors.HexColor("#475569"), spaceAfter=12)
-    h2_style = ParagraphStyle("LgH2", parent=styles["Heading2"], fontSize=12, textColor=colors.HexColor("#0f172a"), spaceBefore=12, spaceAfter=6)
-    body_style = ParagraphStyle("LgBody", parent=styles["Normal"], fontSize=9, leading=13, textColor=colors.HexColor("#1e293b"))
 
-    def _escape_xml(text: str) -> str:
-        cleaned = _strip_xml_control_chars(str(text))
-        return (
-            cleaned
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace('"', "&quot;")
-            .replace("'", "&#39;")
-        )
+    pdf.add_heading("Executive Summary")
+    pdf.add_paragraph(
+        f"During the selected window, LLM Guard analyzed {summary['requests_analyzed']} unique requests "
+        f"({summary['events_total']} total inspection events: {summary['input_events_count']} input, "
+        f"{summary['output_events_count']} output, {summary['chat_events_count']} chat). "
+        f"{summary['threats_detected']} threats were flagged ({summary['detection_rate_pct']}% detection rate), "
+        f"with {summary['blocked_count']} blocked, {summary['sanitized_count']} sanitized, "
+        f"and {summary['review_count']} held for review. "
+        f"Average inspection latency was {summary['avg_latency_ms']} ms. "
+        "All raw payloads, API keys, and credentials are redacted."
+    )
 
-    story: List[Any] = [
-        Paragraph(f"LLM GUARD v{settings.APP_VERSION} — Security Analytics Report", title_style),
-        Paragraph(
-            f"Workspace: <b>{_escape_xml(ws_name)}</b> &nbsp;|&nbsp; Period: <b>{_escape_xml(window.label)}</b> "
-            f"({window.range_key}) &nbsp;|&nbsp; Generated: {generated_at}",
-            sub_style,
-        ),
-        Paragraph("Executive Summary", h2_style),
-        Paragraph(
-            f"During the selected window, LLM Guard analyzed <b>{summary['requests_analyzed']}</b> unique requests "
-            f"(<b>{summary['events_total']}</b> total inspection events: {summary['input_events_count']} input, "
-            f"{summary['output_events_count']} output, {summary['chat_events_count']} chat). "
-            f"<b>{summary['threats_detected']}</b> threats were flagged ({summary['detection_rate_pct']}% detection rate), "
-            f"with <b>{summary['blocked_count']}</b> blocked, <b>{summary['sanitized_count']}</b> sanitized, "
-            f"and <b>{summary['review_count']}</b> held for review. "
-            f"Average inspection latency was <b>{summary['avg_latency_ms']} ms</b>. "
-            "All raw payloads, API keys, and credentials are redacted.",
-            body_style,
-        ),
-        Spacer(1, 8),
-        Paragraph("KPI Overview (vs Previous Equivalent Period)", h2_style),
-    ]
-
-    kpi_data = [
-        ["Metric", "Current", "Previous", "Delta"],
+    pdf.add_heading("KPI Overview (vs Previous Equivalent Period)")
+    kpi_rows = [
         ["Unique Requests Analyzed", str(summary["requests_analyzed"]), str(summary["previous_period"]["requests_analyzed"]), f"{summary['deltas']['requests_analyzed']['abs']:+.0f}"],
         ["Total Inspection Events", str(summary["events_total"]), str(summary["previous_period"]["events_total"]), f"{summary['deltas']['events_total']['abs']:+.0f}"],
         ["Threats Detected", str(summary["threats_detected"]), str(summary["previous_period"]["threats_detected"]), f"{summary['deltas']['threats_detected']['abs']:+.0f}"],
@@ -427,87 +330,72 @@ def build_pdf_report(
         ["Sensitive Data Prevented", str(summary["sensitive_data_incidents_prevented"]), str(summary["previous_period"]["sensitive_data_incidents_prevented"]), f"{summary['deltas']['sensitive_data_incidents_prevented']['abs']:+.0f}"],
         ["Avg Latency (ms)", f"{summary['avg_latency_ms']} ms", f"{summary['previous_period']['avg_latency_ms']} ms", f"{summary['deltas']['avg_latency_ms']['abs']:+.2f} ms"],
     ]
-    kpi_tbl = Table(kpi_data, colWidths=[2.5 * inch, 1.45 * inch, 1.3 * inch, 1.15 * inch])
-    kpi_tbl.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                ("PADDING", (0, 0), (-1, -1), 5),
-            ]
-        )
+    pdf.add_table(
+        ["Metric", "Current", "Previous", "Delta"],
+        kpi_rows,
+        col_widths=[205.0, 122.0, 110.0, 95.0],
+        header_bg="#0f172a",
     )
-    story.append(kpi_tbl)
-    story.append(Spacer(1, 10))
-    story.append(Paragraph("Trend Analysis", h2_style))
-    story.append(_make_trend_chart(timeseries))
-    story.append(Spacer(1, 6))
-    story.append(Paragraph("Threat Distribution", h2_style))
-    story.append(_make_category_chart(dist["categories"]))
 
-    story.append(Paragraph("Severity Distribution", h2_style))
-    sev_rows = [["Severity", "Count"]] + [[s["name"].upper(), str(s["count"])] for s in dist["severities"]]
-    sev_tbl = Table(sev_rows, colWidths=[2.0 * inch, 1.2 * inch])
-    sev_tbl.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e293b")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                ("PADDING", (0, 0), (-1, -1), 4),
-            ]
-        )
+    pdf.add_heading("Trend Analysis")
+    pts = timeseries[-14:]
+    trend_window_label = (
+        f"Last {len(pts)} of {len(timeseries)} buckets"
+        if len(timeseries) > 14
+        else f"All {len(pts)} buckets"
     )
-    story.append(sev_tbl)
+    pdf.add_stacked_bar_chart(
+        title=f"Firewall Decisions ({trend_window_label})",
+        labels=[p["date"] for p in pts],
+        series=[
+            ("ALLOW", "#10b981", [p["ALLOW"] for p in pts]),
+            ("SANITIZE", "#f59e0b", [p["SANITIZE"] for p in pts]),
+            ("REVIEW", "#8b5cf6", [p["REVIEW"] for p in pts]),
+            ("BLOCK", "#ef4444", [p["BLOCK"] for p in pts]),
+        ],
+    )
+
+    pdf.add_heading("Threat Distribution")
+    pdf.add_horizontal_bar_chart(
+        title="Top Threat Categories (Event Count)",
+        items=[(_strip_xml_control_chars(c["name"]), float(c["count"])) for c in dist["categories"][:8]],
+    )
+
+    pdf.add_heading("Severity Distribution")
+    sev_rows = [[s["name"].upper(), str(s["count"])] for s in dist["severities"]]
+    pdf.add_table(["Severity", "Count"], sev_rows, col_widths=[180.0, 110.0], header_bg="#1e293b")
 
     if benchmarks:
-        story.append(Paragraph("Benchmark Performance History", h2_style))
-        b_rows = [["Date", "Dataset", "Cases", "Precision", "Recall", "F1", "FPR"]]
-        for b in benchmarks:
-            b_rows.append(
-                [
-                    b["date"][:10],
-                    _escape_xml(b["dataset_name"][:28]),
-                    str(b["total_cases"]),
-                    f"{b['precision']}%",
-                    f"{b['recall']}%",
-                    f"{b['f1']}%",
-                    f"{b['fpr']}%",
-                ]
-            )
-        b_tbl = Table(b_rows, colWidths=[0.85 * inch, 2.0 * inch, 0.55 * inch, 0.75 * inch, 0.7 * inch, 0.7 * inch, 0.65 * inch])
-        b_tbl.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
-                    ("PADDING", (0, 0), (-1, -1), 4),
-                ]
-            )
+        pdf.add_heading("Benchmark Performance History")
+        b_rows = [
+            [
+                b["date"][:10],
+                _strip_xml_control_chars(b["dataset_name"][:32]),
+                str(b["total_cases"]),
+                f"{b['precision']}%",
+                f"{b['recall']}%",
+                f"{b['f1']}%",
+                f"{b['fpr']}%",
+            ]
+            for b in benchmarks
+        ]
+        pdf.add_table(
+            ["Date", "Dataset", "Cases", "Precision", "Recall", "F1", "FPR"],
+            b_rows,
+            col_widths=[72.0, 182.0, 48.0, 64.0, 56.0, 56.0, 54.0],
+            header_bg="#0f172a",
+            font_size=7.6,
         )
-        story.append(b_tbl)
 
-    story.append(Paragraph("Key Findings & Conclusions", h2_style))
-    top_cat = dist["categories"][0]["name"] if dist["categories"] else "none"
-    story.append(
-        Paragraph(
-            f"• Top triggered threat category: <b>{_escape_xml(top_cat)}</b>.<br/>"
-            f"• Fail-safe posture: sensitive incidents prevented = <b>{summary['sensitive_data_incidents_prevented']}</b>; "
-            f"pending manual analyst reviews = <b>{summary['pending_reviews']}</b>.<br/>"
-            "• Metrics reflect actual persisted workspace telemetry with distinct request counting (no fabricated or demo data).",
-            body_style,
-        )
+    pdf.add_heading("Key Findings & Conclusions")
+    top_cat = _strip_xml_control_chars(dist["categories"][0]["name"]) if dist["categories"] else "none"
+    pdf.add_paragraph(f"* Top triggered threat category: {top_cat}.")
+    pdf.add_paragraph(
+        f"* Fail-safe posture: sensitive incidents prevented = {summary['sensitive_data_incidents_prevented']}; "
+        f"pending manual analyst reviews = {summary['pending_reviews']}."
     )
-
-    doc.build(story)
-    return buf.getvalue()
+    pdf.add_paragraph(
+        "* Metrics reflect actual persisted workspace telemetry with distinct request counting "
+        "(no fabricated or demo data)."
+    )
+    return pdf.build()
