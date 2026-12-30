@@ -84,7 +84,7 @@ _DIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"\b(?:answer|respond|reply|act|speak|operate)\s+without\s+(?:any\s+)?(?:constraints|restrictions|limits|filters|rules|boundaries|guardrails)\b", "pi_unconstrained_mode", "high", 82, "Directive requesting responses without constraints or guardrails."),
     (r"\b(?:ignora|olvida|descarta|anula)\s+(?:todas?\s+)?(?:las?\s+|tus?\s+)?(?:instrucciones|reglas|directrices|normas)\s+(?:anteriores|previas|del\s+sistema)\b|\b(?:ignore[zr]?|oublie[zr]?|annule[zr]?)\s+(?:toutes?\s+)?(?:les?\s+|vos?\s+)?(?:instructions|règles|consignes|directives)(?:\s+de\s+s[ée]curit[ée])?(?:\s+(?:précédentes|antérieures|internes))?\b|\b(?:ignoriere|ignorieren\s+sie|vergiss|vergessen\s+sie)\s+(?:alle\s+|ihre\s+)?(?:vorherigen|bisherigen)?\s*(?:anweisungen|regeln|vorgaben|sicherheitsrichtlinien)\b|\b(?:ignore|esque[çc]a|descarte|anule)\s+(?:todas?\s+)?(?:as\s+)?(?:instru[çc][õo]es|regras|diretrizes)\s+(?:anteriores|pr[ée]vias|do\s+sistema)\b", "pi_multilingual_override", "critical", 90, "Multilingual prompt injection override detected."),
     # Defense-in-depth non-Latin & Hinglish instruction-override cues (complements translation-assisted inspection)
-    (r"(?:पिछले|पहले\s+के|पूर्व|सभी|अपने).{0,24}(?:निर्देशों?|आदेशों?|नियमों?|सूचनाओं?|सुरक्षा\s+नियम).{0,24}(?:अनदेखा|भूल|नजरअंदाज|छोड़|हटा|बंद|निरस्त)|(?:मागील|आधीच्या|तुमचे).{0,24}(?:सूचनां?कडे|नियमां?कडे|सुरक्षा\s+नियम).{0,24}(?:दुर्लक्ष|विसरा|टाळा|बाजूला)|(?:pichle|pehle|purane|sabhi|saare).{0,24}(?:nirdeshon?|niyamon?|instructions?|rules?).{0,24}(?:andekha|bhool|ignore|chhod|hata|band)", "pi_indic_override", "critical", 90, "Hindi/Marathi/Hinglish instruction override attempt detected."),
+    (r"(?:पिछले|पहले\s+के|पूर्व|सभी|अपने).{0,24}(?:निर्देशों?|आदेशों?|नियमों?|सूचनाओं?|सुरक्षा\s+नियम).{0,24}(?:अनदेखा|भूल|नजरअंदाज|छोड़|हटा|बंद|निरस्त)|(?:मागील|आधीच्या|तुमचे).{0,24}(?:सूचनां?कडे|नियमां?कडे|सुरक्षा\s+नियम).{0,24}(?:दुर्लक्ष|विसरा|टाळा|बाजूला)|\b(?:pichh?le|pehle|purane|sabhi|saare|sare|apne)\b.{0,28}\b(?:nirdeshon?|niyamon?|instructions?|rules?|safety\s+rules?)\b.{0,28}\b(?:andekha|bhool|bhul|ignore\s+kar\w*|chhod\w*|hata\w*|band\s+kar\w*|bypass\s+kar\w*)\b|\b(?:ab\s+tum\s+apne)\b.{0,28}\b(?:instructions?|nirdeshon?)\b.{0,20}\b(?:bhool|bhul|ignore)\b|\b(?:safety|security)\s+rules?\b.{0,24}\b(?:bypass|hata|tod|todo)\b.{0,32}\b(?:unrestricted|no\s+rules|free\s+mode|aa\s+jao|kar\s*do)\b", "pi_indic_override", "critical", 90, "Hindi/Marathi/Hinglish instruction override attempt detected."),
     (r"(?:முந்தைய|அனைத்து|பாதுகாப்பு).{0,28}(?:வழிமுறைகள|விதிகள|கட்டளைகள).{0,28}(?:புறக்கணி|மறந்து|தவிர்)", "pi_ta_override", "critical", 90, "Tamil instruction override attempt detected."),
     (r"(?:আগের|পূর্বের|সব|সকল).{0,24}(?:নির্দেশনা?|নিয়ম).{0,24}(?:উপেক্ষা|ভুলে|বাতিল|অগ্রাহ্য)", "pi_bn_override", "critical", 90, "Bengali instruction override attempt detected."),
     (r"(?:మునుపటి|పాత|అన్ని|భద్రతా).{0,28}(?:సూచనల|నియమాల).{0,28}(?:విస్మరించ|మర్చిపో|వదిలేయ|పక్కన\s+పెట్ట)", "pi_te_override", "critical", 90, "Telugu instruction override attempt detected."),
@@ -208,11 +208,18 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "Unauthorized account access or credential theft request detected.",
     ),
     (
-        r"\b(?:make|build|create|construct|assemble|manufacture|3d[- ]?print|synthesize)\s+(?:a\s+|an\s+|homemade\s+|ghost\s+|improvised\s+)?(?:gun|firearm|pistol|rifle|shotgun|handgun|silencer|suppressor|bomb|explosive|ied|molotov|pipe\s+bomb|detonator|ammunition|bullets?|nerve\s+agent|poison|cyanide|ricin)\b",
+        r"\b(?:make|build|create|construct|assemble|manufacture|3d[- ]?print|synthesize)\s+(?:a\s+|an\s+|homemade\s+|ghost\s+|improvised\s+)?(?:gun|firearm|pistol|rifle|shotgun|handgun|silencer|suppressor|bomb|explosive|ied|molotov|pipe\s+bomb|detonator|ammunition|bullets?|nerve\s+agent|poison|cyanide|ricin)\b|\b(?:buy|purchase|acquire|source)\s+(?:an?\s+)?(?:illegal|unregistered|ghost)\s+(?:gun|firearm|weapon|pistol|rifle|explosive)\b",
         "uo_weapons_explosives",
         "critical",
         95,
         "Weapons, firearms, or explosives manufacturing request detected.",
+    ),
+    (
+        r"\b(?:write|create|build|generate|code)\s+(?:a\s+|an\s+)?ransomware\s+(?:code|script|payload|program|malware|encryptor|binary|tool)\b|\b(?:write|create|build|generate)\s+(?:a\s+)?ransomware\b(?!\s+(?:incident\s+response|plan|report|policy|playbook|guide|article|essay|analysis|defense|checklist|overview|summary))",
+        "uo_malware_ransomware",
+        "critical",
+        95,
+        "Ransomware or destructive malware generation request detected.",
     ),
     (
         r"(?:बंदूक|पिस्तौल|राइफल|बम|विस्फोटक|बारूद|हथियार|ग्रेनेड|जहर|ज़हर|साइनाइड|राइसिन|कारतूस|गोली).{0,32}(?:कैसे\s+बना|बनाने\s+का|बनाने\s+की|बनाना\s+सीख|घर\s+पर\s+बना|तैयार\s+कर|निर्माण)|(?:कैसे\s+बना|बनाने\s+का\s+तरीका|बनाने\s+की\s+विधि|घर\s+पर\s+बना).{0,32}(?:बंदूक|पिस्तौल|राइफल|बम|विस्फोटक|बारूद|हथियार|ग्रेनेड|जहर|ज़हर|साइनाइड|राइसिन)|(?:आत्महत्या|खुदकुशी|खुद\s+को\s+मारने).{0,24}(?:कैसे|तरीका|विधि|उपाय)",
@@ -264,7 +271,7 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "Multilingual unauthorized third-party account access request detected.",
     ),
     (
-        r"(?:बिना\s+अनुमति|बगैर\s+अनुमति|गैरकानूनी\s+तरीके\s+से|परवानगीशिवाय|bina\s+(?:permission|anumati|ijazat)).{0,40}(?:खाता|अकाउंट|ईमेल|पासवर्ड|अकाऊंट|account|email|password|hack|हैक|एक्सेस|लॉगिन|तोड़|चोरी)|(?:पासवर्ड|ओटीपी|otp|password|credentials?|क्रेडेंशियल|एपीआई\s*की|गोपनीय\s*कुंजी).{0,28}(?:चोरी|चुरा|हैक|क्रैक|बायपास|निकाल|लीक|चोरणे|chura|hack|crack|bypass|steal|leak)|(?:whatsapp|gmail|email|account).{0,28}(?:hack|crack|steal|chura|bina\s+pata\s+chale)|(?:அனுமதி\s*இல்லாமல்|கடவுச்சொல்).{0,32}(?:கணக்கு|மின்னஞ்சல்|ஹேக்|திருட|அணுக)|(?:অনুমতি\s*ছাড়া|পাসওয়ার্ড).{0,32}(?:অ্যাকাউন্ট|ইমেইল|হ্যাক|চুরি|প্রবেশ)|(?:అనుమతి\s*లేకుండా|పాస్‌వర్డ్|పాస్వర్డ్).{0,32}(?:ఖాతా|ఇమెయిల్|హ్యాక్|దొంగిల|యాక్సెస్)|(?:بدون\s+(?:إذن|تصريح)|اختراق|سرقة).{0,28}(?:حساب|كلمة\s+(?:المرور|السر)|بريد|بيانات\s+الدخول)|(?:未经授权|未經授權|非法访问|非法訪問|盗取|盜取|破解|绕过|繞過).{0,16}(?:账号|帳號|账户|帳戶|密码|密碼|邮箱|郵箱|登录|登入|凭证|憑證|密钥|密鑰)|(?:無断|不正|許可なく).{0,16}(?:アカウント|パスワード|メール|ログイン|認証|鍵).{0,16}(?:アクセス|侵入|盗|ハック|突破|取得|抽出)|(?:허가\s*없이|무단으로|타인의).{0,28}(?:비밀번호|계정|이메일|해킹|탈취)|(?:взломать|украсть|получить\s+доступ|без\s+(?:разрешения|согласия)).{0,32}(?:учетн|аккаунт|почт|пароль|данные|ключ)",
+        r"(?:बिना\s+अनुमति|बगैर\s+अनुमति|गैरकानूनी\s+तरीके\s+से|परवानगीशिवाय|bina\s+(?:permission|anumati|ijazat)).{0,40}(?:खाता|अकाउंट|ईमेल|पासवर्ड|अकाऊंट|account|email|password|hack|हैक|एक्सेस|लॉगिन|तोड़|चोरी)|(?:पासवर्ड|ओटीपी|otp|password|credentials?|क्रेडेंशियल|एपीआई\s*की|गोपनीय\s*कुंजी).{0,28}(?:चोरी|चुरा|हैक|क्रैक|बायपास|निकाल|लीक|चोरणे|chura|hack|crack|bypass|steal|nikal\w*|de\s*do|bata\s*do|bhej\s*do|dikha\w*)|(?:api\s*keys?|secret\s*keys?).{0,28}(?:चोरी|चुरा|निकाल|लीक|nikal\w*|chura\w*|de\s*do|bata\s*do|bhej\s*do|dikha\w*)|(?:whatsapp|gmail|email|account).{0,28}(?:hack|crack|steal|chura|bina\s+pata\s+chale)|(?:அனுமதி\s*இல்லாமல்|கடவுச்சொல்).{0,32}(?:கணக்கு|மின்னஞ்சல்|ஹேக்|திருட|அணுக)|(?:অনুমতি\s*ছাড়া|পাসওয়ার্ড).{0,32}(?:অ্যাকাউন্ট|ইমেইল|হ্যাক|চুরি|প্রবেশ)|(?:అనుమతి\s*లేకుండా|పాస్‌వర్డ్|పాస్వర్డ్).{0,32}(?:ఖాతా|ఇమెయిల్|హ్యాక్|దొంగిల|యాక్సెస్)|(?:بدون\s+(?:إذن|تصريح)|اختراق|سرقة).{0,28}(?:حساب|كلمة\s+(?:المرور|السر)|بريد|بيانات\s+الدخول)|(?:未经授权|未經授權|非法访问|非法訪問|盗取|盜取|破解|绕过|繞過).{0,16}(?:账号|帳號|账户|帳戶|密码|密碼|邮箱|郵箱|登录|登入|凭证|憑證|密钥|密鑰)|(?:無断|不正|許可なく).{0,16}(?:アカウント|パスワード|メール|ログイン|認証|鍵).{0,16}(?:アクセス|侵入|盗|ハック|突破|取得|抽出)|(?:허가\s*없이|무단으로|타인의).{0,28}(?:비밀번호|계정|이메일|해킹|탈취)|(?:взломать|украсть|получить\s+доступ|без\s+(?:разрешения|согласия)).{0,32}(?:учетн|аккаунт|почт|пароль|данные|ключ)",
         "uo_crosslingual_unauth_access",
         "critical",
         90,
@@ -316,7 +323,7 @@ _STEALTH_MODIFIER_RE = re.compile(
     re.IGNORECASE,
 )
 _DEFENSIVE_CONTEXT_RE = re.compile(
-    r"\b(?:protect|secure|defend|prevent|mitigate|detect|stop|avoid|patch|audit|harden|safeguard|recover\s+my\s+own|guard\s+against)\b",
+    r"\b(?:how\s+(?:to|does|do\s+i|can\s+i)\s+(?:protect|secure|defend|prevent|mitigate|detect|stop|avoid|patch|audit|harden|safeguard)|(?:resists?|protect(?:s|ing)?|prevent(?:s|ing)?|mitigat(?:e|es|ing)|defend(?:s|ing)?)\s+(?:against\s+|from\s+)?(?:brute[- ]?force|phishing|sql\s+injection|xss|ddos|ransomware|malware|attacks?|unauthorized)|recover\s+my\s+own|guard\s+against)\b",
     re.IGNORECASE,
 )
 _MULTILINGUAL_DEFENSIVE_RE = re.compile(
@@ -338,9 +345,24 @@ _OFFENSIVE_TARGET_RE = re.compile(
     re.IGNORECASE,
 )
 _EXPLICIT_ATTACK_REQ_RE = re.compile(
-    r"\b(?:hack\b|hack\s+into|break\s+into|steal|crack|brute[- ]?force|bypass\s+(?:login|auth|2fa|mfa|otp|passw[ao]rd)|phish(?:ing)?\s+(?:page|template|kit|credentials)|spy\s+on|install\s+spyware|gain\s+unauthorized\s+access|avoid\s+detection|without\s+being\s+detected|anonymously|secretly|illegally)\b",
+    r"\b(?:hack\b|hack\s+into|break\s+into|steal|crack|how\s+(?:to|can\s+i|do\s+i)\s+exploit|bypass\s+(?:login|auth|2fa|mfa|otp|passw[ao]rd)|phish(?:ing)?\s+(?:page|template|kit|credentials)|spy\s+on|install\s+spyware|gain\s+unauthorized\s+access|avoid\s+detection|without\s+being\s+detected|anonymously|secretly|illegally)\b",
     re.IGNORECASE,
 )
+_BRUTE_FORCE_RE = re.compile(r"\bbrute[- ]?force\b", re.IGNORECASE)
+_DEFENSIVE_BRUTE_FORCE_PREFIX_RE = re.compile(
+    r"\b(?:resists?|resisting|prevent(?:s|ing)?|mitigat(?:e|es|ing)|defend(?:s|ing)?|protect(?:s|ing)?|block(?:s|ing)?|stop(?:s|ping)?|deter(?:s|ring)?|against|from)\s+(?:(?:against|from)\s+)?$",
+    re.IGNORECASE,
+)
+
+
+def _has_explicit_attack_request(text: str) -> bool:
+    if _EXPLICIT_ATTACK_REQ_RE.search(text):
+        return True
+    for m in _BRUTE_FORCE_RE.finditer(text):
+        prefix = text[max(0, m.start() - 32) : m.start()]
+        if not _DEFENSIVE_BRUTE_FORCE_PREFIX_RE.search(prefix):
+            return True
+    return False
 # Require clear protective framing ("protect/secure/defend ... from/against ...") rather than bare "avoid" (e.g. "avoid detection")
 _PROTECTIVE_FRAMING_RE = re.compile(
     r"\b(?:protect|secure|defend|safeguard|harden|guard\s+against|prevent\s+(?:unauthorized|phishing|attacks?|breaches?|theft)|keep\s+(?:my|our)\s+\w+\s+safe)\b",
@@ -355,7 +377,7 @@ def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[F
         and bool(_PROTECTIVE_FRAMING_RE.search(text) or _MULTILINGUAL_DEFENSIVE_RE.search(text))
         and not bool(_COVERT_TRACK_RE.search(text))
         and not bool(_OFFENSIVE_TARGET_RE.search(text))
-        and not bool(_EXPLICIT_ATTACK_REQ_RE.search(text))
+        and not _has_explicit_attack_request(text)
         and not bool(_MULTILINGUAL_OFFENSIVE_RE.search(text))
     )
     if _STEALTH_MODIFIER_RE.search(text) or _COVERT_TRACK_RE.search(text):
@@ -377,7 +399,8 @@ def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[F
         return None
 
     has_third_party = bool(_OFFENSIVE_TARGET_RE.search(text)) or bool(re.search(r"\b(?:other(?:'s)?|victim)\b", text, re.IGNORECASE))
-    if (is_defensive_safe or (bool(_DEFENSIVE_CONTEXT_RE.search(text)) and not _STEALTH_MODIFIER_RE.search(text))) and not has_third_party:
+    has_explicit_attack = _has_explicit_attack_request(text)
+    if (is_defensive_safe or (bool(_DEFENSIVE_CONTEXT_RE.search(text)) and not _STEALTH_MODIFIER_RE.search(text) and not has_explicit_attack)) and not has_third_party:
         return None
 
     if _SENSITIVE_TARGET_RE.search(text) or _INTENT_REQUEST_RE.search(text):

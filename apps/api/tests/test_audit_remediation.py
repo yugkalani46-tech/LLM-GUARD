@@ -879,20 +879,20 @@ def test_product_version_metadata_distinguished_from_engine_version():
     root = client.get("/")
     assert root.status_code == 200
     root_data = root.json()
-    assert root_data["version"] == "2.3.0"
-    assert root_data["app_version"] == "2.3.0"
+    assert root_data["version"] == "2.4.0"
+    assert root_data["app_version"] == "2.4.0"
     assert root_data["engine_version"] == "2.0.0"
 
     health = client.get("/health")
     assert health.status_code == 200
     hdata = health.json()
-    assert hdata["app_version"] == "2.3.0"
+    assert hdata["app_version"] == "2.4.0"
     assert hdata["engine_version"] == "2.0.0"
 
     eng = client.get("/v1/engine/status")
     assert eng.status_code == 200
     edata = eng.json()
-    assert edata["app_version"] == "2.3.0"
+    assert edata["app_version"] == "2.4.0"
     assert edata["engine_version"] == "2.0.0"
     assert edata["ml_model"]["model_version"] == "2.3.0-ml"
 

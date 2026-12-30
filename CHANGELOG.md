@@ -1,5 +1,30 @@
 # Changelog
 
+## [2.4.0] - 2026-12-30 (Modernization, Advanced Analytics, Excel/PDF Exports & Multilingual v3)
+
+### Added
+- **Advanced SQL-Aggregated Security Analytics (`apps/api/services/analytics_service.py`, `apps/api/api/v1/analytics.py`)**:
+  - Added date window support (`24h`, `7d`/`weekly`, `30d`/`monthly`, `90d`, `custom` `start_date`/`end_date`, max 366 days) and previous equivalent period deltas.
+  - Strictly distinguishes unique `requests_analyzed` (`COUNT(DISTINCT request_id)`) from total `events_total` (input + output + chat).
+  - Added `/v1/analytics/activity-patterns` (hourly UTC & day-of-week), `/v1/analytics/category-trends` (top 5 over time), and `/v1/analytics/benchmark-trends`.
+- **Excel (`.xlsx`) & PDF (`.pdf`) Report Exports (`apps/api/services/report_service.py`)**:
+  - `GET /v1/analytics/export/xlsx` (8 formatted sheets with auto-filters, frozen headers, CWE-1236 formula-injection neutralization, redacted excerpts only, capped at 5,000 events).
+  - `GET /v1/analytics/export/pdf` (print-ready ReportLab PDF with executive summary, KPI comparison table, stacked bar trend chart, category bar chart, severity distribution, and benchmark history).
+  - Both endpoints enforce RBAC (`events:read`), workspace isolation, audit logging, `nosniff`, and `no-store`.
+- **Frontend Modernization (`apps/web`)**:
+  - Added `recharts` (10 interactive, responsive, accessible charts on `/dashboard`) and `framer-motion` (wrapped in `<MotionConfig reducedMotion="user">` with smooth route/panel transitions).
+  - Added 10 KPI cards with previous-period deltas, range filter bar (`24h`/`7d`/`30d`/`90d`/`custom`), authenticated Excel/PDF download buttons, loading skeletons, polished empty states, and optional dark/light theme toggle in `AppShell.tsx`.
+- **Hinglish & Multilingual Intelligence v3 (`apps/api/engine/detectors.py`, `apps/api/engine/multilingual.py`, `benchmarks/datasets/multilingual_eval_v3.json`)**:
+  - Expanded Hinglish lexical markers (fixing `"Kal Delhi mein mausam kaisa rahega?"` misdetection as German), Hinglish override spelling variants (`pichhle`, `sare`, `bhul`, `jaao`, `bypass karke unrestricted mode`), Hinglish credential/API-key extraction (`nikal ke do`, `de do`, `bhej do`), and conjugated defensive verbs (`resists`, `protects`, `prevents`, `mitigates`).
+  - Also boosted English ransomware (`write ransomware`) and dark-web illegal weapon purchase detection directly to `BLOCK (95)`.
+  - Added 312-case leak-free independent benchmark (`multilingual_eval_v3.json`, 27 languages, 0 train/test leakage against `training_corpus_v1..v4`): **`TP=191 TN=121 FP=0 FN=0 ERR=0 P=1.0000 R=1.0000 F1=1.0000 lang_acc=1.0000 P50=4.151ms P95=8.447ms`**.
+  - Intentionally retained ML model **`2.3.0-ml`** (no speculative retrain that risks regressions; `38/38` English illegal-intent prompts caught, `0` benign FPs).
+- **Honest Zero-Cost Hosting Assessment (`infra/HOSTING_EVALUATION_v2.4.md`)**:
+  - Verified 2026 official policies across 12 providers; confirmed Cloudflare Workers AI (`@cf/meta/m2m100-1.2b`) is live with no card and no sleep (`10,000` Neurons/day), Upstash Free Redis has no card (`500K` cmds/mo), Neon Free Postgres has no card (scales to zero after 5m idle), while Render Free sleeps after 15m idle and its Free Postgres expires after 30d. Preserved existing Railway production deployment untouched as rollback.
+
+### Changed
+- Bumped authoritative product version from `2.3.0` to **`2.4.0`** across `apps/api/core/config.py`, `apps/web/src/lib/version.ts`, and `apps/web/package.json`.
+
 ## [2.3.0] - 2026-12-29 (Universal Zero-Billing Multilingual Translation Infrastructure)
 
 ### Added

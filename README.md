@@ -1,4 +1,4 @@
-# LLM Guard v2.3.0 — Security Firewall for LLM Applications
+# LLM Guard v2.4.0 — Security Firewall for LLM Applications
 
 LLM Guard is a modular-monolith security firewall and red-team benchmarking platform for Large Language Model (LLM) applications. It inspects untrusted user prompts and LLM outputs in real time to detect prompt injection (direct and indirect), jailbreaks, system-prompt extraction, sensitive-data and secret exposure, PII leakage, encoded payloads, and unsafe LLM outputs.
 

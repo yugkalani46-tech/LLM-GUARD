@@ -13,14 +13,17 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Moon,
   Radar,
   Settings,
   Shield,
   ShieldCheck,
+  Sun,
   Target,
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
+import { PageTransition } from "@/components/MotionPrimitives";
 import { APP_RELEASE_LABEL, APP_VERSION } from "@/lib/version";
 
 const PRIMARY_NAV = [
@@ -42,7 +45,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, workspace, login, register, verifyEmail, logout, loading } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("lg_theme");
+      if (saved === "light" || saved === "dark") {
+        setTheme(saved);
+        document.documentElement.setAttribute("data-theme", saved);
+        document.documentElement.classList.toggle("dark", saved === "dark");
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsing contexts
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    try {
+      document.documentElement.setAttribute("data-theme", next);
+      document.documentElement.classList.toggle("dark", next === "dark");
+      window.localStorage.setItem("lg_theme", next);
+    } catch {
+      // Ignore storage access errors
+    }
+  };
   const [authMode, setAuthMode] = useState<"login" | "register" | "verify_otp">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -212,7 +241,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              className="rounded-md border border-[#1F2630] bg-[#10141A] p-1.5 text-slate-400 transition-colors hover:border-emerald-500/40 hover:text-slate-100 cursor-pointer"
+            >
+              {theme === "dark" ? <Sun className="h-3.5 w-3.5" aria-hidden="true" /> : <Moon className="h-3.5 w-3.5" aria-hidden="true" />}
+            </button>
             {loading ? (
               <span className="text-xs text-slate-500">Checking session...</span>
             ) : user ? (
@@ -247,7 +284,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main id="main-content" tabIndex={-1} className="flex-1 p-4 lg:p-6 focus:outline-none">
-          {children}
+          <PageTransition key={pathname}>{children}</PageTransition>
         </main>
       </div>
 

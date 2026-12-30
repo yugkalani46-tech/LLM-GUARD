@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthContext";
 import { AppShell } from "@/components/AppShell";
+import { MotionProvider } from "@/components/MotionPrimitives";
 import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: `LLM Guard v${APP_VERSION} — Security Firewall for LLM Applications`,
   description:
-    "Zero-trust input/output inspection, versioned security policies, and red-team benchmarking for LLM applications.",
+    "Zero-trust input/output inspection, multilingual defense-in-depth, advanced analytics, and red-team benchmarking for LLM applications.",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -19,9 +20,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className="dark">
       <body className="min-h-screen bg-[#090B0E] text-slate-100 antialiased">
-        <AuthProvider>
-          <AppShell>{children}</AppShell>
-        </AuthProvider>
+        <MotionProvider>
+          <AuthProvider>
+            <AppShell>{children}</AppShell>
+          </AuthProvider>
+        </MotionProvider>
       </body>
     </html>
   );

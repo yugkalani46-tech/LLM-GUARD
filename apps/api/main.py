@@ -76,6 +76,7 @@ app.add_middleware(
         "X-Request-ID",
         "Idempotency-Key",
     ],
+    expose_headers=["Content-Disposition"],
 )
 register_exception_handlers(app)
 app.include_router(v1_router)

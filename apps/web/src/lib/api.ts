@@ -81,4 +81,32 @@ export async function apiFetch<T>(
   return data as T;
 }
 
+export async function apiFetchRaw(
+  path: string,
+  options: RequestInit & { token?: string | null } = {},
+  _retried = false
+): Promise<Response> {
+  const headers = new Headers(options.headers || {});
+  const method = (options.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrf = getCsrfToken();
+    if (csrf && !headers.has("X-CSRF-Token")) {
+      headers.set("X-CSRF-Token", csrf);
+    }
+  }
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (res.status === 401 && !_retried && options.token !== null && !path.startsWith("/v1/auth/")) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      return apiFetchRaw(path, options, true);
+    }
+  }
+  return res;
+}
+
 export { API_BASE };

@@ -1,6 +1,8 @@
-# LLM Guard v2.3.0 — Implementation Audit & Tasks
+# LLM Guard v2.4.0 — Implementation Audit & Tasks
 
-> **Historical Note:** Sections 1–2 below record the original pre-remediation audit snapshot (including resolved SQLite, Resend, and SMTP items that have since been completely removed). For the current v2.3.0 release posture, see [`README.md`](./README.md), [`SECURITY.md`](./SECURITY.md), and [`CHANGELOG.md`](./CHANGELOG.md).
+> **v2.4.0 Update (2026-12-30):** Implemented SQL-aggregated advanced analytics (10 KPIs, period deltas, 10 Recharts charts, date filters), Excel (8-sheet `.xlsx`) & print-ready PDF exports with CWE-1236 neutralization, Framer Motion transitions & dark/light theme toggle, expanded Hinglish & multilingual defense-in-depth (`312`-case leak-free `multilingual_eval_v3.json`), and documented the 2026 no-card hosting evaluation (`infra/HOSTING_EVALUATION_v2.4.md`). Existing Railway production remains live and untouched as rollback.
+
+> **Historical Note:** Sections 1–2 below record the original pre-remediation audit snapshot (including resolved SQLite, Resend, and SMTP items that have since been completely removed). For the current v2.4.0 release posture, see [`README.md`](./README.md), [`SECURITY.md`](./SECURITY.md), and [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## 1. Historical Initial Project Audit (Archived Snapshot)
 

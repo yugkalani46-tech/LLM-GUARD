@@ -1,9 +1,12 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   Eye,
+  FileSpreadsheet,
   Filter,
+  Globe2,
   Lock,
   Radar,
   ShieldAlert,
@@ -11,14 +14,15 @@ import {
   Target,
   Terminal,
 } from "lucide-react";
+import { APP_VERSION } from "@/lib/version";
 
 const CAPABILITIES = [
   { title: "Direct & Indirect Injection", desc: "Detects instruction overrides, delimiter spoofing, and hidden RAG/HTML comment triggers." },
   { title: "Jailbreak & Persona Bypass", desc: "Flags DAN, Developer Mode, and hypothetical safety-bypass framing." },
-  { title: "System Prompt Extraction", desc: "Blocks verbatim instruction dumps and translation-based prompt leakage." },
+  { title: "Multilingual & Hinglish Shield", desc: "27-language local defense-in-depth + live Cloudflare M2M-100 translation with fail-safe REVIEW." },
   { title: "Secrets & PII Protection", desc: "Detects and redacts API keys, private keys, SSNs, Luhn-validated cards, and emails." },
-  { title: "Encoded Attack Normalization", desc: "Applies NFKC, strips zero-width chars, and performs bounded Base64/Hex/URL decoding." },
-  { title: "Output Inspection", desc: "Screens model responses for leaked secrets, PII, XSS payloads, and system prompt echoes." },
+  { title: "Interactive Analytics & Reports", desc: "10 Recharts visualizations, period-over-period KPIs, plus Excel (.xlsx) & PDF exports." },
+  { title: "Output & Tool-Call Guard", desc: "Screens model responses and structured tool calls for leaks, XSS, and prompt echoes." },
 ];
 
 const PIPELINE_STEPS = [
@@ -34,34 +38,66 @@ export default function LandingPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-10 pb-12">
       {/* Hero */}
-      <section className="lg-fade-in rounded-lg border border-[#1F2630] bg-[#10141A] p-6 sm:p-10">
-        <div className="lg-glow-pulse inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-400 mb-4">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>ZERO-TRUST LLM FIREWALL & RED-TEAM BENCHMARK</span>
-        </div>
-        <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-50 max-w-3xl">
-          Inspect, sanitize, and govern every prompt and model response before it reaches production.
-        </h1>
-        <p className="mt-4 text-sm sm:text-base text-slate-400 max-w-2xl leading-relaxed">
-          LLM Guard sits in front of your LLM providers as a deterministic security layer—blocking prompt
-          injection, redacting PII and credentials, enforcing versioned policies, and measuring real
-          precision, recall, and false positives with an honest Red-Team Benchmark.
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link
-            href="/playground"
-            className="lg-btn-hover group inline-flex items-center gap-2 rounded-md bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
-          >
-            <span>Start Security Scan</span>
-            <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/benchmark"
-            className="lg-btn-hover inline-flex items-center gap-2 rounded-md border border-[#2D3748] bg-[#161B22] px-4 py-2.5 text-sm font-medium text-slate-200 hover:border-emerald-500/40 hover:text-white"
-          >
-            <Target className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            <span>Explore Benchmark</span>
-          </Link>
+      <section className="relative overflow-hidden lg-fade-in rounded-2xl border border-[#1F2630] bg-gradient-to-br from-[#0E1614] via-[#10141A] to-[#0B0F17] p-6 sm:p-10 shadow-2xl shadow-black/40">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-25 lg-auth-backdrop" />
+        <div className="relative">
+          <div className="lg-glow-pulse inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-300 mb-4">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>LLM GUARD v{APP_VERSION} · MULTILINGUAL AI SECURITY FIREWALL</span>
+          </div>
+          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-50 max-w-3xl leading-tight">
+            Inspect, sanitize, and govern every prompt and model response before it reaches production.
+          </h1>
+          <p className="mt-4 text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
+            Zero-trust input/output inspection across English, Hindi, Hinglish, and 25+ languages—paired with
+            SQL-aggregated analytics, Excel &amp; PDF executive reporting, and reproducible red-team benchmarking.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/playground"
+              className="lg-btn-hover group inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
+            >
+              <span>Start Security Scan</span>
+              <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+            </Link>
+            <Link
+              href="/dashboard"
+              className="lg-btn-hover inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-sm font-medium text-emerald-200 hover:bg-emerald-500/20"
+            >
+              <BarChart3 className="h-4 w-4" aria-hidden="true" />
+              <span>Analytics Center</span>
+            </Link>
+            <Link
+              href="/benchmark"
+              className="lg-btn-hover inline-flex items-center gap-2 rounded-lg border border-[#2D3748] bg-[#161B22] px-4 py-2.5 text-sm font-medium text-slate-200 hover:border-emerald-500/40 hover:text-white"
+            >
+              <Target className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              <span>Explore Benchmark</span>
+            </Link>
+          </div>
+          <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+            <div className="lg-card-hover flex items-center gap-2.5 rounded-lg border border-[#1F2630] bg-[#090B0E]/80 px-3.5 py-2.5">
+              <Globe2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+              <div>
+                <div className="font-semibold text-slate-100">312-Case Multilingual Eval v3</div>
+                <div className="text-slate-400 font-mono text-[11px]">27 languages · leak-free</div>
+              </div>
+            </div>
+            <div className="lg-card-hover flex items-center gap-2.5 rounded-lg border border-[#1F2630] bg-[#090B0E]/80 px-3.5 py-2.5">
+              <BarChart3 className="h-4 w-4 shrink-0 text-blue-400" aria-hidden="true" />
+              <div>
+                <div className="font-semibold text-slate-100">10 Interactive Recharts Views</div>
+                <div className="text-slate-400 font-mono text-[11px]">24h / 7d / 30d / 90d / custom</div>
+              </div>
+            </div>
+            <div className="lg-card-hover flex items-center gap-2.5 rounded-lg border border-[#1F2630] bg-[#090B0E]/80 px-3.5 py-2.5">
+              <FileSpreadsheet className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+              <div>
+                <div className="font-semibold text-slate-100">Excel &amp; PDF Reports</div>
+                <div className="text-slate-400 font-mono text-[11px]">8-sheet XLSX · redacted PDF</div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

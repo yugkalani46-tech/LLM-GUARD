@@ -10,15 +10,15 @@ const repoRoot = path.resolve(webRoot, "..", "..");
 test("product release version is consistent across web package, version module, and backend config", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(webRoot, "package.json"), "utf8"));
   assert.equal(pkg.version, APP_VERSION);
-  assert.equal(APP_VERSION, "2.3.0");
-  assert.equal(APP_RELEASE_LABEL, "LLM GUARD v2.3.0");
+  assert.equal(APP_VERSION, "2.4.0");
+  assert.equal(APP_RELEASE_LABEL, "LLM GUARD v2.4.0");
   assert.equal(ENGINE_VERSION, "2.0.0");
 
   const pyCfg = fs.readFileSync(path.join(repoRoot, "apps", "api", "core", "config.py"), "utf8");
   assert.match(pyCfg, new RegExp(`APP_VERSION:\\s*str\\s*=\\s*"${APP_VERSION.replace(/\./g, "\\.")}"`));
 });
 
-test("AppShell displays LLM GUARD v2.3.0 on desktop and version on mobile without stale ENGINE v2.0.0", () => {
+test("AppShell displays LLM GUARD v2.4.0 on desktop and version on mobile without stale ENGINE v2.0.0", () => {
   const appShell = fs.readFileSync(path.join(webRoot, "src", "components", "AppShell.tsx"), "utf8");
   assert.doesNotMatch(appShell, /ENGINE v2\.0\.0/);
   assert.match(appShell, /APP_RELEASE_LABEL/);
