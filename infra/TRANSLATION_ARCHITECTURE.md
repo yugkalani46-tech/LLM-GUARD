@@ -56,11 +56,12 @@ LLM Guard exposes `GET /v1/multilingual/capabilities` separating **four distinct
 - **Negative-result caching:** Unsupported language pairs are cached briefly (`180s`) so engines are never repeatedly hammered.
 - **Fail-safe:** Any configured engine failure (`timeout`, `failed`, `unsupported`, `truncated`, `finish_reason="length"`, unexpected exception) **never silently returns `ALLOW`** — `TRANSLATION_FAILURE_MODE=review|block` always takes precedence over workspace `fail_mode="open"`.
 
-## 6. Free SMaLL-100 Hosting Comparison (Verified 2026 Official Docs)
+## 6. Free Hosting Comparison (Verified 2026 Official Docs)
 
-| Provider | Free permanently? | RAM | CPU | Always-on? | Docker support | Card required? | Suitable for SMaLL-100? |
-|---|---|---:|---|---|---|---|---|
-| **Oracle Cloud Always Free (`VM.Standard.A1.Flex`)** | **Yes** | **12 GB** | **2 OCPU (ARM64)** | **Yes** *(idle `<20%`/7d reclaim rule)* | **Yes** (prebuilt `aarch64` wheels) | Yes (`~$1–$5` temp hold) | **#1 BEST** — 10× RAM headroom, 200 GB pool |
+| Provider | Free permanently? | RAM / Quota | CPU / Model | Always-on? | Docker support | Card required? | Suitable for LLM Guard? |
+|---|---|---|---|---|---|---|---|
+| **Cloudflare Workers AI (`@cf/meta/m2m100-1.2b`)** | **Yes** | **10,000 Neurons/day** *(hard cap, resets 00:00 UTC)* | Meta M2M-100 1.2B (edge GPU) | **Yes** (24×7 global edge) | N/A (Worker) | **No** | **LIVE DEPLOYED** — zero card, zero data retention, 100 langs |
+| **Oracle Cloud Always Free (`VM.Standard.A1.Flex`)** | **Yes** | **12 GB** | **2 OCPU (ARM64)** | **Yes** *(idle `<20%`/7d reclaim rule)* | **Yes** (prebuilt `aarch64` wheels) | Yes (`~$1–$5` temp hold) | **Best self-hosted VM** — 10× RAM headroom, 200 GB pool |
 | **Local PC + Cloudflare Tunnel** | **Yes** | Host RAM | Host CPU | **No** (PC must stay on) | **Yes** | **No** | **#2 Best zero-card fallback** (dev/personal) |
 | **Google Cloud Always Free (`e2-micro`)** | **Yes** | 1 GB | 2 shared vCPU | Yes (US regions only) | Yes | Yes | Borderline (swap required; tight for 600–900 MB) |
 | **Render (Free Web Service)** | Yes (750 hrs/mo) | 512 MB | 0.1 CPU | **No** (sleeps 15m idle) | Yes | No | **No** (512 MB OOMs SMaLL-100) |
