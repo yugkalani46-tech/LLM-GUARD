@@ -4,6 +4,9 @@
 .env.*.local
 .env.oracle
 .env.cloudflare
+.env.cloudflare.*
+.dev.vars
+.dev.vars.*
 *.pem
 *.key
 

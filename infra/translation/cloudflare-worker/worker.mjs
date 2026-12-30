@@ -7,20 +7,27 @@
  *   - GET  /languages -> 100 Meta M2M-100 languages (auth required)
  *   - POST /translate -> {"q","source","target"} -> {"translatedText",...} (auth required)
  *
- * Security controls:
+ * Security & correctness controls:
  *   - Constant-time token verification via SHA-256 + crypto.subtle.timingSafeEqual.
- *   - Accepts Authorization: Bearer <token> or X-Translation-Token: <token>.
- *   - Strict streaming request-body byte limit (65536 bytes) and character limit (16384).
- *   - Never logs raw user prompts or translated outputs.
- *   - Explicit JSON errors; fails closed (503) if auth secret or AI binding is missing.
+ *   - Strict header precedence for Authorization: Bearer vs X-Translation-Token.
+ *   - Strict streaming request-body byte limit (65536 bytes).
+ *   - Empirically bounded chunking (MAX_CHUNK_CHARS=320, MAX_CHUNKS=4, MAX_CHARS=1280)
+ *     because hosted @cf/meta/m2m100-1.2b silently truncates long single calls (~740 output chars).
+ *     Oversized inputs return 422 so LLM Guard fails safe to REVIEW instead of missing tail payloads.
+ *   - Explicit alias allowlist only (no blind split("-")[0] collapsing hi-latn/ar-latn/en-invalid).
+ *   - Never logs raw user prompts, translated outputs, or secrets.
+ *   - Fails closed (503) if auth secret, AI binding, or daily free quota is unavailable.
  */
 
 const MODEL_ID = "@cf/meta/m2m100-1.2b";
 const MAX_REQUEST_BYTES = 65536;
-const MAX_CHARS = 16384;
+const MAX_CHUNK_CHARS = 320;
+const MAX_CHUNKS = 4;
+const MAX_CHARS = MAX_CHUNK_CHARS * MAX_CHUNKS; // 1280 chars guaranteed zero silent truncation
+const MAX_LANG_CODE_LEN = 16;
 const MIN_SECRET_LENGTH = 16;
+const INFER_TIMEOUT_MS = 6800;
 
-// Full Meta M2M-100 100-language ISO 639-1 / regional codes supported by @cf/meta/m2m100-1.2b.
 const M2M_LANGUAGES = Object.freeze({
   af: "Afrikaans",
   am: "Amharic",
@@ -136,7 +143,11 @@ const LANG_ALIASES = Object.freeze({
   "pt-br": "pt",
   "pt-pt": "pt",
   "es-419": "es",
+  "es-es": "es",
+  "es-mx": "es",
   "fr-ca": "fr",
+  "fr-fr": "fr",
+  "de-de": "de",
   "en-us": "en",
   "en-gb": "en",
 });
@@ -148,6 +159,7 @@ const BASE_HEADERS = Object.freeze({
 });
 
 const TEXT_ENCODER = new TextEncoder();
+const QUOTA_ERROR_RE = /3036|3040|daily free allocation|neurons?|quota exceeded|429/i;
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -161,31 +173,23 @@ function jsonResponse(body, status = 200) {
 
 function logEvent(level, event, fields = {}) {
   const payload = JSON.stringify({ event, ...fields });
-  if (level === "error") {
-    console.error(payload);
-  } else {
-    console.log(payload);
-  }
+  if (level === "error") console.error(payload);
+  else if (level === "warn") console.warn(payload);
+  else console.log(payload);
 }
 
 function normalizeLang(raw) {
   if (typeof raw !== "string") return "";
   const cleaned = raw.trim().toLowerCase().replace(/_/g, "-");
-  if (!cleaned) return "";
+  if (!cleaned || cleaned.length > MAX_LANG_CODE_LEN) return "";
+  // Strictly exact allowlist only — never split("-") blindly (prevents hi-latn->hi or en-invalid->en).
   if (Object.hasOwn(LANG_ALIASES, cleaned)) return LANG_ALIASES[cleaned];
   if (Object.hasOwn(M2M_LANGUAGES, cleaned)) return cleaned;
-  const primary = cleaned.split("-")[0];
-  if (Object.hasOwn(LANG_ALIASES, primary)) return LANG_ALIASES[primary];
-  return primary;
+  return "";
 }
 
-function extractPresentedToken(request) {
-  const authHeader = request.headers.get("authorization") || "";
-  if (authHeader.toLowerCase().startsWith("bearer ")) {
-    return authHeader.slice(7).trim();
-  }
-  const altHeader = request.headers.get("x-translation-token") || "";
-  return altHeader.trim();
+async function sha256(text) {
+  return crypto.subtle.digest("SHA-256", TEXT_ENCODER.encode(text));
 }
 
 async function verifyToken(request, env) {
@@ -193,18 +197,32 @@ async function verifyToken(request, env) {
   if (expected.length < MIN_SECRET_LENGTH) {
     return { ok: false, status: 503, error: "auth_not_configured" };
   }
-  const presented = extractPresentedToken(request);
+
+  const rawAuth = request.headers.get("authorization");
+  const rawAlt = request.headers.get("x-translation-token");
+  let bearerToken = null;
+  if (rawAuth !== null) {
+    if (!rawAuth.toLowerCase().startsWith("bearer ")) {
+      return { ok: false, status: 401, error: "unauthorized" };
+    }
+    bearerToken = rawAuth.slice(7).trim();
+  }
+  const altToken = rawAlt !== null ? rawAlt.trim() : null;
+  const presented = bearerToken !== null ? bearerToken : (altToken || "");
   if (!presented) {
     return { ok: false, status: 401, error: "unauthorized" };
   }
-  // Hash both values to fixed SHA-256 length before constant-time comparison to avoid length leaks.
-  const [presentedDigest, expectedDigest] = await Promise.all([
-    crypto.subtle.digest("SHA-256", TEXT_ENCODER.encode(presented)),
-    crypto.subtle.digest("SHA-256", TEXT_ENCODER.encode(expected)),
-  ]);
-  const valid = crypto.subtle.timingSafeEqual(presentedDigest, expectedDigest);
-  if (!valid) {
+
+  const expectedDigest = await sha256(expected);
+  const presentedDigest = await sha256(presented);
+  if (!crypto.subtle.timingSafeEqual(presentedDigest, expectedDigest)) {
     return { ok: false, status: 401, error: "unauthorized" };
+  }
+  if (bearerToken !== null && altToken !== null) {
+    const altDigest = await sha256(altToken);
+    if (!crypto.subtle.timingSafeEqual(altDigest, expectedDigest)) {
+      return { ok: false, status: 401, error: "unauthorized" };
+    }
   }
   return { ok: true };
 }
@@ -212,8 +230,12 @@ async function verifyToken(request, env) {
 async function readBoundedJson(request, maxBytes) {
   const clRaw = request.headers.get("content-length");
   if (clRaw !== null) {
-    const cl = Number.parseInt(clRaw, 10);
-    if (!Number.isFinite(cl) || cl < 0) {
+    const clTrimmed = clRaw.trim();
+    if (!/^\d+$/.test(clTrimmed)) {
+      return { ok: false, status: 400, error: "invalid_content_length" };
+    }
+    const cl = Number(clTrimmed);
+    if (!Number.isSafeInteger(cl) || cl < 0) {
       return { ok: false, status: 400, error: "invalid_content_length" };
     }
     if (cl > maxBytes) {
@@ -259,6 +281,62 @@ async function readBoundedJson(request, maxBytes) {
   }
 }
 
+function splitIntoSafeChunks(text, maxChunkChars) {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxChunkChars) return [trimmed];
+  const chunks = [];
+  let cursor = 0;
+  while (cursor < trimmed.length) {
+    let end = Math.min(cursor + maxChunkChars, trimmed.length);
+    if (end < trimmed.length) {
+      // Avoid splitting mid-surrogate pair
+      const code = trimmed.charCodeAt(end - 1);
+      if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+      // Prefer sentence or whitespace break in the last 40% of the chunk
+      const slice = trimmed.slice(cursor, end);
+      const minBreak = Math.floor(slice.length * 0.6);
+      let breakIdx = -1;
+      for (const sep of ["\n", "।", ".", "!", "?", ";", "。", "！", "？", " "]) {
+        const idx = slice.lastIndexOf(sep);
+        if (idx >= minBreak) {
+          breakIdx = idx + sep.length;
+          break;
+        }
+      }
+      if (breakIdx > 0) end = cursor + breakIdx;
+    }
+    const piece = trimmed.slice(cursor, end).trim();
+    if (piece.length > 0) chunks.push(piece);
+    cursor = end;
+    while (cursor < trimmed.length && /\s/.test(trimmed[cursor])) cursor += 1;
+  }
+  return chunks;
+}
+
+function isQuotaOrCapacityError(err) {
+  if (err && typeof err === "object") {
+    if (err.code === 3036 || err.code === 3040 || err.status === 429) return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return QUOTA_ERROR_RE.test(msg);
+}
+
+async function runWithTimeout(promise, timeoutMs) {
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error("translation_timeout");
+      err.name = "TimeoutError";
+      reject(err);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -275,10 +353,7 @@ export default {
         typeof env.TRANSLATION_AUTH_TOKEN === "string" &&
         env.TRANSLATION_AUTH_TOKEN.trim().length >= MIN_SECRET_LENGTH;
       if (!hasAi || !hasSecret) {
-        return jsonResponse(
-          { status: "not_ready", ai_binding: hasAi, auth_configured: hasSecret },
-          503,
-        );
+        return jsonResponse({ status: "not_ready" }, 503);
       }
       return jsonResponse({ status: "ready", model: MODEL_ID, provider: "cloudflare_workers_ai" });
     }
@@ -286,14 +361,14 @@ export default {
     if (method === "GET" && path === "/languages") {
       const auth = await verifyToken(request, env);
       if (!auth.ok) {
-        logEvent("error", "auth_rejected", { path, reason: auth.error });
+        logEvent("warn", "auth_rejected", { path, reason: auth.error });
         return jsonResponse({ detail: { error: auth.error } }, auth.status);
       }
       const allCodes = Object.keys(M2M_LANGUAGES);
       const languages = allCodes.map((code) => ({
         code,
         name: M2M_LANGUAGES[code],
-        targets: code === "en" ? allCodes.filter((c) => c !== "en") : ["en"],
+        targets: allCodes.filter((c) => c !== code),
       }));
       return jsonResponse({
         model: MODEL_ID,
@@ -305,7 +380,7 @@ export default {
     if (method === "POST" && path === "/translate") {
       const auth = await verifyToken(request, env);
       if (!auth.ok) {
-        logEvent("error", "auth_rejected", { path, reason: auth.error });
+        logEvent("warn", "auth_rejected", { path, reason: auth.error });
         return jsonResponse({ detail: { error: auth.error } }, auth.status);
       }
 
@@ -325,22 +400,27 @@ export default {
       }
       if (q.length > MAX_CHARS) {
         return jsonResponse(
-          { detail: { error: "text_too_long", message: `Input exceeds ${MAX_CHARS} characters.` } },
+          {
+            detail: {
+              error: "text_too_long",
+              message: `Input exceeds ${MAX_CHARS} characters (safe non-truncating ceiling).`,
+            },
+          },
           422,
         );
       }
 
       const src = normalizeLang(source);
-      const tgt = normalizeLang(target || "en");
-      if (!src || !Object.hasOwn(M2M_LANGUAGES, src)) {
+      const tgt = normalizeLang(target === undefined ? "en" : target);
+      if (!src) {
         return jsonResponse(
-          { detail: { error: "unsupported_language", message: `Unsupported source language: ${src || "empty"}` } },
+          { detail: { error: "unsupported_language", message: "Unsupported source language." } },
           400,
         );
       }
-      if (!tgt || !Object.hasOwn(M2M_LANGUAGES, tgt)) {
+      if (!tgt) {
         return jsonResponse(
-          { detail: { error: "unsupported_language", message: `Unsupported target language: ${tgt || "empty"}` } },
+          { detail: { error: "unsupported_language", message: "Unsupported target language." } },
           400,
         );
       }
@@ -355,22 +435,43 @@ export default {
         });
       }
 
+      const chunks = splitIntoSafeChunks(q, MAX_CHUNK_CHARS);
+      if (chunks.length > MAX_CHUNKS) {
+        return jsonResponse(
+          {
+            detail: {
+              error: "text_too_long",
+              message: `Input splits into more than ${MAX_CHUNKS} safe chunks.`,
+            },
+          },
+          422,
+        );
+      }
+
       const startMs = Date.now();
       try {
-        const result = await env.AI.run(MODEL_ID, {
-          text: q,
-          source_lang: src,
-          target_lang: tgt,
-        });
-        const translatedText =
-          result && typeof result.translated_text === "string" ? result.translated_text : null;
-        if (translatedText === null) {
-          logEvent("error", "invalid_ai_output", { source: src, target: tgt });
-          return jsonResponse({ detail: { error: "translation_invalid_output" } }, 502);
-        }
+        const translatedParts = await runWithTimeout(
+          Promise.all(
+            chunks.map(async (chunk) => {
+              const res = await env.AI.run(MODEL_ID, {
+                text: chunk,
+                source_lang: src,
+                target_lang: tgt,
+              });
+              const part = res && typeof res.translated_text === "string" ? res.translated_text.trim() : "";
+              if (!part) {
+                throw new Error("translation_invalid_output");
+              }
+              return part;
+            }),
+          ),
+          INFER_TIMEOUT_MS,
+        );
+        const translatedText = translatedParts.join(" ");
         logEvent("info", "translate_ok", {
           source: src,
           target: tgt,
+          chunks: chunks.length,
           in_len: q.length,
           out_len: translatedText.length,
           latency_ms: Date.now() - startMs,
@@ -380,14 +481,29 @@ export default {
           source: src,
           target: tgt,
           model: MODEL_ID,
+          chunks: chunks.length,
           finish_reason: "stop",
         });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const isQuota = /quota|limit|429|neuron|allocation/i.test(msg);
+        if (err instanceof Error && err.name === "TimeoutError") {
+          logEvent("warn", "translate_timeout", {
+            source: src,
+            target: tgt,
+            chunks: chunks.length,
+            in_len: q.length,
+            latency_ms: Date.now() - startMs,
+          });
+          return jsonResponse({ detail: { error: "translation_timeout" } }, 504);
+        }
+        if (err instanceof Error && err.message === "translation_invalid_output") {
+          logEvent("error", "invalid_ai_output", { source: src, target: tgt, chunks: chunks.length });
+          return jsonResponse({ detail: { error: "translation_invalid_output" } }, 502);
+        }
+        const isQuota = isQuotaOrCapacityError(err);
         logEvent("error", isQuota ? "translate_quota_exceeded" : "translate_failed", {
           source: src,
           target: tgt,
+          chunks: chunks.length,
           in_len: q.length,
           latency_ms: Date.now() - startMs,
           err_name: err instanceof Error ? err.name : "Error",
@@ -397,7 +513,7 @@ export default {
             detail: {
               error: isQuota ? "translation_quota_exceeded" : "translation_inference_failed",
               message: isQuota
-                ? "Daily free Workers AI quota reached; resets at 00:00 UTC."
+                ? "Daily free Workers AI quota or capacity limit reached."
                 : "Upstream translation inference failed.",
             },
           },
