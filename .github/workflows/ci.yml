@@ -237,7 +237,7 @@ jobs:
           curl -sf http://127.0.0.1:8000/ready | grep -q '"migrations":"ok"'
           curl -sf http://127.0.0.1:8000/ready | grep -q '"redis":"ok"'
           echo "Checking /v1/engine/status..."
-          curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"app_version":"2.3.0"'
+          curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"app_version":"2.4.0"'
           curl -sf http://127.0.0.1:8000/v1/engine/status | grep -q '"model_version":"2.3.0-ml"'
           echo "Checking web /health..."
           curl -sf http://127.0.0.1:3000/health | grep -q '"status":"ok"'
