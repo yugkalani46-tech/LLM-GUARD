@@ -3,3 +3,5 @@
 3562e4f660a9ac2ceedc66fc3ff69011e4f0805e:.github/workflows/ci.yml:generic-api-key:197
 3562e4f660a9ac2ceedc66fc3ff69011e4f0805e:apps/api/tests/test_audit_remediation.py:generic-api-key:252
 3562e4f660a9ac2ceedc66fc3ff69011e4f0805e:apps/api/tests/test_audit_remediation.py:generic-api-key:254
+# Fake synthetic literal in unit test already replaced with "x" * 24 in HEAD.
+3d2d26242061ad2590f7d7872e25abc8b562876a:apps/api/tests/test_universal_translation.py:generic-api-key:444

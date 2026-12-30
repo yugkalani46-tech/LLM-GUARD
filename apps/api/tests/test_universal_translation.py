@@ -441,7 +441,7 @@ def test_readiness_probe_skips_external_translation(monkeypatch):
 
     monkeypatch.setenv("TRANSLATION_PROVIDER", "m2m100")
     monkeypatch.setenv("TRANSLATION_API_URL", "https://example-translator.invalid")
-    monkeypatch.setenv("TRANSLATION_API_KEY", "test-secret-key-0123456789")
+    monkeypatch.setenv("TRANSLATION_API_KEY", "x" * 24)
     monkeypatch.setenv("TRANSLATION_FAILURE_MODE", "review")
     get_settings.cache_clear()
     try:
