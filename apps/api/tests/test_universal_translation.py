@@ -433,3 +433,21 @@ def test_pr7_multilingual_override_word_boundary_regressions():
         hits = run_detectors(normalize_input(text))
         assert not hits, f"Unexpected false positive for {text}: {[h.rule_id for h in hits]}"
 
+
+def test_readiness_probe_skips_external_translation(monkeypatch):
+    """GET /ready must stay local-only and never burn quota or 503 when a translator is configured."""
+    from core.config import get_settings
+    from engine.evaluator import inspect_text
+
+    monkeypatch.setenv("TRANSLATION_PROVIDER", "m2m100")
+    monkeypatch.setenv("TRANSLATION_API_URL", "https://example-translator.invalid")
+    monkeypatch.setenv("TRANSLATION_API_KEY", "test-secret-key-0123456789")
+    monkeypatch.setenv("TRANSLATION_FAILURE_MODE", "review")
+    get_settings.cache_clear()
+    try:
+        probe = inspect_text("hello", enable_translation=False)
+        assert probe.decision == "ALLOW"
+        assert probe.translation_status == "not_needed"
+    finally:
+        get_settings.cache_clear()
+

@@ -133,7 +133,8 @@ def ready():
     redis_ok, redis_status = check_redis_health()
 
     try:
-        probe = inspect_text("hello")
+        # Local-only self-check: never make outbound translation calls or burn API quota on /ready probes.
+        probe = inspect_text("hello", enable_translation=False)
         engine_ok = probe.decision == "ALLOW"
     except Exception:
         engine_ok = False
