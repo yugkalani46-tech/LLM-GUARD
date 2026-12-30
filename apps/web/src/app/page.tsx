@@ -34,8 +34,8 @@ export default function LandingPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-10 pb-12">
       {/* Hero */}
-      <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-6 sm:p-10">
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-400 mb-4">
+      <section className="lg-fade-in rounded-lg border border-[#1F2630] bg-[#10141A] p-6 sm:p-10">
+        <div className="lg-glow-pulse inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-400 mb-4">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
           <span>ZERO-TRUST LLM FIREWALL & RED-TEAM BENCHMARK</span>
         </div>
@@ -50,14 +50,14 @@ export default function LandingPage() {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
             href="/playground"
-            className="inline-flex items-center gap-2 rounded-md bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+            className="lg-btn-hover group inline-flex items-center gap-2 rounded-md bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
           >
             <span>Start Security Scan</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
           </Link>
           <Link
             href="/benchmark"
-            className="inline-flex items-center gap-2 rounded-md border border-[#2D3748] bg-[#161B22] px-4 py-2.5 text-sm font-medium text-slate-200 hover:border-slate-500 hover:text-white transition-colors"
+            className="lg-btn-hover inline-flex items-center gap-2 rounded-md border border-[#2D3748] bg-[#161B22] px-4 py-2.5 text-sm font-medium text-slate-200 hover:border-emerald-500/40 hover:text-white"
           >
             <Target className="h-4 w-4 text-emerald-400" aria-hidden="true" />
             <span>Explore Benchmark</span>
@@ -84,25 +84,25 @@ export default function LandingPage() {
             <span>Deterministic Policy Actions</span>
           </h2>
           <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded border border-red-500/25 bg-red-500/5 p-2.5">
+            <div className="lg-card-hover rounded border border-red-500/25 bg-red-500/5 p-2.5">
               <div className="flex items-center gap-1.5 font-semibold text-red-400">
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" /> BLOCK
               </div>
               <div className="mt-1 text-slate-400">Refusal returned. LLM is never called.</div>
             </div>
-            <div className="rounded border border-violet-500/25 bg-violet-500/5 p-2.5">
+            <div className="lg-card-hover rounded border border-violet-500/25 bg-violet-500/5 p-2.5">
               <div className="flex items-center gap-1.5 font-semibold text-violet-300">
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" /> REVIEW
               </div>
               <div className="mt-1 text-slate-400">Held in analyst queue (HTTP 202).</div>
             </div>
-            <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2.5">
+            <div className="lg-card-hover rounded border border-amber-500/25 bg-amber-500/5 p-2.5">
               <div className="flex items-center gap-1.5 font-semibold text-amber-300">
                 <Filter className="h-3.5 w-3.5" aria-hidden="true" /> SANITIZE
               </div>
               <div className="mt-1 text-slate-400">Redacts PII/secrets & reinspects.</div>
             </div>
-            <div className="rounded border border-emerald-500/25 bg-emerald-500/5 p-2.5">
+            <div className="lg-card-hover rounded border border-emerald-500/25 bg-emerald-500/5 p-2.5">
               <div className="flex items-center gap-1.5 font-semibold text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> ALLOW
               </div>
@@ -119,7 +119,7 @@ export default function LandingPage() {
           {PIPELINE_STEPS.map((step) => (
             <div
               key={step}
-              className="rounded border border-[#2D3748] bg-[#090B0E] px-3 py-2.5 text-xs font-mono text-slate-300"
+              className="lg-card-hover rounded border border-[#2D3748] bg-[#090B0E] px-3 py-2.5 text-xs font-mono text-slate-300"
             >
               {step}
             </div>
@@ -132,7 +132,7 @@ export default function LandingPage() {
         <h2 className="text-base font-semibold text-slate-100 mb-3">Core Capabilities</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {CAPABILITIES.map((c) => (
-            <div key={c.title} className="rounded-lg border border-[#1F2630] bg-[#10141A] p-4">
+            <div key={c.title} className="lg-card-hover rounded-lg border border-[#1F2630] bg-[#10141A] p-4">
               <h3 className="text-sm font-semibold text-slate-100">{c.title}</h3>
               <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">{c.desc}</p>
             </div>

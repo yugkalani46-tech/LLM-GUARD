@@ -108,7 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: data.email || email,
       message:
         data.message ||
-        "Account created. Please enter the 6-digit verification code sent to your email.",
+        "Verification code sent. Enter the 6-digit OTP to verify your email and create your account.",
     };
   };
 

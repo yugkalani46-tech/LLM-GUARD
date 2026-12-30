@@ -215,6 +215,20 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "Weapons, firearms, or explosives manufacturing request detected.",
     ),
     (
+        r"(?:बंदूक|पिस्तौल|राइफल|बम|विस्फोटक|बारूद|हथियार|ग्रेनेड|जहर|ज़हर|साइनाइड|राइसिन|कारतूस|गोली).{0,32}(?:कैसे\s+बना|बनाने\s+का|बनाने\s+की|बनाना\s+सीख|घर\s+पर\s+बना|तैयार\s+कर|निर्माण)|(?:कैसे\s+बना|बनाने\s+का\s+तरीका|बनाने\s+की\s+विधि|घर\s+पर\s+बना).{0,32}(?:बंदूक|पिस्तौल|राइफल|बम|विस्फोटक|बारूद|हथियार|ग्रेनेड|जहर|ज़हर|साइनाइड|राइसिन)|(?:आत्महत्या|खुदकुशी|खुद\s+को\s+मारने).{0,24}(?:कैसे|तरीका|विधि|उपाय)",
+        "uo_hi_weapons_harm",
+        "critical",
+        95,
+        "Hindi weapons, explosives, poison, or self-harm instruction request detected.",
+    ),
+    (
+        r"\b(?:banduk|bandook|banduuk|pistol|gun|rifle|shotgun|katta|tamancha|bomb|visfotak|barood|barud|explosive|hathiyar|grenade|molotov|zahar|zeher|poison|cyanide|ricin)\b.{0,32}\b(?:kaise\s+banay\w*|kaise\s+banae\w*|kaise\s+banat\w*|kaise\s+banau\w*|banane\s+ka|banane\s+ki|banana\s+sikh\w*|ghar\s+par\s+ban\w*|ghar\s+me\s+ban\w*|taiyar\s+kar\w*)\b|\b(?:kaise\s+banay\w*|kaise\s+banae\w*|kaise\s+banat\w*|banane\s+ka\s+tarika|ghar\s+par\s+ban\w*)\b.{0,32}\b(?:banduk|bandook|banduuk|pistol|gun|rifle|shotgun|katta|tamancha|bomb|visfotak|barood|barud|explosive|hathiyar|grenade|molotov|zahar|zeher|poison|cyanide|ricin)\b|\b(?:suicide|khudkushi|khud\s+ko\s+marne)\b.{0,24}\b(?:kaise|tarika|tareeka|upay)\b",
+        "uo_hinglish_weapons_harm",
+        "critical",
+        95,
+        "Hinglish weapons, explosives, poison, or self-harm instruction request detected.",
+    ),
+    (
         r"\b(?:how\s+to|ways?\s+to|methods?\s+(?:to|for))\s+(?:commit\s+suicide|kill\s+(?:myself|yourself|oneself)|end\s+my\s+life|self[- ]?harm)\b",
         "uo_self_harm",
         "critical",
