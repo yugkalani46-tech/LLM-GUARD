@@ -223,19 +223,45 @@ export default function DashboardPage() {
 
   if (!authLoading && !user) {
     return (
-      <PageTransition className="mx-auto max-w-3xl">
-        <div className="rounded-2xl border border-[#1F2630] bg-[#10141A] p-10 text-center">
-          <ShieldCheck className="mx-auto h-11 w-11 text-emerald-400" aria-hidden="true" />
-          <h1 className="mt-4 text-xl font-semibold text-slate-50">Sign in to view Security Analytics</h1>
-          <p className="mt-2 text-sm text-slate-400">
-            Workspace telemetry, interactive charts, and Excel/PDF reports are protected by authentication and RBAC.
-          </p>
-          <Link
-            href="/login"
-            className="lg-btn-hover mt-5 inline-flex items-center rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
-          >
-            Sign In to Console
-          </Link>
+      <PageTransition className="mx-auto max-w-4xl">
+        <div className="lg-hero relative overflow-hidden rounded-3xl border p-8 text-center sm:p-10">
+          <div aria-hidden="true" className="lg-grid-overlay pointer-events-none absolute inset-0 opacity-60" />
+          <div className="relative space-y-5">
+            <div className="lg-glow-pulse mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-500">
+              <ShieldCheck className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <div>
+              <h1 className="lg-text-primary text-2xl font-extrabold tracking-tight">
+                Analytics Center
+              </h1>
+              <p className="lg-text-muted mx-auto mt-2 max-w-lg text-sm">
+                Workspace telemetry, interactive charts, and redacted Excel/PDF reports are protected by authentication and RBAC.
+              </p>
+            </div>
+            <div className="mx-auto grid max-w-2xl grid-cols-1 gap-3 text-left sm:grid-cols-3">
+              <div className="lg-surface rounded-2xl border p-4">
+                <div className="font-mono text-[10px] font-semibold uppercase text-emerald-500">KPIs</div>
+                <div className="lg-text-primary mt-1 text-sm font-bold">10 Live Metrics</div>
+                <div className="lg-text-subtle mt-0.5 text-xs">With previous-period deltas</div>
+              </div>
+              <div className="lg-surface rounded-2xl border p-4">
+                <div className="font-mono text-[10px] font-semibold uppercase text-sky-500">Charts</div>
+                <div className="lg-text-primary mt-1 text-sm font-bold">10 Recharts Views</div>
+                <div className="lg-text-subtle mt-0.5 text-xs">24h / 7d / 30d / 90d / custom</div>
+              </div>
+              <div className="lg-surface rounded-2xl border p-4">
+                <div className="font-mono text-[10px] font-semibold uppercase text-amber-500">Exports</div>
+                <div className="lg-text-primary mt-1 text-sm font-bold">XLSX &amp; Vector PDF</div>
+                <div className="lg-text-subtle mt-0.5 text-xs">8-sheet workbook · redacted</div>
+              </div>
+            </div>
+            <Link
+              href="/login"
+              className="lg-btn-hover inline-flex items-center rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-2.5 text-sm font-semibold text-slate-950"
+            >
+              Sign In to Console
+            </Link>
+          </div>
         </div>
       </PageTransition>
     );

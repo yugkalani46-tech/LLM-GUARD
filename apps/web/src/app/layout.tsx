@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthContext";
 import { AppShell } from "@/components/AppShell";
@@ -17,9 +17,11 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Reading request headers binds dynamic SSR rendering to the per-request CSP nonce header
   await headers();
+  const cookieStore = await cookies();
+  const theme = cookieStore.get("lg_theme")?.value === "light" ? "light" : "dark";
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#090B0E] text-slate-100 antialiased">
+    <html lang="en" className={theme} data-theme={theme}>
+      <body className="min-h-screen antialiased">
         <MotionProvider>
           <AuthProvider>
             <AppShell>{children}</AppShell>
