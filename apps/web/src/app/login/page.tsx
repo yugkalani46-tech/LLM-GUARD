@@ -70,6 +70,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [successBanner, setSuccessBanner] = useState<{ title: string; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
 
@@ -91,6 +92,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    setSuccessBanner(null);
     setSubmitting(true);
     try {
       if (mode === "login") {
@@ -109,7 +111,11 @@ export default function LoginPage() {
       } else if (mode === "verify_otp") {
         const msg = await verifyEmail(email.trim(), otpCode.trim());
         setOtpCode("");
-        setNotice(msg);
+        setPassword("");
+        setSuccessBanner({
+          title: "Account created successfully!",
+          message: msg || "Your email has been verified and your workspace is ready. Sign in below to continue.",
+        });
         setMode("login");
       } else if (mode === "forgot") {
         if (!forgotOtpSent) {
@@ -123,7 +129,10 @@ export default function LoginPage() {
           setForgotOtpSent(false);
           setOtpCode("");
           setPassword("");
-          setNotice("Password reset successful. Sign in with your new password.");
+          setSuccessBanner({
+            title: "Password recovered successfully!",
+            message: "Your password has been updated and old sessions were revoked. Sign in below with your new password.",
+          });
           setMode("login");
         }
       }
@@ -164,7 +173,7 @@ export default function LoginPage() {
         className="pointer-events-none absolute inset-0 -z-10 opacity-30 lg-auth-backdrop"
       />
 
-      <div className="grid w-full overflow-hidden rounded-2xl border border-[#1F2630] bg-[#0D1015]/95 shadow-2xl shadow-black/50 backdrop-blur-md lg:grid-cols-12">
+      <div className="lg-fade-in grid w-full overflow-hidden rounded-2xl border border-[#1F2630] bg-[#0D1015]/95 shadow-2xl shadow-black/50 backdrop-blur-md lg:grid-cols-12">
         {/* Left panel */}
         <section className="relative flex flex-col justify-between border-b border-[#1F2630] bg-gradient-to-br from-[#0D1412] via-[#0A0E12] to-[#090B0E] p-8 lg:col-span-6 lg:border-b-0 lg:border-r lg:p-10">
           <div className="space-y-6">
@@ -178,7 +187,7 @@ export default function LoginPage() {
 
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 shadow-inner">
+                <div className="lg-glow-pulse flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 shadow-inner">
                   <ShieldCheck className="h-6 w-6" aria-hidden="true" />
                 </div>
                 <div>
@@ -199,19 +208,19 @@ export default function LoginPage() {
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
+              <div className="lg-card-hover rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
                 <div className="text-[11px] font-mono uppercase text-slate-400">CV ROC-AUC</div>
                 <div className="mt-1 text-lg font-semibold font-mono text-emerald-400">
                   {mlMetrics?.cv_binary_auc ? mlMetrics.cv_binary_auc.toFixed(3) : "0.955"}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
+              <div className="lg-card-hover rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
                 <div className="text-[11px] font-mono uppercase text-slate-400">Threat Recall</div>
                 <div className="mt-1 text-lg font-semibold font-mono text-emerald-400">
                   {mlMetrics?.cv_recall ? `${(mlMetrics.cv_recall * 100).toFixed(1)}%` : "93.5%"}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
+              <div className="lg-card-hover rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
                 <div className="text-[11px] font-mono uppercase text-slate-400">Layers</div>
                 <div className="mt-1 text-lg font-semibold font-mono text-slate-100">
                   {engineStatus?.layers?.length || 7}
@@ -332,10 +341,32 @@ export default function LoginPage() {
               </div>
             )}
 
+            {successBanner && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="lg-pop-in flex items-start gap-3 rounded-xl border border-emerald-400/50 bg-emerald-500/15 p-4 text-xs text-emerald-100 shadow-lg shadow-emerald-950/40"
+              >
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-hidden="true" />
+                <div className="flex-1 space-y-0.5">
+                  <div className="text-sm font-semibold text-emerald-200">{successBanner.title}</div>
+                  <div className="leading-relaxed text-emerald-100/90">{successBanner.message}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSuccessBanner(null)}
+                  aria-label="Dismiss success message"
+                  className="rounded px-1.5 py-0.5 text-emerald-200/80 transition-colors hover:bg-emerald-500/20 hover:text-white cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
             {notice && (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200"
+                className="lg-pop-in flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200"
               >
                 <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
                 <span>{notice}</span>
@@ -464,7 +495,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-[#0D1015] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                className="lg-btn-hover flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-[#0D1015] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
               >
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
                 <span>

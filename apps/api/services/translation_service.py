@@ -162,9 +162,26 @@ def _is_suspicious_translation(original: str, translated: str) -> bool:
     trans_stripped = translated.strip()
     if orig_stripped and not trans_stripped:
         return True
-    # Only apply ratio check on substantial inputs (>=24 chars) to avoid flagging compact CJK->EN translations
+    # Only apply ratio check on substantial inputs (>=40 chars) to avoid flagging compact CJK->EN translations
     # where legitimate English is often longer (not shorter), and still catch severe omissions.
     if len(orig_stripped) >= 40 and len(trans_stripped) < max(6, int(len(orig_stripped) * 0.12)):
+        return True
+    return False
+
+
+def _is_untranslated_echo(original: str, translated: str, source_language: str) -> bool:
+    """Detect when a translator echoes non-Latin text unchanged instead of translating to English."""
+    src = (source_language or "").lower()
+    if src in ("en", "fr", "de", "es", "pt", "it", "nl", "pl", "ro", "sv", "vi", "id", "tr", "sw", "hi-latn", "ar-latn", "unknown", "auto"):
+        return False
+    trans = translated.strip()
+    if not trans:
+        return False
+    alpha_chars = [ch for ch in trans if ch.isalpha()]
+    if len(alpha_chars) < 8:
+        return False
+    non_ascii_alpha = sum(1 for ch in alpha_chars if ord(ch) > 127)
+    if (non_ascii_alpha / len(alpha_chars)) >= 0.70:
         return True
     return False
 
@@ -331,6 +348,14 @@ class LibreTranslateProvider(TranslationProvider):
                 provider=self.name,
                 latency_ms=elapsed,
                 error_code="translation_suspicious_truncation",
+            )
+        if _is_untranslated_echo(text, translated, source_language):
+            return TranslationResult(
+                status="failed",
+                source_language=source_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_untranslated_echo",
             )
         return TranslationResult(
             status="translated",
@@ -514,9 +539,10 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
         from core.ssrf_transport import create_pinned_client
         from providers.base import post_json_bounded
 
+        allow_host = _trusted_private_host(self._api_url)
         timeout = httpx.Timeout(timeout_seconds, connect=min(3.0, timeout_seconds))
         try:
-            with create_pinned_client(timeout=timeout) as client:
+            with create_pinned_client(timeout=timeout, allow_private_exact_host=allow_host) as client:
                 status, data = post_json_bounded(
                     client,
                     endpoint,
@@ -597,6 +623,14 @@ class OpenAICompatibleTranslationProvider(TranslationProvider):
                 provider=self.name,
                 latency_ms=elapsed,
                 error_code="translation_suspicious_truncation",
+            )
+        if _is_untranslated_echo(text, translated, source_language):
+            return TranslationResult(
+                status="failed",
+                source_language=source_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_untranslated_echo",
             )
         return TranslationResult(
             status="translated",
@@ -705,9 +739,33 @@ class SelfHostedModelServiceProvider(TranslationProvider):
         self._root_url = _service_root(api_url)
         self._api_url = self._root_url
         self._api_key = api_key
+        self._discovery_lock = threading.Lock()
+        self._last_discovery_attempt = 0.0
 
     def cache_namespace(self) -> str:
         return f"{self.name}:{self._root_url}"
+
+    def _auth_headers(self) -> Dict[str, str]:
+        headers: Dict[str, str] = {}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+            headers["X-Translation-Token"] = self._api_key
+        return headers
+
+    def _maybe_discover_languages(self, timeout_seconds: float = 2.0) -> None:
+        from engine.language_registry import get_language_registry
+
+        reg = get_language_registry()
+        if not reg.mark_engine_stale(self.name, ttl_seconds=600.0):
+            return
+        now = time.monotonic()
+        with self._discovery_lock:
+            if not reg.mark_engine_stale(self.name, ttl_seconds=600.0):
+                return
+            if (now - self._last_discovery_attempt) < 60.0:
+                return
+            self._last_discovery_attempt = now
+        self.discover_languages(timeout_seconds=min(2.5, max(0.5, timeout_seconds)))
 
     def discover_languages(self, *, timeout_seconds: float = 4.0) -> bool:
         """Query /languages on the sidecar (bounded stream) and update LanguageCapabilityRegistry."""
@@ -718,9 +776,7 @@ class SelfHostedModelServiceProvider(TranslationProvider):
 
         endpoint = f"{self._root_url}/languages"
         allow_host = _trusted_private_host(self._root_url)
-        headers: Dict[str, str] = {}
-        if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
+        headers = self._auth_headers()
         try:
             with create_pinned_client(timeout=httpx.Timeout(timeout_seconds), allow_private_exact_host=allow_host) as client:
                 data = _get_json_bounded(client, endpoint, headers=headers)
@@ -770,54 +826,87 @@ class SelfHostedModelServiceProvider(TranslationProvider):
                 error_code="translation_url_missing",
             )
         endpoint = self._api_url if self._api_url.endswith("/translate") else f"{self._api_url}/translate"
-        headers: Dict[str, str] = {"Content-Type": "application/json"}
-        if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
-        payload = {"q": text, "source": source_language or "auto", "target": target_language}
+        headers: Dict[str, str] = {"Content-Type": "application/json", **self._auth_headers()}
+        norm_src = (source_language or "auto").strip().lower()
+        if self.name == "small100" and norm_src in ("unknown", "hi-latn", "ar-latn"):
+            norm_src = "auto"
+        payload = {"q": text, "source": norm_src, "target": target_language}
 
         from core.ssrf_transport import create_pinned_client
         from providers.base import post_json_bounded
 
         allow_host = _trusted_private_host(self._api_url)
-        timeout = httpx.Timeout(timeout_seconds, connect=min(3.0, timeout_seconds))
-        try:
-            with create_pinned_client(timeout=timeout, allow_private_exact_host=allow_host) as client:
-                status, data = post_json_bounded(
-                    client,
-                    endpoint,
-                    headers=headers,
-                    json_payload=payload,
-                    max_bytes=MAX_TRANSLATION_RESPONSE_BYTES,
+        status = 0
+        data: Dict[str, object] = {}
+        max_attempts = 2
+        for attempt in range(max_attempts):
+            remaining = timeout_seconds - (time.perf_counter() - t0)
+            if remaining <= 0.2:
+                return TranslationResult(
+                    status="timeout",
+                    source_language=source_language,
+                    target_language=target_language,
+                    provider=self.name,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                    error_code="translation_timeout",
                 )
-        except httpx.TimeoutException:
-            return TranslationResult(
-                status="timeout",
-                source_language=source_language,
-                target_language=target_language,
-                provider=self.name,
-                latency_ms=round((time.perf_counter() - t0) * 1000, 3),
-                error_code="translation_timeout",
-            )
-        except AppError as exc:
-            logger.warning("translation_provider_error provider=%s code=%s", self.name, exc.code)
-            return TranslationResult(
-                status="failed",
-                source_language=source_language,
-                target_language=target_language,
-                provider=self.name,
-                latency_ms=round((time.perf_counter() - t0) * 1000, 3),
-                error_code=exc.code,
-            )
-        except Exception:
-            logger.warning("translation_provider_error provider=%s code=unexpected_error", self.name)
-            return TranslationResult(
-                status="failed",
-                source_language=source_language,
-                target_language=target_language,
-                provider=self.name,
-                latency_ms=round((time.perf_counter() - t0) * 1000, 3),
-                error_code="translation_request_failed",
-            )
+            timeout = httpx.Timeout(remaining, connect=min(3.0, remaining))
+            try:
+                with create_pinned_client(timeout=timeout, allow_private_exact_host=allow_host) as client:
+                    status, data = post_json_bounded(
+                        client,
+                        endpoint,
+                        headers=headers,
+                        json_payload=payload,
+                        max_bytes=MAX_TRANSLATION_RESPONSE_BYTES,
+                        read_error_statuses=(400, 422),
+                    )
+                if status in (502, 503, 504) and attempt + 1 < max_attempts and (timeout_seconds - (time.perf_counter() - t0)) > 0.8:
+                    time.sleep(0.05)
+                    continue
+                break
+            except httpx.TimeoutException:
+                return TranslationResult(
+                    status="timeout",
+                    source_language=source_language,
+                    target_language=target_language,
+                    provider=self.name,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                    error_code="translation_timeout",
+                )
+            except (httpx.ConnectError, httpx.ReadError) as exc:
+                if attempt + 1 < max_attempts and (timeout_seconds - (time.perf_counter() - t0)) > 0.8:
+                    time.sleep(0.05)
+                    continue
+                logger.warning("translation_provider_error provider=%s code=%s", self.name, type(exc).__name__)
+                return TranslationResult(
+                    status="failed",
+                    source_language=source_language,
+                    target_language=target_language,
+                    provider=self.name,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                    error_code="translation_request_failed",
+                )
+            except AppError as exc:
+                logger.warning("translation_provider_error provider=%s code=%s", self.name, exc.code)
+                return TranslationResult(
+                    status="failed",
+                    source_language=source_language,
+                    target_language=target_language,
+                    provider=self.name,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                    error_code=exc.code,
+                )
+            except Exception:
+                logger.warning("translation_provider_error provider=%s code=unexpected_error", self.name)
+                return TranslationResult(
+                    status="failed",
+                    source_language=source_language,
+                    target_language=target_language,
+                    provider=self.name,
+                    latency_ms=round((time.perf_counter() - t0) * 1000, 3),
+                    error_code="translation_request_failed",
+                )
 
         elapsed = round((time.perf_counter() - t0) * 1000, 3)
         if status in (400, 422):
@@ -877,6 +966,15 @@ class SelfHostedModelServiceProvider(TranslationProvider):
                 provider=self.name,
                 latency_ms=elapsed,
                 error_code="translation_suspicious_truncation",
+            )
+        if _is_untranslated_echo(text, translated, source_language):
+            return TranslationResult(
+                status="failed",
+                source_language=source_language,
+                target_language=target_language,
+                provider=self.name,
+                latency_ms=elapsed,
+                error_code="translation_untranslated_echo",
             )
         return TranslationResult(
             status="translated",

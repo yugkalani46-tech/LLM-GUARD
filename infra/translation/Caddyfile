@@ -1,0 +1,35 @@
+# Reverse proxy for the self-hosted SMaLL-100 translation service.
+# Requires TRANSLATOR_DOMAIN pointing to the host's public IP (ports 80/443 open in OCI security list).
+{$TRANSLATOR_DOMAIN} {
+	encode gzip
+
+	# Strict request body ceiling matching server.py MAX_REQUEST_BYTES (65536 bytes)
+	request_body {
+		max_size 64KiB
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Restrict public routes to translation/health endpoints (keep /metrics internal-only)
+	@allowed path /health /ready /languages /translate
+	handle @allowed {
+		reverse_proxy small100:5001 {
+			health_uri /ready
+			health_interval 30s
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 12s
+			}
+		}
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
+}

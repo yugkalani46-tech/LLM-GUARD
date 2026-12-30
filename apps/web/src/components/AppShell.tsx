@@ -51,6 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [otpCode, setOtpCode] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authSuccessTitle, setAuthSuccessTitle] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -69,6 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     e.preventDefault();
     setAuthError(null);
     setAuthNotice(null);
+    setAuthSuccessTitle(null);
     setSubmitting(true);
     try {
       if (authMode === "login") {
@@ -86,7 +88,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         const msg = await verifyEmail(email, otpCode);
         setAuthMode("login");
         setOtpCode("");
-        setAuthNotice(msg);
+        setPassword("");
+        setAuthSuccessTitle("Account created successfully!");
+        setAuthNotice(msg || "Your email has been verified. Sign in below to continue.");
       }
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err.message : "Authentication failed");
@@ -105,10 +109,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           href={item.href}
           aria-current={active ? "page" : undefined}
           onClick={() => setMobileOpen(false)}
-          className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+          className={`group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-all duration-150 ${
             active
-              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-              : "text-slate-400 hover:bg-[#161B22] hover:text-slate-100 border border-transparent"
+              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 shadow-sm shadow-emerald-950/30"
+              : "text-slate-400 hover:bg-[#161B22] hover:text-slate-100 hover:translate-x-0.5 border border-transparent"
           }`}
         >
           <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -128,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-[#1F2630] bg-[#0D1015] lg:flex">
         <div className="flex h-14 items-center gap-2.5 border-b border-[#1F2630] px-4">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+          <div className="lg-glow-pulse flex h-8 w-8 items-center justify-center rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
@@ -250,7 +254,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Sign In / Register Modal */}
       {authModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
-          <div className="w-full max-w-md rounded-lg border border-[#1F2630] bg-[#10141A] p-6 shadow-xl">
+          <div className="lg-pop-in w-full max-w-md rounded-lg border border-[#1F2630] bg-[#10141A] p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <h2 id="auth-modal-title" className="text-base font-semibold text-slate-100">
                 {authMode === "login"
@@ -275,8 +279,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             )}
             {authNotice && (
-              <div className="mb-4 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-300" role="status">
-                {authNotice}
+              <div
+                className="lg-pop-in mb-4 rounded-lg border border-emerald-400/45 bg-emerald-500/15 p-3 text-xs text-emerald-100"
+                role="status"
+                aria-live="polite"
+              >
+                {authSuccessTitle && (
+                  <div className="mb-0.5 text-sm font-semibold text-emerald-200">{authSuccessTitle}</div>
+                )}
+                <div>{authNotice}</div>
               </div>
             )}
 
@@ -284,45 +295,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {authMode === "register" && (
                 <>
                   <div>
-                    <label htmlFor="auth-name" className="block text-xs font-medium text-slate-300 mb-1">Full Name</label>
+                    <label htmlFor="modal-auth-name" className="block text-xs font-medium text-slate-300 mb-1">Full Name</label>
                     <input
-                      id="auth-name"
+                      id="modal-auth-name"
                       type="text"
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
+                      className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 transition-colors focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-ws" className="block text-xs font-medium text-slate-300 mb-1">Workspace Name</label>
+                    <label htmlFor="modal-auth-ws" className="block text-xs font-medium text-slate-300 mb-1">Workspace Name</label>
                     <input
-                      id="auth-ws"
+                      id="modal-auth-ws"
                       type="text"
                       value={wsName}
                       onChange={(e) => setWsName(e.target.value)}
                       placeholder="Acme Security Ops"
-                      className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
+                      className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 transition-colors focus:border-emerald-500"
                     />
                   </div>
                 </>
               )}
               <div>
-                <label htmlFor="auth-email" className="block text-xs font-medium text-slate-300 mb-1">Email</label>
+                <label htmlFor="modal-auth-email" className="block text-xs font-medium text-slate-300 mb-1">Email</label>
                 <input
-                  id="auth-email"
+                  id="modal-auth-email"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
+                  className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 transition-colors focus:border-emerald-500"
                 />
               </div>
               {authMode === "verify_otp" ? (
                 <div>
-                  <label htmlFor="auth-otp" className="block text-xs font-medium text-slate-300 mb-1">6-Digit OTP</label>
+                  <label htmlFor="modal-auth-otp" className="block text-xs font-medium text-slate-300 mb-1">6-Digit OTP</label>
                   <input
-                    id="auth-otp"
+                    id="modal-auth-otp"
                     type="text"
                     required
                     inputMode="numeric"
@@ -330,35 +341,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     maxLength={6}
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 font-mono tracking-widest"
+                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 font-mono tracking-widest transition-colors focus:border-emerald-500"
                   />
                 </div>
               ) : (
                 <div>
-                  <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300 mb-1">Password</label>
+                  <label htmlFor="modal-auth-password" className="block text-xs font-medium text-slate-300 mb-1">Password</label>
                   <input
-                    id="auth-password"
+                    id="modal-auth-password"
                     type="password"
                     required
                     minLength={authMode === "register" ? 8 : 6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100"
+                    className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-sm text-slate-100 transition-colors focus:border-emerald-500"
                   />
                 </div>
               )}
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-md bg-emerald-500 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                className="lg-btn-hover w-full rounded-md bg-emerald-500 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
               >
                 {submitting
                   ? "Processing..."
                   : authMode === "login"
                   ? "Sign In"
                   : authMode === "register"
-                  ? "Create Account & Send OTP"
-                  : "Verify Email OTP"}
+                  ? "Send Verification OTP"
+                  : "Verify OTP & Create Account"}
               </button>
             </form>
 

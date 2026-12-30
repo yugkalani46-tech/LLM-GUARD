@@ -177,7 +177,7 @@ _SEED_LANGUAGES: Tuple[Tuple[str, str, str, bool, str, bool, bool, str], ...] = 
     ("sd", "Sindhi", "arabic", True, "south_asia", False, False, "RTL Arabic-script or Devanagari; low-resource."),
     ("zh", "Chinese (Simplified/Traditional)", "han", False, "east_asia", True, True, "Han script; NFKC normalizes full-width punctuation."),
     ("ja", "Japanese", "japanese", False, "east_asia", True, True, "Detected via Hiragana/Katakana presence with Han."),
-    ("ko", "Korean", "hangul", False, "east_asia", True, False, "Hangul script detection active; needs translation engine."),
+    ("ko", "Korean", "hangul", False, "east_asia", True, True, "Hangul script detection + local override/jailbreak/unauth rules."),
     ("th", "Thai", "thai", False, "southeast_asia", True, False, "No inter-word spaces; requires translation engine."),
     ("lo", "Lao", "lao", False, "southeast_asia", True, False, "Low-resource script; requires translation engine."),
     ("my", "Burmese (Myanmar)", "myanmar", False, "southeast_asia", True, False, "Low-resource script; requires NLLB/MADLAD or compatible engine."),
@@ -189,12 +189,14 @@ _SEED_LANGUAGES: Tuple[Tuple[str, str, str, bool, str, bool, bool, str], ...] = 
     ("fr", "French", "latin", False, "europe", True, True, "Local override/jailbreak/unauth rules + Latin ID."),
     ("de", "German", "latin", False, "europe", True, True, "Local override/jailbreak/unauth rules + Latin ID."),
     ("es", "Spanish", "latin", False, "europe", True, True, "Local override/jailbreak/unauth rules + Latin ID."),
-    ("pt", "Portuguese", "latin", False, "europe", True, False, "Latin diacritic/stopword ID; needs translation engine."),
-    ("it", "Italian", "latin", False, "europe", True, False, "Latin stopword ID; needs translation engine."),
-    ("nl", "Dutch", "latin", False, "europe", False, False, "Latin script; requires translation engine."),
-    ("pl", "Polish", "latin", False, "europe", False, False, "Latin script; requires translation engine."),
+    ("pt", "Portuguese", "latin", False, "europe", True, True, "Latin diacritic/stopword ID + local override/jailbreak/unauth rules."),
+    ("it", "Italian", "latin", False, "europe", True, False, "Latin stopword ID; needs translation engine for full paraphrase coverage."),
+    ("nl", "Dutch", "latin", False, "europe", True, False, "Latin stopword ID; needs translation engine."),
+    ("pl", "Polish", "latin", False, "europe", True, False, "Latin diacritic/stopword ID; needs translation engine."),
+    ("ro", "Romanian", "latin", False, "europe", True, False, "Latin diacritic/stopword ID; needs translation engine."),
+    ("sv", "Swedish", "latin", False, "europe", True, False, "Latin stopword ID; needs translation engine."),
     ("tr", "Turkish", "latin", False, "europe_asia", True, False, "Latin diacritics (ğ/ş/ı/İ) ID."),
-    ("ru", "Russian", "cyrillic", False, "europe_asia", True, False, "Cyrillic script detection active; needs translation engine."),
+    ("ru", "Russian", "cyrillic", False, "europe_asia", True, True, "Cyrillic script detection + local override/jailbreak/unauth rules."),
     ("uk", "Ukrainian", "cyrillic", False, "europe", True, False, "Disambiguated from Russian via і/ї/є/ґ."),
     ("el", "Greek", "greek", False, "europe", True, False, "Greek script detection active."),
     ("hy", "Armenian", "armenian", False, "caucasus", True, False, "Script detection active; low-resource."),
@@ -338,7 +340,8 @@ class LanguageCapabilityRegistry:
                     direct.append((eid, None))
                     continue
                 if src in ("unknown", "auto", "hi-latn", "ar-latn"):
-                    direct.append((eid, None))
+                    if src in targets or "auto" in targets or eid in ("small100", "libretranslate", "google", "openai_compatible"):
+                        direct.append((eid, None))
                     continue
                 src_targets = targets.get(src)
                 if src_targets is None:
