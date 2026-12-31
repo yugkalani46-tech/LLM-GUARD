@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
+import "@fontsource-variable/sora";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthContext";
 import { AppShell } from "@/components/AppShell";
 import { MotionProvider } from "@/components/MotionPrimitives";
+import { ToastProvider } from "@/components/ui/Toast";
 import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: `LLM Guard v${APP_VERSION} — Security Firewall for LLM Applications`,
+  title: `LLM Guard v${APP_VERSION} — The Security Gate for LLM Applications`,
   description:
-    "Zero-trust input/output inspection, multilingual defense-in-depth, advanced analytics, and red-team benchmarking for LLM applications.",
+    "Every request passes through inspection layers and receives a verdict. Zero-trust input/output firewall, multilingual rules, auditing, and red-team benchmarks.",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -23,9 +27,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={theme} data-theme={theme}>
       <body className="min-h-screen antialiased">
         <MotionProvider>
-          <AuthProvider>
-            <AppShell>{children}</AppShell>
-          </AuthProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <AppShell>{children}</AppShell>
+            </AuthProvider>
+          </ToastProvider>
         </MotionProvider>
       </body>
     </html>

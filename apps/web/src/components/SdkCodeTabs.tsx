@@ -71,17 +71,17 @@ export function SdkCodeTabs() {
     try {
       await navigator.clipboard.writeText(current.code);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Ignore clipboard errors in restricted contexts
     }
   };
 
   return (
-    <div className="lg-code-block overflow-hidden rounded-2xl border shadow-2xl shadow-black/40">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/70 px-3 py-2.5">
+    <div className="lg-code-block w-full max-w-full overflow-hidden rounded-2xl border">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/25 px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="SDK integration examples">
-          <Terminal className="mx-1.5 h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+          <Terminal className="mx-1.5 h-3.5 w-3.5 text-[#9CC2FF]" aria-hidden="true" />
           {TABS.map((tab) => {
             const selected = tab.id === activeId;
             return (
@@ -94,10 +94,10 @@ export function SdkCodeTabs() {
                   setActiveId(tab.id);
                   setCopied(false);
                 }}
-                className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors cursor-pointer ${
                   selected
-                    ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
-                    : "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
+                    ? "border-[#5B8CFF]/50 bg-[#5B8CFF]/20 text-[#DCEBFF]"
+                    : "border-transparent text-slate-400 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 {tab.label}
@@ -109,12 +109,12 @@ export function SdkCodeTabs() {
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300 cursor-pointer"
+          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 font-mono text-[11px] text-slate-200 hover:border-[#5B8CFF]/60 hover:text-white cursor-pointer"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
-              <span className="text-emerald-300">Copied</span>
+              <Check className="h-3 w-3 lg-verdict-allow" aria-hidden="true" />
+              <span className="lg-verdict-allow">Copied</span>
             </>
           ) : (
             <>
@@ -125,7 +125,10 @@ export function SdkCodeTabs() {
         </button>
       </div>
 
-      <pre className="overflow-x-auto p-5 text-xs leading-relaxed sm:text-[13px]">
+      <pre
+        key={current.id}
+        className="lg-code-fade overflow-x-auto p-5 text-xs leading-relaxed text-[#E6EEFB] sm:text-[13px]"
+      >
         <code>{current.code}</code>
       </pre>
     </div>
