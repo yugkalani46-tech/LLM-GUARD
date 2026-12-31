@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -113,17 +114,17 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, filtered, activeIndex, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[90] flex items-start justify-center px-4 pt-[14vh]"
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"
     >
-      <div className="gate-overlay fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="gate-floating lg-pop-in relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border">
+      <div className="gate-overlay fixed inset-0 z-0" onClick={onClose} aria-hidden="true" />
+      <div className="gate-floating relative z-20 w-full max-w-lg overflow-hidden rounded-2xl border">
         <div className="flex items-center gap-3 border-b border-[var(--lg-border)] px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-[var(--lg-text-muted)]" aria-hidden="true" />
           <input
@@ -181,6 +182,7 @@ export function CommandPalette({
           )}
         </ul>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

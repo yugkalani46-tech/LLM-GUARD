@@ -7,7 +7,7 @@ LLM Guard is a modular-monolith security firewall and red-team benchmarking plat
 ## Architecture
 
 - **Modular Monolith** (no microservices):
-  - **Frontend ([`apps/web`](./apps/web/README.md))**: Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 — nonce-based CSP, HttpOnly cookie auth, same-origin `/v1/*` proxy.
+  - **Frontend ([`apps/web`](./apps/web/README.md))**: Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 — **"The Gate"** design system (`#050B14` dark / `#F5F8FC` light), self-hosted `@fontsource-variable` fonts (**Sora**, **Manrope**, **JetBrains Mono**), CSS 3D Gate inspection stack in the hero, `Ctrl+K` command palette, lazy-loaded Recharts analytics (`112 kB` `/` First Load JS, `114 kB` `/login`, `116 kB` `/playground`, `181 kB` `/dashboard`), nonce-based CSP (`style-src-attr 'none'`), HttpOnly cookie auth with single-flight refresh, and streaming-bounded `/v1/*` proxy.
   - **Backend ([`apps/api`](./apps/api/README.md))**: Python 3.13 + FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic.
   - **SDKs**: [`sdk/python`](./sdk/python) and [`sdk/typescript`](./sdk/typescript).
   - **Deployment**: Live on **Railway** (project `bountiful-fascination`, region `ams`, 4 private-networked services: `web`, `modest-wisdom`/`api.railway.internal:8000`, `Postgres` 18, `Redis` 8.2) at `https://web-production-8816ff94.up.railway.app`. See [`infra/DEPLOYMENT.md`](./infra/DEPLOYMENT.md) and [`docker-compose.production.yml`](./docker-compose.production.yml).
@@ -45,10 +45,12 @@ LLM Guard is a modular-monolith security firewall and red-team benchmarking plat
 cd apps/api
 python -m venv .venv
 # Windows PowerShell: .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements.lock
 alembic upgrade head
 uvicorn main:app --reload --port 8000
 ```
+
+> **Note on Evaluation Metrics:** On the 4 in-repo curated holdout sets (`independent_eval_v1..v4`, `n=328`, `0` exact overlap with `training_corpus_v4.json`), `inspect_text` scored `TP=206, FP=0, TN=122, FN=0` (`F1=1.0000`). Because these are synthetic in-repo benchmarks, they do **not** guarantee 100% recall against unseen real-world adversarial attacks or adaptive jailbreaks. See [`docs/SHARED_ENGINE_PROPOSAL.md`](./docs/SHARED_ENGINE_PROPOSAL.md) for the pending proposal to consolidate the backend and dev-only serverless engines.
 
 ### Frontend (`apps/web`)
 ```bash

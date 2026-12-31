@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.4.0] - 2026-12-31 (Security Remediation, Enterprise UI Redesign & Performance Optimization)
+
+### Security
+- **NAT64 / transition IPv6 SSRF bypass fixed (`apps/api/core/security.py`, `apps/api/core/ssrf_transport.py`, `apps/api/tests/test_ssrf_pinning.py`)**: explicitly blocked `64:ff9b::/96` (where Python reported `is_global=True` for embedded loopback/IMDS), `64:ff9b:1::/48`, `2002::/16`, `2001::/32`, and `100.100.100.200/32`. Added regression tests (`32/32` passing).
+- **Proxy guard ordering & segment hardening (`apps/web/src/app/v1/[...path]/route.ts`, `apps/web/tests/serverless_security.test.ts`)**: moved unconditional production `503` guard above `GET /v1/engine/status`, rejected dot/encoded traversal segments, and stripped spoofable/hop-by-hop headers (`x-forwarded-host`, `forwarded`, `transfer-encoding`, etc.).
+- **Unconditional production fail-closed serverless store (`apps/web/src/lib/serverlessGuard.ts`)**: removed `ALLOW_EPHEMERAL_DEV_STORE=true` override when `NODE_ENV === "production"`, added `assertNonProductionStore()` inside `loadStore()`/`saveStore()`, and wrote dev store with `mode: 0o600`.
+- **Concurrent double-resolve review race & query bounding (`apps/api/api/v1/events.py`)**: locked `ReviewItem` with `.with_for_update()` rejecting already-resolved items (`409 review_already_resolved`), and capped `search` at `200` chars.
+- **Single-flight refresh token lock (`apps/web/src/lib/api.ts`)**: deduplicated concurrent `401` refresh calls so parallel requests (e.g. opening `/settings`) cannot trigger refresh-token reuse revocation; hardened `getCsrfToken()` against malformed `%` cookies and cleared `inFlightRefresh` after promise assignment settles.
+
+### Changed & Optimized
+- **Backend SQL optimization (`apps/api/api/v1/policies.py`, `apps/api/api/v1/analytics.py`)**: added `selectinload(PolicyVersion.rules)` to eliminate N+1 queries on policy version/diff endpoints; rewrote `/v1/threats/categories`, `/patterns` (using `DISTINCT ON` for consistent representative metadata per rule), and `/trends` with SQL `GROUP BY` instead of Python full-table scans.
+- **Premium UI/UX Redesign — "Aegis Graphite" (Dark) + "Porcelain Frost" (Light) (`apps/web`)**: completely retired the previous emerald/green branding in favor of Electric Sapphire (`#3B82F6`), Iris (`#6366F1`), and Warm Amber (`#F59E0B`) accents with semantic Sky-Teal `ALLOW`, Amber `SANITIZE`, Violet `REVIEW`, and Coral-Crimson `BLOCK` pills. Added self-hosted `@fontsource-variable/plus-jakarta-sans` (zero external font CDN), drifting ambient atmospheric lighting, frosted topbar/sidebar, `TiltCard` 3D mouse-tracking cards + `SpotlightCard` radial hover lighting, animated KPI counters, pure-CSS staggered reveals and tab transitions across all 10 routes, and fixed asymmetric bento grid spans (`4+2` / `2+2+2`) and mobile `/login` layout while keeping strict nonce-based CSP (`style-src-attr 'none'`, zero inline `style={{}}`, zero CSP violations).
+- **Major `/events` Redesign (`apps/web/src/app/events/page.tsx`)**: added scoped loaded-set stats strip, 280ms debounced search with `AbortController` + stale-response guard, reset cursor on filter change + disabled `Load More` during replacement loads, mobile expandable filter drawer, compact mobile cards, accessible Escape/focus-managed detail drawer with expandable detector findings, and two-step confirmed Review Queue actions backed by direct `?status=pending` fetches.
+- **Dashboard Performance (`apps/web/src/app/dashboard/page.tsx`, `DashboardCharts.tsx`)**: lazy-loaded `DashboardCharts` via `next/dynamic(..., { ssr: false })` and deferred the 5 chart API endpoints until `Show Graphs` is toggled (with cache invalidation on forced Refresh and abort-on-cache-hit protection). Measured `/dashboard` First Load JS: **`271 kB` → `181 kB`** (with Recharts still lazy-loaded on demand; `/` **`143 kB`**, `/login` **`113 kB`**, `/playground` **`148 kB`**); initial Dashboard API fan-out **`8` → `3`**.
+
 ## [2.4.0] - 2026-12-30 (Modernization, Advanced Analytics, Excel/PDF Exports & Multilingual v3)
 
 ### Added

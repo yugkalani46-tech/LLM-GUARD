@@ -37,8 +37,8 @@ export function Dialog({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="gate-overlay fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="gate-floating lg-pop-in relative z-10 w-full max-w-lg rounded-2xl border p-6">
+      <div className="gate-overlay fixed inset-0 z-0" onClick={onClose} aria-hidden="true" />
+      <div className="gate-floating lg-pop-in relative z-20 w-full max-w-lg rounded-2xl border p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-[var(--lg-text)]">{title}</h2>
@@ -96,8 +96,8 @@ export function Drawer({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="gate-overlay fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <aside className="gate-floating lg-drawer-in relative z-10 flex h-full w-full max-w-xl flex-col border-l">
+      <div className="gate-overlay fixed inset-0 z-0" onClick={onClose} aria-hidden="true" />
+      <aside className="gate-floating lg-drawer-in relative z-20 flex h-full w-full max-w-xl flex-col border-l">
         <div className="flex items-start justify-between gap-3 border-b border-[var(--lg-border)] px-6 py-4">
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold text-[var(--lg-text)]">{title}</h2>

@@ -53,6 +53,8 @@ services:
       BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
       BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-LLM GUARD}
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - ./benchmarks/datasets:/app/benchmarks/datasets:ro
     ports:
       - "127.0.0.1:8000:8000"
     command: >

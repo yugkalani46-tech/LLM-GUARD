@@ -44,3 +44,5 @@ npm-debug.log*
 # IDE / OS
 .DS_Store
 Thumbs.db
+
+*.tsbuildinfo
