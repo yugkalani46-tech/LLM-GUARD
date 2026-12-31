@@ -15,7 +15,7 @@ export function DecisionBadge({ decision }: { decision: string }) {
   const d = decision.toUpperCase();
   if (d === "BLOCK") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-xs font-medium text-red-400">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-red-500">
         <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
         <span>BLOCK</span>
       </span>
@@ -23,7 +23,7 @@ export function DecisionBadge({ decision }: { decision: string }) {
   }
   if (d === "REVIEW") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-300">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-violet-500">
         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
         <span>REVIEW</span>
       </span>
@@ -31,14 +31,14 @@ export function DecisionBadge({ decision }: { decision: string }) {
   }
   if (d === "SANITIZE") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-500">
         <Filter className="h-3.5 w-3.5" aria-hidden="true" />
         <span>SANITIZE</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-400">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
       <span>ALLOW</span>
     </span>

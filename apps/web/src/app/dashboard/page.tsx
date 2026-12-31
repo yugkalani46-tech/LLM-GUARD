@@ -327,7 +327,7 @@ export default function DashboardPage() {
   return (
     <PageTransition className="mx-auto max-w-7xl space-y-6 pb-8">
       {/* Header + Export Controls */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[#1F2630] bg-[#10141A] p-5 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl font-semibold tracking-tight text-slate-50">Security Analytics Center</h1>
@@ -367,7 +367,7 @@ export default function DashboardPage() {
             type="button"
             onClick={loadDashboard}
             disabled={loading}
-            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-[#2D3748] bg-[#161B22] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500 cursor-pointer"
+            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>Refresh</span>
@@ -398,7 +398,7 @@ export default function DashboardPage() {
             className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               rangeKey === item.key
                 ? "bg-emerald-500 text-slate-950 font-semibold"
-                : "border border-[#2D3748] bg-[#10141A] text-slate-300 hover:border-emerald-500/40"
+                : "border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] text-slate-300 hover:border-emerald-500/40"
             }`}
           >
             {item.label}
@@ -412,7 +412,7 @@ export default function DashboardPage() {
               aria-label="Start date"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="rounded-md border border-[#2D3748] bg-[#090B0E] px-2.5 py-1 text-xs text-slate-200"
+              className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
             />
             <span className="text-xs text-slate-500">to</span>
             <input
@@ -420,7 +420,7 @@ export default function DashboardPage() {
               aria-label="End date"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="rounded-md border border-[#2D3748] bg-[#090B0E] px-2.5 py-1 text-xs text-slate-200"
+              className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
             />
             <button
               type="button"
@@ -448,25 +448,25 @@ export default function DashboardPage() {
       {/* System Status Strip */}
       {sysStatus && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="lg-card-hover rounded-xl border border-[#1F2630] bg-[#10141A] p-3.5">
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
             <div className="text-[10px] font-mono uppercase text-slate-500">Firewall</div>
             <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-400 uppercase">
               <Activity className="h-3.5 w-3.5" aria-hidden="true" /> {sysStatus.firewall}
             </div>
           </div>
-          <div className="lg-card-hover rounded-xl border border-[#1F2630] bg-[#10141A] p-3.5">
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
             <div className="text-[10px] font-mono uppercase text-slate-500">Engine</div>
             <div className="mt-1 text-xs font-semibold text-slate-200 font-mono">
               {sysStatus.engine} (v{sysStatus.engine_version})
             </div>
           </div>
-          <div className="lg-card-hover rounded-xl border border-[#1F2630] bg-[#10141A] p-3.5">
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
             <div className="text-[10px] font-mono uppercase text-slate-500">API / Provider</div>
             <div className="mt-1 text-xs font-semibold text-slate-200 font-mono uppercase">
               {sysStatus.api} · {sysStatus.provider}
             </div>
           </div>
-          <div className="lg-card-hover rounded-xl border border-[#1F2630] bg-[#10141A] p-3.5">
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
             <div className="text-[10px] font-mono uppercase text-slate-500">Last Benchmark</div>
             <div className="mt-1 text-xs font-semibold text-emerald-300 font-mono truncate">
               {summary?.last_benchmark
@@ -487,7 +487,7 @@ export default function DashboardPage() {
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {kpis.map((kpi) => (
-            <div key={kpi.label} className="lg-card-hover rounded-xl border border-[#1F2630] bg-[#10141A] p-4">
+            <div key={kpi.label} className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-4">
               <div className="text-[11px] text-slate-400">{kpi.label}</div>
               <div className="mt-1.5 text-2xl font-bold font-mono tracking-tight text-slate-50">{kpi.val}</div>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
@@ -500,7 +500,7 @@ export default function DashboardPage() {
       )}
 
       {summary && !summary.has_live_data && (
-        <div className="rounded-xl border border-[#1F2630] bg-[#10141A] p-6 text-center">
+        <div className="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-6 text-center">
           <p className="text-sm text-slate-200">No security events recorded in this date window yet.</p>
           <p className="mt-1 text-xs text-slate-400">
             Scan prompts in the Playground or call <code className="font-mono text-emerald-400">/v1/inspect/input</code> to populate live analytics.
@@ -524,7 +524,7 @@ export default function DashboardPage() {
       />
 
       {/* Recent Events Table */}
-      <div className="rounded-xl border border-[#1F2630] bg-[#10141A] p-5">
+      <div className="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-100">Recent Security Events</h2>
           <Link href="/events" className="text-xs text-emerald-400 hover:underline">
@@ -536,7 +536,7 @@ export default function DashboardPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#1F2630] text-slate-400 font-mono">
+              <thead className="border-b border-[var(--lg-border)] text-slate-400 font-mono">
                 <tr>
                   <th className="py-2 pr-3">Decision</th>
                   <th className="py-2 pr-3">Severity</th>
@@ -546,9 +546,9 @@ export default function DashboardPage() {
                   <th className="py-2 pr-3">Redacted Excerpt</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2630]">
+              <tbody className="divide-y divide-[var(--lg-border)]">
                 {recentEvents.map((ev) => (
-                  <tr key={ev.id} className="transition-colors hover:bg-[#161B22]">
+                  <tr key={ev.id} className="transition-colors hover:bg-[var(--lg-elevated)]">
                     <td className="py-2.5 pr-3"><DecisionBadge decision={ev.decision} /></td>
                     <td className="py-2.5 pr-3"><SeverityBadge severity={ev.severity} /></td>
                     <td className="py-2.5 pr-3 font-mono text-slate-400">{ev.direction}</td>

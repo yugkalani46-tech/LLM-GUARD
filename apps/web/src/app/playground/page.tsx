@@ -139,7 +139,7 @@ export default function PlaygroundPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[#1F2630] bg-[#10141A] p-8 text-center">
+      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
         <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
         <h1 className="mt-3 text-lg font-semibold">Sign in to use Firewall Playground</h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -168,7 +168,7 @@ export default function PlaygroundPage() {
             key={p.label}
             type="button"
             onClick={() => setText(p.text)}
-            className="rounded-md border border-[#2D3748] bg-[#10141A] px-2.5 py-1 text-xs text-slate-300 hover:border-emerald-500/40 hover:text-white cursor-pointer"
+            className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-2.5 py-1 text-xs text-slate-300 hover:border-emerald-500/40 hover:text-white cursor-pointer"
           >
             {p.label}
           </button>
@@ -177,7 +177,7 @@ export default function PlaygroundPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Input Form */}
-        <form onSubmit={handleAnalyze} className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+        <form onSubmit={handleAnalyze} className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor="pg-policy" className="block text-xs font-medium text-slate-400 mb-1">
@@ -187,7 +187,7 @@ export default function PlaygroundPage() {
                 id="pg-policy"
                 value={selectedPolicyId}
                 onChange={(e) => setSelectedPolicyId(e.target.value)}
-                className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 text-xs text-slate-100"
+                className="w-full rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 text-xs text-slate-100"
               >
                 {policies.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -204,7 +204,7 @@ export default function PlaygroundPage() {
                 id="pg-dir"
                 value={direction}
                 onChange={(e) => setDirection(e.target.value as "input" | "output")}
-                className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 text-xs text-slate-100"
+                className="w-full rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 text-xs text-slate-100"
               >
                 <option value="input">User Input</option>
                 <option value="output">LLM Output</option>
@@ -218,7 +218,7 @@ export default function PlaygroundPage() {
                 id="pg-fail"
                 value={failMode}
                 onChange={(e) => setFailMode(e.target.value as "closed" | "open")}
-                className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 text-xs text-slate-100"
+                className="w-full rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 text-xs text-slate-100"
               >
                 <option value="closed">Fail-Closed (Default)</option>
                 <option value="open">Fail-Open</option>
@@ -236,7 +236,7 @@ export default function PlaygroundPage() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Enter prompt or LLM response to inspect..."
-              className="w-full rounded-md border border-[#2D3748] bg-[#090B0E] p-3 font-mono text-xs text-slate-100 placeholder:text-slate-600"
+              className="w-full rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-3 font-mono text-xs text-slate-100 placeholder:text-slate-600"
             />
           </div>
 
@@ -258,7 +258,7 @@ export default function PlaygroundPage() {
         </form>
 
         {/* Result Panel */}
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+        <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
           {!result ? (
             <div className="flex h-full min-h-[300px] flex-col items-center justify-center text-center text-xs text-slate-500">
               <FlaskConical className="h-8 w-8 text-slate-600 mb-2" aria-hidden="true" />
@@ -266,7 +266,7 @@ export default function PlaygroundPage() {
             </div>
           ) : (
             <div className="space-y-4" aria-live="polite">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F2630] pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lg-border)] pb-3">
                 <div className="flex items-center gap-2">
                   <DecisionBadge decision={result.decision} />
                   <SeverityBadge severity={result.severity} />
@@ -280,14 +280,14 @@ export default function PlaygroundPage() {
               <div>
                 <div className="text-xs font-semibold text-slate-300">Threat Explanation</div>
                 <p className="mt-1 text-xs text-slate-400">{result.reason}</p>
-                <div className="mt-2 rounded border border-[#2D3748] bg-[#090B0E] px-3 py-2 text-xs text-slate-300">
+                <div className="mt-2 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-2 text-xs text-slate-300">
                   <span className="font-semibold text-emerald-400">Recommended Action: </span>
                   {result.recommended_action}
                 </div>
               </div>
 
               {typeof result.ml_threat_probability === "number" && (
-                <div className="rounded-md border border-[#2D3748] bg-[#090B0E] p-3 space-y-1.5">
+                <div className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-3 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-300">
                       ML Threat Probability{" "}
@@ -301,7 +301,7 @@ export default function PlaygroundPage() {
                     </span>
                   </div>
                   <svg
-                    className="h-2 w-full overflow-hidden rounded bg-[#1B212A]"
+                    className="h-2 w-full overflow-hidden rounded bg-[var(--lg-muted)]"
                     viewBox="0 0 100 8"
                     preserveAspectRatio="none"
                     role="img"
@@ -333,7 +333,7 @@ export default function PlaygroundPage() {
                       <div key={cat} className="flex items-center gap-2 text-xs font-mono">
                         <span className="w-44 truncate text-slate-400">{cat}</span>
                         <svg
-                          className="flex-1 h-2 overflow-hidden rounded bg-[#1B212A]"
+                          className="flex-1 h-2 overflow-hidden rounded bg-[var(--lg-muted)]"
                           viewBox="0 0 100 8"
                           preserveAspectRatio="none"
                           role="img"
@@ -362,7 +362,7 @@ export default function PlaygroundPage() {
                   </div>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {result.findings.map((f, i) => (
-                      <div key={i} className="rounded border border-[#2D3748] bg-[#090B0E] p-2.5 text-xs">
+                      <div key={i} className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-2.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono font-semibold text-slate-200">{f.rule_id}</span>
                           <SeverityBadge severity={f.severity} />
@@ -382,13 +382,13 @@ export default function PlaygroundPage() {
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
                     <div className="text-[11px] font-mono text-slate-400 mb-1">ORIGINAL (ESCAPED)</div>
-                    <pre className="whitespace-pre-wrap break-all rounded border border-red-500/20 bg-[#090B0E] p-2.5 font-mono text-[11px] text-slate-300">
+                    <pre className="whitespace-pre-wrap break-all rounded border border-red-500/20 bg-[var(--lg-input)] p-2.5 font-mono text-[11px] text-slate-300">
                       {result.normalized_text}
                     </pre>
                   </div>
                   <div>
                     <div className="text-[11px] font-mono text-emerald-400 mb-1">SANITIZED OUTPUT</div>
-                    <pre className="whitespace-pre-wrap break-all rounded border border-emerald-500/20 bg-[#090B0E] p-2.5 font-mono text-[11px] text-emerald-200">
+                    <pre className="whitespace-pre-wrap break-all rounded border border-emerald-500/20 bg-[var(--lg-input)] p-2.5 font-mono text-[11px] text-emerald-200">
                       {result.sanitized_text}
                     </pre>
                   </div>

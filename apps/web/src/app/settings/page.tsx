@@ -287,7 +287,7 @@ export default function SettingsPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[#1F2630] bg-[#10141A] p-8 text-center">
+      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
         <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
         <h1 className="mt-3 text-lg font-semibold">Sign in to manage Settings & API Keys</h1>
       </div>
@@ -320,7 +320,7 @@ export default function SettingsPage() {
 
       {/* API Keys */}
       {hasPermission("apikeys:read") && (
-        <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+        <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <Key className="h-4 w-4 text-emerald-400" aria-hidden="true" />
@@ -333,7 +333,7 @@ export default function SettingsPage() {
               <div className="font-semibold text-amber-300">
                 Copy your new API key now — it will never be displayed again:
               </div>
-              <div className="flex items-center justify-between gap-2 rounded bg-[#090B0E] px-3 py-2 font-mono text-emerald-300">
+              <div className="flex items-center justify-between gap-2 rounded bg-[var(--lg-input)] px-3 py-2 font-mono text-emerald-300">
                 <span className="break-all">{createdSecret}</span>
                 <button
                   type="button"
@@ -342,7 +342,7 @@ export default function SettingsPage() {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1 rounded border border-[#2D3748] px-2 py-1 text-[11px] text-slate-200 hover:bg-[#161B22] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded border border-[var(--lg-border-strong)] px-2 py-1 text-[11px] text-slate-200 hover:bg-[var(--lg-elevated)] cursor-pointer"
                 >
                   {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                   <span>{copied ? "Copied" : "Copy"}</span>
@@ -360,7 +360,7 @@ export default function SettingsPage() {
                 value={newKeyName}
                 onChange={(e) => setNewKeyName(e.target.value)}
                 placeholder="Key name (e.g., prod-chatbot-gateway)"
-                className="flex-1 min-w-[220px] rounded border border-[#2D3748] bg-[#090B0E] px-3 py-1.5 text-xs"
+                className="flex-1 min-w-[220px] rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5 text-xs"
               />
               <button
                 type="submit"
@@ -373,7 +373,7 @@ export default function SettingsPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#1F2630] font-mono text-slate-400">
+              <thead className="border-b border-[var(--lg-border)] font-mono text-slate-400">
                 <tr>
                   <th className="py-2 pr-3">Name</th>
                   <th className="py-2 pr-3">Prefix</th>
@@ -382,7 +382,7 @@ export default function SettingsPage() {
                   <th className="py-2 pr-3">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2630]">
+              <tbody className="divide-y divide-[var(--lg-border)]">
                 {keys.map((k) => (
                   <tr key={k.id}>
                     <td className="py-2.5 pr-3 text-slate-200">{k.name}</td>
@@ -418,7 +418,7 @@ export default function SettingsPage() {
 
       {/* LLM Provider Credentials (Encrypted) */}
       {hasPermission("providers:read") && (
-        <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+        <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
           <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
             <Cpu className="h-4 w-4 text-emerald-400" aria-hidden="true" />
             <span>LLM Provider Credentials (Encrypted at Rest)</span>
@@ -436,13 +436,13 @@ export default function SettingsPage() {
                 value={provName}
                 onChange={(e) => setProvName(e.target.value)}
                 placeholder="Label (e.g. Prod OpenAI)"
-                className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5"
               />
               <select
                 aria-label="Provider type"
                 value={provType}
                 onChange={(e) => setProvType(e.target.value as ProviderRow["provider_type"])}
-                className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5"
               >
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic</option>
@@ -456,7 +456,7 @@ export default function SettingsPage() {
                 value={provModel}
                 onChange={(e) => setProvModel(e.target.value)}
                 placeholder="Model (e.g. gpt-4o-mini)"
-                className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 font-mono"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 font-mono"
               />
               <input
                 type="password"
@@ -465,7 +465,7 @@ export default function SettingsPage() {
                 value={provKey}
                 onChange={(e) => setProvKey(e.target.value)}
                 placeholder="Provider API Key"
-                className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 font-mono"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 font-mono"
               />
               <button
                 type="submit"
@@ -481,7 +481,7 @@ export default function SettingsPage() {
                   value={provBaseUrl}
                   onChange={(e) => setProvBaseUrl(e.target.value)}
                   placeholder="https://your-endpoint.example.com/v1"
-                  className="sm:col-span-5 rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 font-mono"
+                  className="sm:col-span-5 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 font-mono"
                 />
               )}
             </form>
@@ -492,7 +492,7 @@ export default function SettingsPage() {
           ) : (
             <div className="space-y-2 text-xs">
               {providers.map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#2D3748] bg-[#090B0E] px-3 py-2">
+                <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-2">
                   <div>
                     <span className="font-medium text-slate-200">{p.name}</span>
                     <span className="ml-2 font-mono text-[11px] text-emerald-400 uppercase">{p.provider_type}</span>
@@ -522,7 +522,7 @@ export default function SettingsPage() {
 
       {/* Workspace Security Preferences */}
       {ws && (
-        <form onSubmit={handleSaveWorkspace} className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+        <form onSubmit={handleSaveWorkspace} className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
           <h2 className="text-sm font-semibold text-slate-100">Workspace & Security Preferences</h2>
           <div className="grid gap-4 sm:grid-cols-3 text-xs">
             <div>
@@ -533,7 +533,7 @@ export default function SettingsPage() {
                 disabled={!hasPermission("workspace:write")}
                 value={ws.name}
                 onChange={(e) => setWs({ ...ws, name: e.target.value })}
-                className="w-full rounded border border-[#2D3748] bg-[#090B0E] px-3 py-1.5"
+                className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5"
               />
             </div>
             <div>
@@ -543,7 +543,7 @@ export default function SettingsPage() {
                 disabled={!hasPermission("workspace:write")}
                 value={ws.fail_mode}
                 onChange={(e) => setWs({ ...ws, fail_mode: e.target.value as "closed" | "open" })}
-                className="w-full rounded border border-[#2D3748] bg-[#090B0E] px-3 py-1.5"
+                className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5"
               >
                 <option value="closed">Fail-Closed (Recommended)</option>
                 <option value="open">Fail-Open</option>
@@ -559,7 +559,7 @@ export default function SettingsPage() {
                 disabled={!hasPermission("workspace:write")}
                 value={ws.retention_days}
                 onChange={(e) => setWs({ ...ws, retention_days: Number(e.target.value) })}
-                className="w-full rounded border border-[#2D3748] bg-[#090B0E] px-3 py-1.5 font-mono"
+                className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5 font-mono"
               />
             </div>
           </div>
@@ -583,7 +583,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={handleRunRetention}
-                className="rounded border border-[#2D3748] bg-[#161B22] px-4 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1F2630] cursor-pointer"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-4 py-1.5 text-xs font-medium text-slate-200 hover:bg-[var(--lg-muted)] cursor-pointer"
               >
                 Run Retention Cleanup Now
               </button>
@@ -594,7 +594,7 @@ export default function SettingsPage() {
 
       {/* Workspace Backups (Manual + Automatic to Chosen Folder) */}
       {hasPermission("workspace:write") && (
-        <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+        <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
@@ -616,7 +616,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={handleSelectBackupFolder}
-              className="inline-flex items-center gap-1.5 rounded border border-[#2D3748] bg-[#161B22] px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1F2630] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[var(--lg-muted)] cursor-pointer"
             >
               <FolderOpen className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
               {backupFolderName ? "Change Folder" : "Choose Backup Folder"}
@@ -632,7 +632,7 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 border-t border-[#1F2630] pt-3 text-xs text-slate-300">
+          <div className="flex flex-wrap items-center gap-4 border-t border-[var(--lg-border)] pt-3 text-xs text-slate-300">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -646,7 +646,7 @@ export default function SettingsPage() {
               <select
                 value={autoBackupMinutes}
                 onChange={(e) => setAutoBackupMinutes(Number(e.target.value))}
-                className="rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1 text-xs"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1 text-xs"
               >
                 <option value={15}>15 minutes</option>
                 <option value={60}>1 hour</option>
@@ -675,11 +675,11 @@ export default function SettingsPage() {
       {/* Members & Audit Logs */}
       <div className="grid gap-6 lg:grid-cols-2">
         {members.length > 0 && (
-          <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-3">
+          <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-100">Workspace Members (RBAC)</h2>
             <div className="space-y-2 text-xs">
               {members.map((m) => (
-                <div key={m.id} className="flex items-center justify-between rounded border border-[#2D3748] bg-[#090B0E] px-3 py-2">
+                <div key={m.id} className="flex items-center justify-between rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-2">
                   <div>
                     <div className="font-medium text-slate-200">{m.name}</div>
                     <div className="text-slate-500 font-mono text-[11px]">{m.email}</div>
@@ -694,11 +694,11 @@ export default function SettingsPage() {
         )}
 
         {audits.length > 0 && (
-          <section className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-3">
+          <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-100">Recent Audit Logs</h2>
             <div className="space-y-2 text-xs max-h-64 overflow-y-auto">
               {audits.map((a) => (
-                <div key={a.id} className="rounded border border-[#2D3748] bg-[#090B0E] px-3 py-2">
+                <div key={a.id} className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-2">
                   <div className="flex justify-between font-mono text-[11px]">
                     <span className="text-emerald-400">{a.action}</span>
                     <span className="text-slate-500">{new Date(a.created_at).toLocaleString()}</span>

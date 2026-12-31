@@ -333,8 +333,8 @@ curl -X POST https://your-host/v1/guard/chat \\
   -d '{"prompt": "Summarize Q3 report safely"}'
 
 # Python SDK
-from llm_guard import GuardClient
-res = GuardClient(api_key="lg_live_...").chat(prompt="...")`}
+from llm_guard_sdk import LLMGuardClient, protect
+guard = LLMGuardClient(base_url="https://your-host", api_key="lg_live_...")`}
           </pre>
         </div>
       </section>

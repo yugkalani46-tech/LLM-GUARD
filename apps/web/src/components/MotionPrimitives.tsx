@@ -25,5 +25,5 @@ export function PanelReveal({
 }
 
 export function SkeletonCard({ className = "" }: { className?: string }) {
-  return <div className={`lg-skeleton rounded-xl border border-[#1F2630] bg-[#10141A] ${className}`} aria-hidden="true" />;
+  return <div className={`lg-skeleton lg-border rounded-2xl border ${className}`} aria-hidden="true" />;
 }

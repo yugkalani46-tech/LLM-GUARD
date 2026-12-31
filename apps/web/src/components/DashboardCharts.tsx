@@ -65,12 +65,12 @@ export interface BenchmarkTrendItem {
 }
 
 const TOOLTIP_STYLE: React.CSSProperties = {
-  backgroundColor: "#0D1015",
-  border: "1px solid #2D3748",
-  borderRadius: "8px",
+  backgroundColor: "var(--lg-surface)",
+  border: "1px solid var(--lg-border-strong)",
+  borderRadius: "10px",
   fontSize: "11px",
-  color: "#F1F5F9",
-  boxShadow: "0 12px 32px rgba(0, 0, 0, 0.5)",
+  color: "var(--lg-text)",
+  boxShadow: "var(--lg-card-shadow)",
 };
 
 const SEV_COLORS: Record<string, string> = {
@@ -90,7 +90,7 @@ const TREND_PALETTE = ["#EF4444", "#F59E0B", "#8B5CF6", "#3B82F6", "#10B981"];
 
 function EmptyChart({ message }: { message: string }) {
   return (
-    <div className="flex h-[220px] items-center justify-center rounded-lg border border-dashed border-[#1F2630] bg-[#090B0E]/60 px-4 text-center text-xs text-slate-500">
+    <div className="flex h-[220px] items-center justify-center rounded-lg border border-dashed border-[var(--lg-border)] bg-[var(--lg-input)] px-4 text-center text-xs text-slate-500">
       {message}
     </div>
   );
@@ -112,7 +112,7 @@ function ChartCard({
   return (
     <section
       aria-label={ariaLabel}
-      className="lg-card-hover rounded-xl border border-[#1F2630] bg-[#10141A] p-5"
+      className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5"
     >
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -414,7 +414,7 @@ export function DashboardCharts({
         subtitle={patternView === "hourly" ? "Traffic & threats by hour of day" : "Traffic & threats by day of week"}
         ariaLabel="Daily and hourly activity pattern bar chart"
         action={
-          <div className="inline-flex rounded-md border border-[#2D3748] bg-[#090B0E] p-0.5 text-[11px]">
+          <div className="inline-flex rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-0.5 text-[11px]">
             <button
               type="button"
               aria-pressed={patternView === "hourly"}
