@@ -110,14 +110,14 @@ export function Gate3DHero({
     };
   }, [sample.id, sample.flaggedLayer, prefersReduced]);
 
-  // Up to 10-degree CSS 3D pointer tilt (disabled on touch devices & reduced motion)
+  // Up to 10-degree CSS 3D pointer tilt on hover; starts & resets perfectly straight (0deg)
   const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (prefersReduced || e.pointerType === "touch" || !stackRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    const ry = (-12 + nx * 10).toFixed(2);
-    const rx = (8 - ny * 10).toFixed(2);
+    const ry = (nx * 10).toFixed(2);
+    const rx = (-ny * 10).toFixed(2);
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = requestAnimationFrame(() => {
       stackRef.current?.style.setProperty("--gate-rx", `${rx}deg`);
@@ -127,8 +127,8 @@ export function Gate3DHero({
 
   const handleLeave = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    stackRef.current?.style.setProperty("--gate-rx", "8deg");
-    stackRef.current?.style.setProperty("--gate-ry", "-12deg");
+    stackRef.current?.style.setProperty("--gate-rx", "0deg");
+    stackRef.current?.style.setProperty("--gate-ry", "0deg");
   };
 
   useEffect(() => {

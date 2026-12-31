@@ -351,9 +351,9 @@ html[data-theme="light"] .gate-hero-shell {
   position: relative;
   transform-style: preserve-3d;
   transform:
-    rotateX(var(--gate-rx, 10deg))
-    rotateY(var(--gate-ry, -14deg));
-  transition: transform 220ms var(--lg-ease);
+    rotateX(var(--gate-rx, 0deg))
+    rotateY(var(--gate-ry, 0deg));
+  transition: transform 240ms var(--lg-ease);
   will-change: transform;
 }
 
@@ -380,7 +380,7 @@ html[data-theme="light"] .gate-layer {
 
 .gate-layer[data-state="active"] {
   border-color: var(--lg-brand);
-  transform: translateZ(18px) translateX(6px);
+  transform: translateZ(14px);
 }
 
 .gate-layer[data-state="passed"] {
@@ -663,6 +663,6 @@ html[data-theme="light"] .lg-code-block .lg-verdict-block { color: #ff5c6c; }
     scroll-behavior: auto !important;
   }
   .gate-stack {
-    transform: rotateX(6deg) rotateY(-8deg) !important;
+    transform: none !important;
   }
 }
