@@ -30,6 +30,8 @@ _METADATA_NETWORKS = (
     ipaddress.ip_network("fe80::/10"),        # IPv6 link-local
     ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 IMDS
     ipaddress.ip_network("100.100.100.200/32"),  # Alibaba Cloud IMDS
+    ipaddress.ip_network("64:ff9b::/96"),     # NAT64 well-known prefix (can embed IMDS/loopback)
+    ipaddress.ip_network("64:ff9b:1::/48"),   # NAT64 local-use prefix
 )
 
 

@@ -73,7 +73,7 @@ def list_events(
     severity: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
     direction: Optional[str] = Query(default=None),
-    search: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None, max_length=200),
     sort: str = Query(default="created_at_desc"),
     auth: AuthContext = Depends(require_permission("events:read")),
     db: Session = Depends(get_db),
@@ -99,32 +99,61 @@ def list_events(
             )
         )
 
-    if cursor and "|" in cursor:
-        ts_str, cid = cursor.split("|", 1)
-        try:
-            cursor_dt = datetime.fromisoformat(ts_str)
-            q = q.filter(
-                or_(
-                    SecurityEvent.created_at < cursor_dt,
-                    and_(SecurityEvent.created_at == cursor_dt, SecurityEvent.id < cid),
-                )
-            )
-        except ValueError:
-            pass
-
     if sort == "risk_desc":
-        q = q.order_by(SecurityEvent.overall_risk_score.desc(), SecurityEvent.created_at.desc())
+        if cursor and cursor.count("|") == 2:
+            score_str, ts_str, cid = cursor.split("|", 2)
+            try:
+                cursor_score = int(score_str)
+                cursor_dt = datetime.fromisoformat(ts_str)
+                q = q.filter(
+                    or_(
+                        SecurityEvent.overall_risk_score < cursor_score,
+                        and_(
+                            SecurityEvent.overall_risk_score == cursor_score,
+                            or_(
+                                SecurityEvent.created_at < cursor_dt,
+                                and_(
+                                    SecurityEvent.created_at == cursor_dt,
+                                    SecurityEvent.id < cid,
+                                ),
+                            ),
+                        ),
+                    )
+                )
+            except ValueError:
+                pass
+        q = q.order_by(
+            SecurityEvent.overall_risk_score.desc(),
+            SecurityEvent.created_at.desc(),
+            SecurityEvent.id.desc(),
+        )
     else:
+        if cursor and "|" in cursor:
+            ts_str, cid = cursor.split("|", 1)
+            try:
+                cursor_dt = datetime.fromisoformat(ts_str)
+                q = q.filter(
+                    or_(
+                        SecurityEvent.created_at < cursor_dt,
+                        and_(SecurityEvent.created_at == cursor_dt, SecurityEvent.id < cid),
+                    )
+                )
+            except ValueError:
+                pass
         q = q.order_by(SecurityEvent.created_at.desc(), SecurityEvent.id.desc())
 
     rows = q.limit(limit + 1).all()
     has_more = len(rows) > limit
     items = rows[:limit]
-    next_cursor = (
-        f"{items[-1].created_at.isoformat()}|{items[-1].id}"
-        if has_more and items
-        else None
-    )
+    if has_more and items:
+        last = items[-1]
+        next_cursor = (
+            f"{last.overall_risk_score}|{last.created_at.isoformat()}|{last.id}"
+            if sort == "risk_desc"
+            else f"{last.created_at.isoformat()}|{last.id}"
+        )
+    else:
+        next_cursor = None
 
     return {
         "items": [_serialize_event(e) for e in items],
@@ -210,10 +239,13 @@ def resolve_review(
     item = (
         db.query(ReviewItem)
         .filter(ReviewItem.id == review_id, ReviewItem.workspace_id == auth.workspace_id)
+        .with_for_update()
         .first()
     )
     if not item:
         raise AppError(404, "review_not_found", "Review item not found.")
+    if item.status != "pending":
+        raise AppError(409, "review_already_resolved", f"Review item has already been {item.status}.")
 
     item.status = body.status
     item.resolution_notes = body.notes.strip()

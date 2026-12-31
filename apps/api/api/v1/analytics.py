@@ -1,10 +1,11 @@
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timezone
 import re
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
+from sqlalchemy import DateTime, func
 from sqlalchemy.orm import Session
 
 from core.database import get_db
@@ -244,25 +245,27 @@ def threat_categories(
     db: Session = Depends(get_db),
 ):
     rows = (
-        db.query(SecurityEvent.primary_category, SecurityEvent.overall_risk_score)
+        db.query(
+            SecurityEvent.primary_category,
+            func.count(SecurityEvent.id).label("cnt"),
+            func.coalesce(func.avg(SecurityEvent.overall_risk_score), 0.0).label("avg_risk"),
+        )
         .filter(SecurityEvent.workspace_id == auth.workspace_id)
+        .group_by(SecurityEvent.primary_category)
         .all()
     )
-    counts = Counter(r.primary_category for r in rows)
-    avg_risk: dict[str, list[int]] = defaultdict(list)
-    for cat, score in rows:
-        avg_risk[cat].append(score)
+    stats = {r.primary_category: (int(r.cnt), round(float(r.avg_risk or 0.0), 1)) for r in rows}
 
     items = []
     for key, (label, default_sev, desc) in CATEGORY_DESCRIPTIONS.items():
-        scores = avg_risk.get(key, [])
+        cnt, avg_risk = stats.get(key, (0, 0.0))
         items.append({
             "category": key,
             "label": label,
             "default_severity": default_sev,
             "description": desc,
-            "event_count": counts.get(key, 0),
-            "avg_risk_score": round(sum(scores) / len(scores), 1) if scores else 0.0,
+            "event_count": cnt,
+            "avg_risk_score": avg_risk,
         })
     return {"items": items, "request_id": request_id_ctx.get("-")}
 
@@ -272,42 +275,58 @@ def threat_patterns(
     auth: AuthContext = Depends(require_permission("threats:read")),
     db: Session = Depends(get_db),
 ):
-    findings = (
+    agg_rows = (
+        db.query(
+            EventFinding.rule_id,
+            func.count(EventFinding.id).label("hits"),
+            func.coalesce(func.avg(EventFinding.risk_score), 0.0).label("avg_risk_score"),
+        )
+        .join(SecurityEvent, SecurityEvent.id == EventFinding.security_event_id)
+        .filter(SecurityEvent.workspace_id == auth.workspace_id)
+        .group_by(EventFinding.rule_id)
+        .order_by(func.count(EventFinding.id).desc())
+        .limit(100)
+        .all()
+    )
+    if not agg_rows:
+        return {"items": [], "request_id": request_id_ctx.get("-")}
+
+    top_rule_ids = [r.rule_id for r in agg_rows]
+    # Fetch one consistent representative finding per rule_id (highest risk_score, tie-broken by id)
+    # so detector/category/severity/explanation always come from the same row (never text-ordered MAX).
+    rep_rows = (
         db.query(
             EventFinding.rule_id,
             EventFinding.detector,
             EventFinding.category,
             EventFinding.severity,
-            EventFinding.risk_score,
             EventFinding.explanation,
         )
         .join(SecurityEvent, SecurityEvent.id == EventFinding.security_event_id)
-        .filter(SecurityEvent.workspace_id == auth.workspace_id)
+        .filter(
+            SecurityEvent.workspace_id == auth.workspace_id,
+            EventFinding.rule_id.in_(top_rule_ids),
+        )
+        .distinct(EventFinding.rule_id)
+        .order_by(EventFinding.rule_id.asc(), EventFinding.risk_score.desc(), EventFinding.id.desc())
         .all()
     )
-    by_rule: dict[str, dict] = {}
-    for f in findings:
-        entry = by_rule.setdefault(
-            f.rule_id,
-            {
-                "rule_id": f.rule_id,
-                "detector": f.detector,
-                "category": f.category,
-                "severity": f.severity,
-                "hits": 0,
-                "avg_risk": [],
-                "sample_explanation": f.explanation,
-            },
-        )
-        entry["hits"] += 1
-        entry["avg_risk"].append(f.risk_score)
+    rep_map = {r.rule_id: r for r in rep_rows}
 
     items = []
-    for entry in sorted(by_rule.values(), key=lambda x: x["hits"], reverse=True):
-        scores = entry.pop("avg_risk")
-        entry["avg_risk_score"] = round(sum(scores) / len(scores), 1)
-        items.append(entry)
-
+    for r in agg_rows:
+        rep = rep_map.get(r.rule_id)
+        if not rep:
+            continue
+        items.append({
+            "rule_id": r.rule_id,
+            "detector": rep.detector,
+            "category": rep.category,
+            "severity": rep.severity,
+            "hits": int(r.hits or 0),
+            "avg_risk_score": round(float(r.avg_risk_score or 0.0), 1),
+            "sample_explanation": rep.explanation or "",
+        })
     return {"items": items, "request_id": request_id_ctx.get("-")}
 
 
@@ -316,16 +335,23 @@ def threat_trends(
     auth: AuthContext = Depends(require_permission("threats:read")),
     db: Session = Depends(get_db),
 ):
+    day_bucket = func.date_trunc("day", func.timezone("UTC", SecurityEvent.created_at)).cast(
+        DateTime(timezone=False)
+    ).label("day")
     rows = (
-        db.query(SecurityEvent.created_at, SecurityEvent.primary_category)
+        db.query(
+            day_bucket,
+            SecurityEvent.primary_category,
+            func.count(SecurityEvent.id).label("cnt"),
+        )
         .filter(SecurityEvent.workspace_id == auth.workspace_id, SecurityEvent.decision != "ALLOW")
-        .order_by(SecurityEvent.created_at.asc())
+        .group_by(day_bucket, SecurityEvent.primary_category)
+        .order_by(day_bucket.asc())
         .all()
     )
-    buckets: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for created_at, primary_category in rows:
-        day = created_at.strftime("%Y-%m-%d")
-        buckets[day][primary_category] += 1
+    buckets: dict[str, dict[str, int]] = defaultdict(dict)
+    for day_dt, primary_category, cnt in rows:
+        buckets[day_dt.strftime("%Y-%m-%d")][primary_category] = int(cnt or 0)
 
     series = [{"date": day, "categories": dict(cats)} for day, cats in sorted(buckets.items())]
     return {"series": series, "request_id": request_id_ctx.get("-")}

@@ -15,17 +15,19 @@ const DECISION_ORDER: Record<Decision, number> = {
 
 const g = globalThis as unknown as { __lgStore?: StoreData; __lgEphemeralSecret?: string };
 
+function assertNonProductionStore(): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Ephemeral in-memory and /tmp serverless storage is unconditionally disabled in production."
+    );
+  }
+}
+
 function getSessionSecret(): string {
+  assertNonProductionStore();
   const configured = (process.env.JWT_SECRET || process.env.SESSION_SECRET || "").trim();
   if (configured.length >= 32) return configured;
 
-  const isProd = process.env.NODE_ENV === "production";
-  const allowDemo = process.env.ALLOW_EPHEMERAL_DEV_STORE === "true";
-  if (isProd && !allowDemo) {
-    throw new Error(
-      "JWT_SECRET (at least 32 characters) must be configured in production. Hardcoded fallback secrets are disabled."
-    );
-  }
   if (!g.__lgEphemeralSecret) {
     g.__lgEphemeralSecret = crypto.randomBytes(48).toString("base64url");
   }
@@ -229,6 +231,7 @@ interface StoreData {
 }
 
 function loadStore(): StoreData {
+  assertNonProductionStore();
   if (g.__lgStore) return g.__lgStore;
   try {
     if (fs.existsSync(STORE_PATH)) {
@@ -252,9 +255,10 @@ function loadStore(): StoreData {
 }
 
 function saveStore(store: StoreData): void {
+  assertNonProductionStore();
   g.__lgStore = store;
   try {
-    fs.writeFileSync(STORE_PATH, JSON.stringify(store), "utf-8");
+    fs.writeFileSync(STORE_PATH, JSON.stringify(store), { encoding: "utf-8", mode: 0o600 });
   } catch {
     // ignore if read-only fs
   }

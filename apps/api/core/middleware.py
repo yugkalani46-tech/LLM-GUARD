@@ -1,10 +1,77 @@
 import hashlib
+import ipaddress
 import secrets
 import time
 import uuid
 from collections import defaultdict, deque
 from threading import Lock
-from typing import Any, Deque, Dict, Optional, Protocol
+from typing import Any, Deque, Dict, Iterable, Optional, Protocol, Union
+
+IPNetwork = Union[ipaddress.IPv4Network, ipaddress.IPv6Network]
+
+
+def parse_trusted_proxy_networks(entries: Iterable[str]) -> list[IPNetwork]:
+    """Parse exact IP addresses or CIDR ranges into ip_network objects."""
+    networks: list[IPNetwork] = []
+    for raw in entries:
+        item = raw.strip()
+        if not item:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+def _is_trusted_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address, networks: list[IPNetwork]) -> bool:
+    return any(ip_obj in net for net in networks)
+
+
+def resolve_client_ip(
+    peer_ip: str,
+    forwarded_for: str,
+    trusted_entries: Iterable[str],
+) -> str:
+    """Resolve the real client IP without trusting client-spoofed left-most X-Forwarded-For entries.
+
+    Walks the proxy chain ``[...valid_xff_ips, peer_ip]`` from right to left and returns the
+    first valid IP that is NOT inside ``trusted_entries``. If ``peer_ip`` itself is untrusted,
+    ``X-Forwarded-For`` is ignored completely.
+    """
+    raw_peer = (peer_ip or "").strip()
+    if not raw_peer:
+        return "unknown"
+    networks = parse_trusted_proxy_networks(trusted_entries)
+    if not networks:
+        return raw_peer
+    try:
+        peer_addr = ipaddress.ip_address(raw_peer)
+    except ValueError:
+        return raw_peer
+    if not _is_trusted_ip(peer_addr, networks):
+        return str(peer_addr)
+    if not forwarded_for:
+        return str(peer_addr)
+
+    valid_hops: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+    for part in forwarded_for.split(","):
+        candidate = part.strip()
+        if not candidate:
+            continue
+        try:
+            valid_hops.append(ipaddress.ip_address(candidate))
+        except ValueError:
+            continue
+    if not valid_hops:
+        return str(peer_addr)
+
+    chain = [*valid_hops, peer_addr]
+    for hop in reversed(chain):
+        if not _is_trusted_ip(hop, networks):
+            return str(hop)
+    # Every valid hop is a trusted internal proxy; use the earliest valid hop
+    return str(valid_hops[0])
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -636,10 +703,7 @@ class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
             if request.method != "OPTIONS" and norm_path not in ("/health", "/v1/health", "/ready", "/v1/ready"):
                 peer_ip = request.client.host if request.client else "unknown"
                 forwarded_for = request.headers.get("x-forwarded-for", "")
-                if forwarded_for and peer_ip in settings.trusted_proxy_list:
-                    client_ip = forwarded_for.split(",", 1)[0].strip() or peer_ip
-                else:
-                    client_ip = peer_ip
+                client_ip = resolve_client_ip(peer_ip, forwarded_for, settings.trusted_proxy_list)
                 try:
                     if norm_path in _AUTH_RATE_LIMIT_PATHS:
                         allowed, retry_after = login_rate_limiter.allow(f"auth:{client_ip}")

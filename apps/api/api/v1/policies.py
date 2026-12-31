@@ -160,7 +160,14 @@ def get_policy(
     pol = db.query(Policy).filter(Policy.id == policy_id, Policy.workspace_id == auth.workspace_id).first()
     if not pol:
         raise AppError(404, "policy_not_found", "Policy not found.")
-    av = db.query(PolicyVersion).filter(PolicyVersion.id == pol.active_version_id).first() if pol.active_version_id else None
+    av = (
+        db.query(PolicyVersion)
+        .options(selectinload(PolicyVersion.rules))
+        .filter(PolicyVersion.id == pol.active_version_id)
+        .first()
+        if pol.active_version_id
+        else None
+    )
     return {"policy": _serialize_policy(pol, av), "request_id": request_id_ctx.get("-")}
 
 
@@ -202,6 +209,7 @@ def list_policy_versions(
         raise AppError(404, "policy_not_found", "Policy not found.")
     versions = (
         db.query(PolicyVersion)
+        .options(selectinload(PolicyVersion.rules))
         .filter(PolicyVersion.policy_id == pol.id)
         .order_by(PolicyVersion.version_number.desc())
         .all()
@@ -268,8 +276,18 @@ def diff_policy_versions(
     pol = db.query(Policy).filter(Policy.id == policy_id, Policy.workspace_id == auth.workspace_id).first()
     if not pol:
         raise AppError(404, "policy_not_found", "Policy not found.")
-    v1 = db.query(PolicyVersion).filter(PolicyVersion.id == from_version_id, PolicyVersion.policy_id == pol.id).first()
-    v2 = db.query(PolicyVersion).filter(PolicyVersion.id == to_version_id, PolicyVersion.policy_id == pol.id).first()
+    v1 = (
+        db.query(PolicyVersion)
+        .options(selectinload(PolicyVersion.rules))
+        .filter(PolicyVersion.id == from_version_id, PolicyVersion.policy_id == pol.id)
+        .first()
+    )
+    v2 = (
+        db.query(PolicyVersion)
+        .options(selectinload(PolicyVersion.rules))
+        .filter(PolicyVersion.id == to_version_id, PolicyVersion.policy_id == pol.id)
+        .first()
+    )
     if not v1 or not v2:
         raise AppError(404, "policy_version_not_found", "One or both policy versions not found.")
     return {"diff": compute_version_diff(v1, v2), "request_id": request_id_ctx.get("-")}

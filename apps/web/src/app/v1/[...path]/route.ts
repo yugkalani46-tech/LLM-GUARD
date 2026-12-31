@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeBackendUrl } from "@/lib/readiness";
+import { buildForwardedHeaders, readBoundedBody } from "@/lib/proxySecurity";
 import { ALL_PERMISSIONS, loadStore, saveStore } from "@/lib/serverlessGuard";
 import {
   ensureWorkspacePolicies,
@@ -15,15 +16,36 @@ import {
 
 const BACKEND_URL = normalizeBackendUrl(process.env.BACKEND_INTERNAL_URL);
 
-async function proxyToBackend(req: NextRequest, segments: string[]): Promise<NextResponse> {
-  const url = `${BACKEND_URL!}/v1/${segments.join("/")}${req.nextUrl.search}`;
-  const headers = new Headers();
-  req.headers.forEach((v, k) => {
-    if (!["host", "connection", "content-length"].includes(k.toLowerCase())) {
-      headers.set(k, v);
+function isSafeProxySegments(segments: string[]): boolean {
+  if (!segments.length) return false;
+  for (const seg of segments) {
+    if (!seg || seg === "." || seg === "..") return false;
+    if (/[\x00-\x1f\x7f\\]/.test(seg)) return false;
+    let decoded = seg;
+    try {
+      decoded = decodeURIComponent(seg);
+    } catch {
+      return false;
     }
-  });
-  const body = ["GET", "HEAD"].includes(req.method) ? undefined : await req.arrayBuffer();
+    if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || /[\x00-\x1f\x7f]/.test(decoded)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function proxyToBackend(req: NextRequest, segments: string[]): Promise<NextResponse> {
+  if (!isSafeProxySegments(segments)) {
+    return errJson(400, "invalid_path", "Invalid API request path.");
+  }
+  const bounded = await readBoundedBody(req.method, req.headers, req.body);
+  if (!bounded.ok) {
+    return errJson(bounded.status, bounded.code, bounded.message);
+  }
+  const encodedPath = segments.map((s) => encodeURIComponent(s)).join("/");
+  const url = `${BACKEND_URL!}/v1/${encodedPath}${req.nextUrl.search}`;
+  const headers = buildForwardedHeaders(req.headers);
+  const body = bounded.body ? Buffer.from(bounded.body) : undefined;
   const res = await fetch(url, { method: req.method, headers, body, redirect: "manual" });
   return new NextResponse(res.body, { status: res.status, headers: new Headers(res.headers) });
 }
@@ -31,14 +53,6 @@ async function proxyToBackend(req: NextRequest, segments: string[]): Promise<Nex
 async function handle(req: NextRequest, context: { params: Promise<{ path: string[] }> }): Promise<NextResponse> {
   const { path: segments } = await context.params;
   if (BACKEND_URL) return proxyToBackend(req, segments);
-
-  const route = segments.join("/");
-  const method = req.method.toUpperCase();
-  const rid = crypto.randomUUID();
-
-  if (route === "engine/status" && method === "GET") {
-    return handleEngineStatus(rid);
-  }
 
   // Fail closed unconditionally in production when BACKEND_INTERNAL_URL is missing
   if (process.env.NODE_ENV === "production") {
@@ -49,7 +63,29 @@ async function handle(req: NextRequest, context: { params: Promise<{ path: strin
     );
   }
 
-  const body = ["GET", "HEAD", "DELETE"].includes(method) ? {} : await req.json().catch(() => ({}));
+  const route = segments.join("/");
+  const method = req.method.toUpperCase();
+  const rid = crypto.randomUUID();
+
+  if (route === "engine/status" && method === "GET") {
+    return handleEngineStatus(rid);
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let body: Record<string, any> = {};
+  if (!["GET", "HEAD", "DELETE"].includes(method)) {
+    const bounded = await readBoundedBody(method, req.headers, req.body);
+    if (!bounded.ok) {
+      return errJson(bounded.status, bounded.code, bounded.message);
+    }
+    if (bounded.body) {
+      try {
+        body = JSON.parse(Buffer.from(bounded.body).toString("utf-8")) as Record<string, unknown>;
+      } catch {
+        body = {};
+      }
+    }
+  }
 
   const publicRes = handlePublicAuth(req, route, method, body, rid);
   if (publicRes) return publicRes;

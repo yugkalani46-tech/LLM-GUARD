@@ -149,3 +149,52 @@ test("serverless engine enforces REVIEW decision and rule action precedence", ()
   assert.equal(res.sanitized_text, null);
   assert.match(res.recommended_action, /review/i);
 });
+
+test("apiFetch shares a single refresh across concurrent 401s and tolerates malformed CSRF cookie", async () => {
+  const origFetch = globalThis.fetch;
+  const origDoc = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: { cookie: string } }).document = {
+    cookie: "lg_csrf_token=%bad",
+  };
+
+  let refreshCalls = 0;
+  const seen = new Map<string, number>();
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/v1/auth/refresh")) {
+      refreshCalls += 1;
+      await new Promise((r) => setTimeout(r, 25));
+      return new Response(JSON.stringify({ status: "refreshed" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const count = (seen.get(url) || 0) + 1;
+    seen.set(url, count);
+    if (count === 1) {
+      return new Response(
+        JSON.stringify({ error: { code: "token_expired", message: "Expired" } }),
+        { status: 401, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify({ ok: true, url }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    const paths = ["/v1/workspace", "/v1/api-keys", "/v1/providers", "/v1/members", "/v1/audit-logs"];
+    const results = await Promise.all(paths.map((p) => apiFetch<{ ok: boolean }>(p)));
+    assert.equal(refreshCalls, 1, "concurrent 401s must share a single refresh call");
+    assert.equal(results.filter((r) => r.ok).length, 5);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origDoc === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = origDoc;
+    }
+  }
+});

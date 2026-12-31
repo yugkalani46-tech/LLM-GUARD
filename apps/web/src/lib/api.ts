@@ -3,7 +3,12 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
 function getCsrfToken(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(/(?:^|;\s*)lg_csrf_token=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 export class ApiError extends Error {
@@ -19,21 +24,34 @@ export class ApiError extends Error {
   }
 }
 
+let inFlightRefresh: Promise<boolean> | null = null;
+
 async function tryRefreshSession(): Promise<boolean> {
+  if (inFlightRefresh) return inFlightRefresh;
+  const promise = (async () => {
+    try {
+      const csrf = getCsrfToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrf) headers["X-CSRF-Token"] = csrf;
+      const res = await fetch(`${API_BASE}/v1/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({}),
+        cache: "no-store",
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  })();
+  inFlightRefresh = promise;
   try {
-    const csrf = getCsrfToken();
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (csrf) headers["X-CSRF-Token"] = csrf;
-    const res = await fetch(`${API_BASE}/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-      headers,
-      body: JSON.stringify({}),
-      cache: "no-store",
-    });
-    return res.ok;
-  } catch {
-    return false;
+    return await promise;
+  } finally {
+    if (inFlightRefresh === promise) {
+      inFlightRefresh = null;
+    }
   }
 }
 

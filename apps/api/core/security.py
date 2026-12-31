@@ -186,6 +186,13 @@ def decrypt_secret(ciphertext: str) -> str:
 
 
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+_ALIBABA_IMDS_NETWORK = ipaddress.ip_network("100.100.100.200/32")
+_SPECIAL_IPV6_BLOCKED_NETWORKS = (
+    ipaddress.ip_network("64:ff9b::/96"),     # NAT64 well-known prefix (RFC 6052)
+    ipaddress.ip_network("64:ff9b:1::/48"),   # NAT64 local-use prefix (RFC 8215)
+    ipaddress.ip_network("2002::/16"),        # 6to4 relay prefix (can embed private IPv4)
+    ipaddress.ip_network("2001::/32"),        # Teredo tunneling prefix
+)
 
 
 def _assert_public_ip(ip_str: str) -> None:
@@ -196,6 +203,11 @@ def _assert_public_ip(ip_str: str) -> None:
         _assert_public_ip(str(mapped))
         return
     if (
+        isinstance(ip_obj, ipaddress.IPv6Address)
+        and any(ip_obj in net for net in _SPECIAL_IPV6_BLOCKED_NETWORKS)
+    ):
+        raise AppError(400, "ssrf_blocked", "Transition or NAT64 IPv6 addresses are not permitted.")
+    if (
         not ip_obj.is_global
         or ip_obj.is_private
         or ip_obj.is_loopback
@@ -203,7 +215,7 @@ def _assert_public_ip(ip_str: str) -> None:
         or ip_obj.is_multicast
         or ip_obj.is_reserved
         or ip_obj.is_unspecified
-        or (isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK)
+        or (isinstance(ip_obj, ipaddress.IPv4Address) and (ip_obj in _CGNAT_NETWORK or ip_obj in _ALIBABA_IMDS_NETWORK))
     ):
         raise AppError(400, "ssrf_blocked", "Private, loopback, or link-local IP addresses are not permitted.")
 
