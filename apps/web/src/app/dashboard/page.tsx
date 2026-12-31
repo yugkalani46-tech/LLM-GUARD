@@ -7,8 +7,10 @@ import {
   AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
+  BarChart3,
   Calendar,
   Download,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   RefreshCw,
@@ -118,6 +120,7 @@ export default function DashboardPage() {
 
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
+  const [showGraphs, setShowGraphs] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const reqGenRef = useRef(0);
@@ -327,17 +330,17 @@ export default function DashboardPage() {
   return (
     <PageTransition className="mx-auto max-w-7xl space-y-6 pb-8">
       {/* Header + Export Controls */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 lg:flex-row lg:items-center lg:justify-between">
+      <div className="lg-hero flex flex-col gap-4 rounded-3xl border p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-50">Security Analytics Center</h1>
+            <h1 className="lg-text-primary text-2xl font-extrabold tracking-tight">Security Analytics Center</h1>
             {summary && (
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
+              <span className="lg-accent-pill rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold">
                 {summary.has_live_data ? "LIVE TELEMETRY" : "NO EVENTS IN RANGE"}
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="lg-text-muted mt-1 text-xs">
             SQL-aggregated workspace firewall metrics. Distinct request IDs are tracked separately from input/output events.
           </p>
         </div>
@@ -345,9 +348,31 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-expanded={showGraphs}
+            onClick={() => setShowGraphs((v) => !v)}
+            className={`lg-btn-hover inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold cursor-pointer ${
+              showGraphs
+                ? "border border-indigo-500/40 bg-indigo-500/15 text-indigo-300"
+                : "bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950"
+            }`}
+          >
+            {showGraphs ? (
+              <>
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Hide Graphs</span>
+              </>
+            ) : (
+              <>
+                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Show Graphs (10)</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => handleExport("xlsx")}
             disabled={exporting !== null}
-            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{exporting === "xlsx" ? "Generating..." : "Export Excel"}</span>
@@ -357,7 +382,7 @@ export default function DashboardPage() {
             type="button"
             onClick={() => handleExport("pdf")}
             disabled={exporting !== null}
-            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs font-medium text-blue-300 hover:bg-blue-500/20 disabled:opacity-50 cursor-pointer"
+            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-blue-500/10 px-3.5 py-2 text-xs font-semibold text-blue-300 hover:bg-blue-500/20 disabled:opacity-50 cursor-pointer"
           >
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{exporting === "pdf" ? "Generating..." : "Export PDF"}</span>
@@ -367,7 +392,7 @@ export default function DashboardPage() {
             type="button"
             onClick={loadDashboard}
             disabled={loading}
-            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500 cursor-pointer"
+            className="lg-elevated lg-text-secondary inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold hover:border-emerald-500/40 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>Refresh</span>
@@ -376,9 +401,9 @@ export default function DashboardPage() {
       </div>
 
       {/* Date Range Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 mr-1">
-          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+      <div className="lg-surface flex flex-wrap items-center gap-2 rounded-2xl border p-2.5">
+        <span className="lg-text-muted ml-1.5 mr-1 inline-flex items-center gap-1.5 text-xs font-medium">
+          <Calendar className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
           <span>Range:</span>
         </span>
         {(
@@ -395,10 +420,10 @@ export default function DashboardPage() {
             type="button"
             aria-pressed={rangeKey === item.key}
             onClick={() => setRangeKey(item.key)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
               rangeKey === item.key
-                ? "bg-emerald-500 text-slate-950 font-semibold"
-                : "border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] text-slate-300 hover:border-emerald-500/40"
+                ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-sm"
+                : "lg-text-secondary hover:bg-[var(--lg-elevated)]"
             }`}
           >
             {item.label}
@@ -514,14 +539,55 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* 10 Interactive Recharts Visualizations */}
-      <DashboardCharts
-        series={series}
-        dist={dist}
-        patterns={patterns}
-        catTrends={catTrends}
-        benchTrends={benchTrends}
-      />
+      {/* 10 Interactive Recharts Visualizations (On-Demand via Show Graphs button) */}
+      {showGraphs ? (
+        <div className="lg-fade-in space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="lg-text-primary flex items-center gap-2 text-sm font-bold">
+              <BarChart3 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              <span>Interactive Visualizations (10 Charts)</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowGraphs(false)}
+              className="lg-elevated lg-text-secondary inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold hover:border-indigo-500/40 cursor-pointer"
+            >
+              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Hide Graphs</span>
+            </button>
+          </div>
+          <DashboardCharts
+            series={series}
+            dist={dist}
+            patterns={patterns}
+            catTrends={catTrends}
+            benchTrends={benchTrends}
+          />
+        </div>
+      ) : (
+        <div className="lg-surface flex flex-col items-center justify-between gap-4 rounded-2xl border p-5 sm:flex-row">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-500">
+              <BarChart3 className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="lg-text-primary text-sm font-bold">Visual Analytics (10 Interactive Charts)</h2>
+              <p className="lg-text-muted text-xs">
+                Graphs stay hidden by default to keep the overview clean and fast. Expand anytime to inspect trends, categories, latency, and patterns.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-expanded={false}
+            onClick={() => setShowGraphs(true)}
+            className="lg-btn-hover inline-flex shrink-0 items-center gap-2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 px-5 py-2 text-xs font-bold text-slate-950 cursor-pointer"
+          >
+            <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Show Graphs</span>
+          </button>
+        </div>
+      )}
 
       {/* Recent Events Table */}
       <div className="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5">

@@ -163,8 +163,12 @@ def test_excel_and_pdf_report_generation_with_mocked_data():
             "Performance Analysis",
             "Benchmark Results",
         ]
-        # Verify formula-injection neutralization on Security Events sheet excerpt cell (row 2, col 11)
-        assert str(wb["Security Events"].cell(row=2, column=11).value).startswith("'=SUM")
+        # Verify formula-injection neutralization on Security Events sheet excerpt cell (banner=1..3, header=4, data=5, col=11)
+        assert str(wb["Security Events"].cell(row=5, column=11).value).startswith("'=SUM")
+        assert len(wb["Time Trends"]._charts) == 1
+        assert len(wb["Threat Categories"]._charts) == 1
+        assert len(wb["Severity Distribution"]._charts) == 1
+        assert len(wb["Benchmark Results"]._charts) == 1
 
         pdf_bytes = build_pdf_report(_FakeDB(), "ws-1", w)
         assert pdf_bytes.startswith(b"%PDF-1.4\n")

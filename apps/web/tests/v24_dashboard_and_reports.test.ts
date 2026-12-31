@@ -17,6 +17,8 @@ test("dashboard wires date filters, 10 KPIs, 10 Recharts views, and Excel/PDF ex
     "/v1/analytics/export/",
     "Export Excel",
     "Export PDF",
+    "Show Graphs",
+    "Hide Graphs",
     "24h",
     "7d / Weekly",
     "30d / Monthly",

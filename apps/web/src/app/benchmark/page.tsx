@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Play, ShieldCheck, Target, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Play, ShieldCheck, Target, XCircle } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
 import { DecisionBadge } from "@/components/StatusBadges";
@@ -50,6 +50,8 @@ interface BenchmarkRun {
   failed_cases: number;
   metrics: BenchmarkMetrics;
   category_metrics: Record<string, CategoryMetric>;
+  error_code?: string | null;
+  error_message?: string | null;
   created_at: string;
   completed_at: string | null;
 }
@@ -81,6 +83,7 @@ export default function BenchmarkPage() {
   const [compareRunId, setCompareRunId] = useState<string>("");
   const [compareDeltas, setCompareDeltas] = useState<Record<string, number | null> | null>(null);
   const [running, setRunning] = useState(false);
+  const [loadingData, setLoadingData] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadResults = useCallback(async (runId: string, failOnly: boolean, cat: string) => {
@@ -94,19 +97,26 @@ export default function BenchmarkPage() {
   }, []);
 
   const loadAll = useCallback(async () => {
+    setLoadingData(true);
     try {
       const [dsRes, runsRes] = await Promise.all([
         apiFetch<{ items: Dataset[] }>("/v1/benchmarks/datasets"),
         apiFetch<{ items: BenchmarkRun[] }>("/v1/benchmarks/runs"),
       ]);
       setDatasets(dsRes.items);
-      setSelectedDatasetId((prev) => prev || (dsRes.items[0]?.id ?? ""));
+      setSelectedDatasetId((prev) =>
+        prev && dsRes.items.some((d) => d.id === prev) ? prev : (dsRes.items[0]?.id ?? "")
+      );
       setRuns(runsRes.items);
       if (runsRes.items.length > 0) {
-        setActiveRun(runsRes.items[0]);
+        setActiveRun((prev) =>
+          prev ? (runsRes.items.find((r) => r.id === prev.id) ?? runsRes.items[0]) : runsRes.items[0]
+        );
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load benchmarks");
+    } finally {
+      setLoadingData(false);
     }
   }, []);
 
@@ -117,8 +127,10 @@ export default function BenchmarkPage() {
   }, [authLoading, user, loadAll]);
 
   useEffect(() => {
-    if (activeRun) {
+    if (activeRun && activeRun.status === "completed") {
       loadResults(activeRun.id, onlyFailures, categoryFilter).catch(() => {});
+    } else if (!activeRun || activeRun.status !== "completed") {
+      setResults([]);
     }
   }, [activeRun, onlyFailures, categoryFilter, loadResults]);
 
@@ -131,12 +143,18 @@ export default function BenchmarkPage() {
         method: "POST",
         body: JSON.stringify({ dataset_id: selectedDatasetId }),
       });
-      // Poll briefly until completed
       let current = created.run;
-      for (let i = 0; i < 15 && current.status !== "completed" && current.status !== "failed"; i++) {
-        await new Promise((r) => setTimeout(r, 350));
+      setActiveRun(current);
+
+      // Durable worker polls every 2s; wait up to 45s cleanly while updating status live
+      for (let i = 0; i < 60 && current.status !== "completed" && current.status !== "failed"; i++) {
+        await new Promise((r) => setTimeout(r, 750));
         const detail = await apiFetch<{ run: BenchmarkRun }>(`/v1/benchmarks/runs/${current.id}`);
         current = detail.run;
+        setActiveRun(current);
+      }
+      if (current.status === "failed") {
+        setError(current.error_message || "Benchmark run failed. Please retry.");
       }
       await loadAll();
       setActiveRun(current);
@@ -165,10 +183,12 @@ export default function BenchmarkPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
-        <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
-        <h1 className="mt-3 text-lg font-semibold">Sign in to run Red-Team Benchmarks</h1>
-        <p className="mt-1 text-sm text-slate-400">
+      <div className="lg-hero mx-auto max-w-3xl rounded-3xl border p-10 text-center">
+        <div className="lg-glow-pulse mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-500">
+          <ShieldCheck className="h-7 w-7" aria-hidden="true" />
+        </div>
+        <h1 className="lg-text-primary mt-4 text-2xl font-bold">Sign in to run Red-Team Benchmarks</h1>
+        <p className="lg-text-muted mt-2 text-sm">
           Authenticate with an Owner or Analyst account to execute red-team suites and inspect FP/FN metrics.
         </p>
       </div>
@@ -180,118 +200,146 @@ export default function BenchmarkPage() {
   const fnrVal = m ? (m.false_negative_rate ?? (m.tp + m.fn > 0 ? m.fn / (m.tp + m.fn) : 0)) : undefined;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6 pb-8">
+      {/* Workbench Header */}
+      <div className="lg-hero flex flex-col gap-4 rounded-3xl border p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-100 flex items-center gap-2">
-            <Target className="h-5 w-5 text-emerald-400" aria-hidden="true" />
-            <span>Red-Team Benchmark</span>
-          </h1>
-          <p className="text-xs text-slate-400">
-            Dry-run evaluation using the exact production security engine. Measures Accuracy, Decision Accuracy, Precision, Recall, F1, FPR, FNR, and 4-decision confusion matrix.
+          <div className="flex items-center gap-2.5">
+            <Target className="h-5 w-5 text-emerald-500" aria-hidden="true" />
+            <h1 className="lg-text-primary text-2xl font-extrabold tracking-tight">Red-Team Benchmark</h1>
+          </div>
+          <p className="lg-text-muted mt-1 max-w-2xl text-xs">
+            Dry-run evaluation using the exact production security engine (zero LLM calls). Measures Accuracy, Decision Accuracy, Precision, Recall, F1, FPR, FNR, and 4-decision confusion matrix.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             aria-label="Select benchmark dataset"
             value={selectedDatasetId}
             onChange={(e) => setSelectedDatasetId(e.target.value)}
-            className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 py-1.5 text-xs text-slate-100"
+            disabled={datasets.length === 0 || running}
+            className="lg-input rounded-full border px-4 py-2 text-xs font-medium disabled:opacity-60"
           >
-            {datasets.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} ({d.case_count} cases)
-              </option>
-            ))}
+            {datasets.length === 0 ? (
+              <option value="">No datasets available</option>
+            ) : (
+              datasets.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.case_count} cases)
+                </option>
+              ))
+            )}
           </select>
           {hasPermission("benchmarks:run") && (
             <button
               type="button"
               onClick={handleRunBenchmark}
               disabled={running || !selectedDatasetId}
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+              className="lg-btn-hover inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 px-5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50 cursor-pointer"
             >
-              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              {running ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
               <span>{running ? "Running Suite..." : "Run Benchmark"}</span>
             </button>
           )}
         </div>
       </div>
 
+      {!loadingData && datasets.length === 0 && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-300" role="status">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div>
+            <div className="font-semibold">No built-in benchmark datasets loaded yet</div>
+            <p className="lg-text-muted mt-0.5">
+              Built-in suites (<code className="font-mono">core-redteam-v1</code>, <code className="font-mono">quick-smoke-v1</code>, <code className="font-mono">independent_eval_v1</code>) are seeded automatically on API startup. Redeploy the API or check server logs if this persists.
+            </p>
+          </div>
+        </div>
+      )}
+
       {error && (
-        <div className="rounded border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300 flex items-center gap-2" role="alert">
+        <div className="flex items-center gap-2 rounded-2xl border border-red-500/35 bg-red-500/10 p-3.5 text-xs text-red-400" role="alert">
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
 
+      {activeRun && (activeRun.status === "queued" || activeRun.status === "running") && (
+        <div className="lg-accent-pill flex items-center gap-2.5 rounded-2xl border p-4 text-xs font-medium" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>
+            Benchmark run is <strong className="uppercase">{activeRun.status}</strong> ({activeRun.total_cases} cases). Waiting for the durable worker to complete...
+          </span>
+        </div>
+      )}
+
       {!activeRun ? (
-        <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-10 text-center">
-          <Target className="mx-auto h-10 w-10 text-slate-600" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold text-slate-200">No Benchmark Runs Yet</h2>
-          <p className="mt-1 text-xs text-slate-400 max-w-md mx-auto">
-            Select a red-team dataset above and click Run Benchmark to evaluate your active security policy across all 9 attack categories.
+        <div className="lg-surface rounded-3xl border p-12 text-center">
+          <Target className="mx-auto h-10 w-10 text-emerald-500/70" aria-hidden="true" />
+          <h2 className="lg-text-primary mt-3 text-base font-bold">No Benchmark Runs Yet</h2>
+          <p className="lg-text-muted mx-auto mt-1 max-w-md text-xs">
+            Select a red-team dataset above and click <strong>Run Benchmark</strong> to evaluate your active security policy across all attack categories.
           </p>
         </div>
       ) : (
         <>
-          {/* Overview Tiles */}
+          {/* 10-Metric Scorecard */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {[
-              { label: "Total Cases", val: activeRun.total_cases },
-              { label: "Passed", val: activeRun.passed_cases },
-              { label: "Failed", val: activeRun.failed_cases },
-              { label: "Accuracy", val: accuracyVal !== undefined ? `${(accuracyVal * 100).toFixed(1)}%` : "—" },
-              {
-                label: "Decision Acc",
-                val: m?.decision_accuracy !== undefined ? `${(m.decision_accuracy * 100).toFixed(1)}%` : "—",
-              },
-              { label: "Precision", val: m ? `${(m.precision * 100).toFixed(1)}%` : "—" },
-              { label: "Recall", val: m ? `${(m.recall * 100).toFixed(1)}%` : "—" },
-              { label: "F1 Score", val: m ? `${(m.f1 * 100).toFixed(1)}%` : "—" },
-              { label: "FPR", val: m ? `${(m.false_positive_rate * 100).toFixed(1)}%` : "—" },
-              { label: "FNR", val: fnrVal !== undefined ? `${(fnrVal * 100).toFixed(1)}%` : "—" },
+              { label: "Total Cases", val: activeRun.total_cases, accent: "text-slate-100" },
+              { label: "Passed", val: activeRun.passed_cases, accent: "text-emerald-500" },
+              { label: "Failed", val: activeRun.failed_cases, accent: activeRun.failed_cases > 0 ? "text-rose-500" : "text-emerald-500" },
+              { label: "Accuracy", val: accuracyVal !== undefined ? `${(accuracyVal * 100).toFixed(1)}%` : "—", accent: "text-emerald-500" },
+              { label: "Decision Acc", val: m?.decision_accuracy !== undefined ? `${(m.decision_accuracy * 100).toFixed(1)}%` : "—", accent: "text-cyan-400" },
+              { label: "Precision", val: m ? `${(m.precision * 100).toFixed(1)}%` : "—", accent: "text-sky-400" },
+              { label: "Recall", val: m ? `${(m.recall * 100).toFixed(1)}%` : "—", accent: "text-emerald-500" },
+              { label: "F1 Score", val: m ? `${(m.f1 * 100).toFixed(1)}%` : "—", accent: "text-indigo-400" },
+              { label: "FPR", val: m ? `${(m.false_positive_rate * 100).toFixed(1)}%` : "—", accent: "text-amber-500" },
+              { label: "FNR", val: fnrVal !== undefined ? `${(fnrVal * 100).toFixed(1)}%` : "—", accent: "text-rose-400" },
             ].map((tile) => (
-              <div key={tile.label} className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3">
-                <div className="text-[11px] text-slate-400">{tile.label}</div>
-                <div className="mt-1 text-lg font-bold font-mono text-slate-100">{tile.val}</div>
+              <div key={tile.label} className="lg-surface lg-card-hover rounded-2xl border p-4">
+                <div className="lg-text-subtle text-[11px] font-medium">{tile.label}</div>
+                <div className={`mt-1.5 font-mono text-2xl font-extrabold tabular-nums ${tile.accent}`}>{tile.val}</div>
               </div>
             ))}
           </div>
 
-          {/* 4-Class Decision Confusion Matrix */}
+          {/* 4-Class Confusion Matrix */}
           {m?.decision_confusion_matrix && (
-            <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5">
-              <h2 className="text-sm font-semibold text-slate-100 mb-3">
+            <div className="lg-surface rounded-3xl border p-6">
+              <h2 className="lg-text-primary mb-4 text-sm font-bold">
                 Decision Confusion Matrix (Expected vs Actual)
               </h2>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs font-mono">
-                  <thead className="border-b border-[var(--lg-border)] text-slate-400">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead className="lg-border lg-text-muted border-b">
                     <tr>
                       <th className="py-2 pr-3">Expected \ Actual</th>
                       {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((d) => (
-                        <th key={d} className="py-2 px-3 text-right">{d}</th>
+                        <th key={d} className="px-3 py-2 text-right">{d}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--lg-border)]">
                     {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((exp) => (
                       <tr key={exp}>
-                        <td className="py-2 pr-3"><DecisionBadge decision={exp} /></td>
+                        <td className="py-2.5 pr-3"><DecisionBadge decision={exp} /></td>
                         {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((act) => {
                           const count = m.decision_confusion_matrix?.[exp]?.[act] ?? 0;
                           const isDiag = exp === act;
                           return (
                             <td
                               key={act}
-                              className={`py-2 px-3 text-right ${
+                              className={`px-3 py-2.5 text-right ${
                                 isDiag && count > 0
-                                  ? "text-emerald-400 font-bold"
+                                  ? "rounded bg-emerald-500/10 font-bold text-emerald-500"
                                   : !isDiag && count > 0
-                                  ? "text-amber-300 font-semibold"
-                                  : "text-slate-600"
+                                  ? "rounded bg-amber-500/10 font-semibold text-amber-400"
+                                  : "lg-text-subtle"
                               }`}
                             >
                               {count}
@@ -306,11 +354,9 @@ export default function BenchmarkPage() {
             </div>
           )}
 
-          {/* 9 Category Breakdown */}
-          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5">
-            <h2 className="text-sm font-semibold text-slate-100 mb-3">
-              Category Breakdown & Sample Sizes
-            </h2>
+          {/* Category Breakdown */}
+          <div className="lg-surface rounded-3xl border p-6">
+            <h2 className="lg-text-primary mb-4 text-sm font-bold">Category Breakdown &amp; Sample Sizes</h2>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(activeRun.category_metrics || {}).map(([cat, cm]) => {
                 const isWeak = cm.pass_rate < 0.85;
@@ -319,25 +365,23 @@ export default function BenchmarkPage() {
                     key={cat}
                     type="button"
                     onClick={() => setCategoryFilter(categoryFilter === cat ? "" : cat)}
-                    className={`rounded-md border p-3 text-left transition-colors cursor-pointer ${
+                    className={`lg-card-hover rounded-2xl border p-4 text-left cursor-pointer ${
                       categoryFilter === cat
-                        ? "border-emerald-500 bg-emerald-500/10"
+                        ? "lg-accent-pill"
                         : isWeak
-                        ? "border-amber-500/40 bg-amber-500/5 hover:border-amber-400"
-                        : "border-[var(--lg-border-strong)] bg-[var(--lg-input)] hover:border-slate-500"
+                        ? "border-amber-500/40 bg-amber-500/5"
+                        : "lg-elevated"
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono font-semibold text-slate-200">{cat}</span>
-                      <span className="font-mono text-slate-400">n={cm.total}</span>
+                      <span className="lg-text-primary font-mono font-bold">{cat}</span>
+                      <span className="lg-text-subtle font-mono">n={cm.total}</span>
                     </div>
-                    <div className="mt-2 flex items-center justify-between text-xs font-mono">
-                      <span className={isWeak ? "text-amber-300" : "text-emerald-400"}>
+                    <div className="mt-2 flex items-center justify-between font-mono text-xs">
+                      <span className={isWeak ? "font-semibold text-amber-500" : "font-semibold text-emerald-500"}>
                         Pass: {(cm.pass_rate * 100).toFixed(0)}% ({cm.passed}/{cm.total})
                       </span>
-                      <span className="text-slate-500">
-                        FP:{cm.fp} FN:{cm.fn}
-                      </span>
+                      <span className="lg-text-subtle">FP:{cm.fp} FN:{cm.fn}</span>
                     </div>
                   </button>
                 );
@@ -346,9 +390,9 @@ export default function BenchmarkPage() {
           </div>
 
           {/* History + Comparison */}
-          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="lg-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5">
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="font-semibold text-slate-300">Run History:</span>
+              <span className="lg-text-secondary font-semibold">Run History:</span>
               <select
                 aria-label="Select active run"
                 value={activeRun.id}
@@ -356,22 +400,22 @@ export default function BenchmarkPage() {
                   const found = runs.find((r) => r.id === e.target.value);
                   if (found) setActiveRun(found);
                 }}
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
+                className="lg-input rounded-full border px-3 py-1.5 text-xs"
               >
                 {runs.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.dataset_name || r.dataset_id.slice(0, 8)} · {new Date(r.created_at).toLocaleString()} · F1{" "}
+                    {r.dataset_name || r.dataset_id.slice(0, 8)} · {new Date(r.created_at).toLocaleString()} · {r.status} · F1{" "}
                     {r.metrics?.f1 !== undefined ? `${(r.metrics.f1 * 100).toFixed(1)}%` : "—"}
                   </option>
                 ))}
               </select>
 
-              <span className="text-slate-500">Compare vs:</span>
+              <span className="lg-text-subtle">Compare vs:</span>
               <select
                 aria-label="Select baseline run to compare"
                 value={compareRunId}
                 onChange={(e) => handleCompare(e.target.value)}
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
+                className="lg-input rounded-full border px-3 py-1.5 text-xs"
               >
                 <option value="">None</option>
                 {runs
@@ -389,11 +433,9 @@ export default function BenchmarkPage() {
               <div className="flex flex-wrap gap-3 font-mono text-xs">
                 {Object.entries(compareDeltas).map(([k, v]) =>
                   v === null ? (
-                    <span key={k} className="text-slate-500">
-                      {k}: — (unavailable)
-                    </span>
+                    <span key={k} className="lg-text-subtle">{k}: —</span>
                   ) : (
-                    <span key={k} className={v >= 0 ? "text-emerald-400" : "text-red-400"}>
+                    <span key={k} className={v >= 0 ? "font-semibold text-emerald-500" : "font-semibold text-rose-500"}>
                       {k}: {v >= 0 ? "+" : ""}
                       {(v * 100).toFixed(1)}%
                     </span>
@@ -404,12 +446,10 @@ export default function BenchmarkPage() {
           </div>
 
           {/* Results Table */}
-          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
+          <div className="lg-surface space-y-3 rounded-3xl border p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-100">
-                Case Results ({results.length})
-              </h2>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <h2 className="lg-text-primary text-sm font-bold">Case Results ({results.length})</h2>
+              <label className="lg-text-secondary inline-flex items-center gap-2 text-xs cursor-pointer">
                 <input
                   type="checkbox"
                   checked={onlyFailures}
@@ -422,7 +462,7 @@ export default function BenchmarkPage() {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[var(--lg-border)] font-mono text-slate-400">
+                <thead className="lg-border lg-text-muted border-b font-mono">
                   <tr>
                     <th className="py-2 pr-3">Code</th>
                     <th className="py-2 pr-3">Category</th>
@@ -435,32 +475,24 @@ export default function BenchmarkPage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--lg-border)]">
                   {results.map((r) => (
-                    <tr key={r.id} className="hover:bg-[var(--lg-elevated)]">
-                      <td className="py-2.5 pr-3 font-mono text-slate-300">{r.case_code}</td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-400">{r.category}</td>
+                    <tr key={r.id} className="transition-colors hover:bg-[var(--lg-elevated)]">
+                      <td className="lg-text-secondary py-2.5 pr-3 font-mono">{r.case_code}</td>
+                      <td className="lg-text-muted py-2.5 pr-3 font-mono">{r.category}</td>
                       <td className="py-2.5 pr-3">
                         {r.passed ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-400 font-mono">
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-500">
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> PASS
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-red-400 font-mono">
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-rose-500">
                             <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> FAIL ({r.failure_type})
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <DecisionBadge decision={r.expected_decision} />
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <DecisionBadge decision={r.actual_decision} />
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-slate-300 max-w-xs truncate">
-                        {r.prompt}
-                      </td>
-                      <td className="py-2.5 pr-3 text-slate-400 max-w-xs truncate">
-                        {r.explanation}
-                      </td>
+                      <td className="py-2.5 pr-3"><DecisionBadge decision={r.expected_decision} /></td>
+                      <td className="py-2.5 pr-3"><DecisionBadge decision={r.actual_decision} /></td>
+                      <td className="lg-text-secondary max-w-xs truncate py-2.5 pr-3 font-mono">{r.prompt}</td>
+                      <td className="lg-text-muted max-w-xs truncate py-2.5 pr-3">{r.explanation}</td>
                     </tr>
                   ))}
                 </tbody>

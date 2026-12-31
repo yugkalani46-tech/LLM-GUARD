@@ -14,9 +14,10 @@ _SEED_ADVISORY_LOCK_ID = 728391045
 
 def _datasets_dir() -> Path | None:
     resolved = Path(__file__).resolve()
+    # Prefer bundled datasets inside apps/api (Railway/Docker build context), fallback to repo root
     for parent in resolved.parents:
         candidate = parent / "benchmarks" / "datasets"
-        if candidate.is_dir():
+        if candidate.is_dir() and any(candidate.glob("*.json")):
             return candidate
     return None
 
@@ -29,6 +30,7 @@ def seed_datasets(db: Session) -> None:
     """
     ds_dir = _datasets_dir()
     if ds_dir is None or not ds_dir.exists():
+        logger.warning("No benchmark datasets directory found; skipping built-in dataset seeding.")
         return
 
     # Serialize concurrent seeding transactions across all replicas (auto-released on commit/rollback).
