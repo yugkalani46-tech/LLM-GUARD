@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, History, Lock, RotateCcw, Save, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, CheckCircle2, History, Lock, RotateCcw, Save, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
 import { DecisionBadge, SeverityBadge } from "@/components/StatusBadges";
@@ -53,29 +54,47 @@ export default function PoliciesPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const isDirty = Boolean(
+    draftVersion &&
+      selectedPolicy?.active_version &&
+      JSON.stringify(draftVersion) !== JSON.stringify(selectedPolicy.active_version)
+  );
+
+  // Warn before closing/leaving tab with unsaved policy changes
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
+
   const loadVersions = useCallback(async (polId: string) => {
     const res = await apiFetch<{ items: PolicyVersion[] }>(`/v1/policies/${polId}/versions`);
     setVersions(res.items);
   }, []);
 
-  const loadPolicies = useCallback(async (preferredId?: string) => {
-    try {
-      const res = await apiFetch<{ items: Policy[] }>("/v1/policies");
-      setPolicies(res.items);
-      if (res.items.length > 0) {
-        const current = preferredId
-          ? res.items.find((p) => p.id === preferredId) || res.items[0]
-          : res.items[0];
-        setSelectedPolicy(current);
-        if (current.active_version) {
-          setDraftVersion(structuredClone(current.active_version));
+  const loadPolicies = useCallback(
+    async (preferredId?: string) => {
+      try {
+        const res = await apiFetch<{ items: Policy[] }>("/v1/policies");
+        setPolicies(res.items);
+        if (res.items.length > 0) {
+          const current = preferredId
+            ? res.items.find((p) => p.id === preferredId) || res.items[0]
+            : res.items[0];
+          setSelectedPolicy(current);
+          if (current.active_version) setDraftVersion(structuredClone(current.active_version));
+          await loadVersions(current.id);
         }
-        await loadVersions(current.id);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Failed to load policies");
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load policies");
-    }
-  }, [loadVersions]);
+    },
+    [loadVersions]
+  );
 
   useEffect(() => {
     if (!authLoading && user) {
@@ -84,7 +103,7 @@ export default function PoliciesPage() {
   }, [authLoading, user, loadPolicies]);
 
   const handleSaveNewVersion = async () => {
-    if (!selectedPolicy || !draftVersion) return;
+    if (!selectedPolicy || !draftVersion || saving) return;
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -120,9 +139,10 @@ export default function PoliciesPage() {
   };
 
   const handleRollback = async (versionId: string) => {
-    if (!selectedPolicy) return;
+    if (!selectedPolicy || saving) return;
     setSaving(true);
     setError(null);
+    setMessage(null);
     try {
       await apiFetch(`/v1/policies/${selectedPolicy.id}/rollback`, {
         method: "POST",
@@ -137,11 +157,23 @@ export default function PoliciesPage() {
     }
   };
 
-  if (!authLoading && !user) {
+  if (authLoading) {
+    return <div className="lg-skeleton h-64 rounded-lg" aria-busy="true" aria-label="Loading policies" />;
+  }
+
+  if (!user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
-        <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
-        <h1 className="mt-3 text-lg font-semibold">Sign in to manage Security Policies</h1>
+      <div className="lg-surface mx-auto max-w-2xl rounded-xl border p-8 text-center">
+        <div className="lg-accent-pill mx-auto flex h-11 w-11 items-center justify-center rounded-lg border">
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <h1 className="lg-text-primary mt-4 text-lg font-semibold">Sign in to manage Security Policies</h1>
+        <p className="lg-text-muted mt-1 text-xs">
+          Edit versioned detection thresholds, enforcement modes, and rollback history.
+        </p>
+        <Link href="/login" className="lg-btn-primary mt-5 inline-flex h-9 items-center rounded-md px-4 text-xs font-semibold">
+          Sign In
+        </Link>
       </div>
     );
   }
@@ -149,15 +181,15 @@ export default function PoliciesPage() {
   const canWrite = hasPermission("policies:write");
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-100 flex items-center gap-2">
-            <Lock className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+          <h1 className="lg-text-primary flex items-center gap-2 text-xl font-semibold tracking-tight">
+            <Lock className="h-5 w-5 text-[var(--lg-brand-text)]" aria-hidden="true" />
             <span>Security Policies</span>
           </h1>
-          <p className="text-xs text-slate-400">
-            Configure versioned detection rules, thresholds, enforcement mode, and rollback history.
+          <p className="lg-text-muted mt-0.5 text-xs">
+            Immutable versioned rulesets, enforcement mode controls, and one-click rollback.
           </p>
         </div>
 
@@ -170,7 +202,7 @@ export default function PoliciesPage() {
             if (pol?.active_version) setDraftVersion(structuredClone(pol.active_version));
             if (pol) loadVersions(pol.id);
           }}
-          className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 py-1.5 text-xs text-slate-100"
+          className="lg-input h-9 rounded-lg border px-3 text-xs font-medium"
         >
           {policies.map((p) => (
             <option key={p.id} value={p.id}>
@@ -181,54 +213,50 @@ export default function PoliciesPage() {
       </div>
 
       {error && (
-        <div className="rounded border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300 flex items-center gap-2" role="alert">
+        <div role="alert" className="lg-dec-block flex items-center gap-2 rounded-md border p-3 text-xs">
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
       {message && (
-        <div className="rounded border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-          {message}
+        <div role="status" className="lg-dec-allow flex items-center gap-2 rounded-md border p-3 text-xs">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{message}</span>
         </div>
       )}
 
       {draftVersion && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          {/* Rule Editor */}
-          <div className="lg:col-span-2 rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
-            <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="lg-surface overflow-hidden rounded-lg border lg:col-span-2">
+            <div className="lg-border grid gap-3 border-b p-4 sm:grid-cols-4">
               <div>
-                <label htmlFor="policy-enforcement-mode" className="block text-[11px] text-slate-400 mb-1">Enforcement</label>
+                <label htmlFor="policy-enforcement-mode" className="lg-text-subtle mb-1 block text-[11px] font-medium">Enforcement</label>
                 <select
                   id="policy-enforcement-mode"
                   disabled={!canWrite}
                   value={draftVersion.enforcement_mode}
-                  onChange={(e) =>
-                    setDraftVersion({ ...draftVersion, enforcement_mode: e.target.value as "enforce" | "audit_only" })
-                  }
-                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs"
+                  onChange={(e) => setDraftVersion({ ...draftVersion, enforcement_mode: e.target.value as "enforce" | "audit_only" })}
+                  className="lg-input h-9 w-full rounded-lg border px-2 text-xs"
                 >
                   <option value="enforce">Enforce</option>
                   <option value="audit_only">Audit Only</option>
                 </select>
               </div>
               <div>
-                <label htmlFor="policy-fail-mode" className="block text-[11px] text-slate-400 mb-1">Fail Mode</label>
+                <label htmlFor="policy-fail-mode" className="lg-text-subtle mb-1 block text-[11px] font-medium">Fail Mode</label>
                 <select
                   id="policy-fail-mode"
                   disabled={!canWrite}
                   value={draftVersion.fail_mode}
-                  onChange={(e) =>
-                    setDraftVersion({ ...draftVersion, fail_mode: e.target.value as "closed" | "open" })
-                  }
-                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs"
+                  onChange={(e) => setDraftVersion({ ...draftVersion, fail_mode: e.target.value as "closed" | "open" })}
+                  className="lg-input h-9 w-full rounded-lg border px-2 text-xs"
                 >
                   <option value="closed">Fail-Closed</option>
                   <option value="open">Fail-Open</option>
                 </select>
               </div>
               <div>
-                <label htmlFor="policy-block-threshold" className="block text-[11px] text-slate-400 mb-1">Block Threshold</label>
+                <label htmlFor="policy-block-threshold" className="lg-text-subtle mb-1 block text-[11px] font-medium">Block Threshold</label>
                 <input
                   id="policy-block-threshold"
                   type="number"
@@ -237,11 +265,11 @@ export default function PoliciesPage() {
                   disabled={!canWrite}
                   value={draftVersion.block_threshold}
                   onChange={(e) => setDraftVersion({ ...draftVersion, block_threshold: Number(e.target.value) })}
-                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs font-mono"
+                  className="lg-input h-9 w-full rounded-lg border px-2.5 font-mono text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label htmlFor="policy-review-threshold" className="block text-[11px] text-slate-400 mb-1">Review Threshold</label>
+                <label htmlFor="policy-review-threshold" className="lg-text-subtle mb-1 block text-[11px] font-medium">Review Threshold</label>
                 <input
                   id="policy-review-threshold"
                   type="number"
@@ -250,26 +278,26 @@ export default function PoliciesPage() {
                   disabled={!canWrite}
                   value={draftVersion.review_threshold}
                   onChange={(e) => setDraftVersion({ ...draftVersion, review_threshold: Number(e.target.value) })}
-                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs font-mono"
+                  className="lg-input h-9 w-full rounded-lg border px-2.5 font-mono text-xs tabular-nums"
                 />
               </div>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[var(--lg-border)] font-mono text-slate-400">
+                <thead className="lg-border lg-elevated lg-text-subtle border-b font-mono text-[10px] uppercase">
                   <tr>
-                    <th className="py-2 pr-2">Enabled</th>
-                    <th className="py-2 pr-2">Rule / Category</th>
-                    <th className="py-2 pr-2">Severity</th>
-                    <th className="py-2 pr-2">Action</th>
-                    <th className="py-2 pr-2">Threshold</th>
+                    <th className="py-2 pl-4 pr-2">On</th>
+                    <th className="py-2 pr-3">Rule / Category</th>
+                    <th className="py-2 pr-3">Severity</th>
+                    <th className="py-2 pr-3">Action</th>
+                    <th className="py-2 pr-4">Threshold</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--lg-border)]">
                   {draftVersion.rules.map((rule, idx) => (
-                    <tr key={rule.rule_key}>
-                      <td className="py-2.5 pr-2">
+                    <tr key={rule.rule_key} className="lg-row-hover">
+                      <td className="py-2.5 pl-4 pr-2">
                         <input
                           type="checkbox"
                           aria-label={`Enable ${rule.name}`}
@@ -282,14 +310,12 @@ export default function PoliciesPage() {
                           }}
                         />
                       </td>
-                      <td className="py-2.5 pr-2">
-                        <div className="font-medium text-slate-200">{rule.name}</div>
-                        <div className="font-mono text-[11px] text-slate-500">{rule.category}</div>
+                      <td className="py-2.5 pr-3">
+                        <div className="lg-text-primary font-medium">{rule.name}</div>
+                        <div className="lg-text-subtle font-mono text-[10px]">{rule.category}</div>
                       </td>
-                      <td className="py-2.5 pr-2">
-                        <SeverityBadge severity={rule.severity} />
-                      </td>
-                      <td className="py-2.5 pr-2">
+                      <td className="py-2.5 pr-3"><SeverityBadge severity={rule.severity} /></td>
+                      <td className="py-2.5 pr-3">
                         {canWrite ? (
                           <select
                             aria-label={`Action for ${rule.name}`}
@@ -299,7 +325,7 @@ export default function PoliciesPage() {
                               copy[idx] = { ...rule, action: e.target.value as PolicyRule["action"] };
                               setDraftVersion({ ...draftVersion, rules: copy });
                             }}
-                            className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1 text-xs font-mono"
+                            className="lg-input h-8 rounded-lg border px-2 font-mono text-xs"
                           >
                             <option value="BLOCK">BLOCK</option>
                             <option value="REVIEW">REVIEW</option>
@@ -310,7 +336,7 @@ export default function PoliciesPage() {
                           <DecisionBadge decision={rule.action} />
                         )}
                       </td>
-                      <td className="py-2.5 pr-2">
+                      <td className="py-2.5 pr-4">
                         <input
                           type="number"
                           aria-label={`Threshold for ${rule.name}`}
@@ -323,7 +349,7 @@ export default function PoliciesPage() {
                             copy[idx] = { ...rule, threshold: Number(e.target.value) };
                             setDraftVersion({ ...draftVersion, rules: copy });
                           }}
-                          className="w-16 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1 text-xs font-mono"
+                          className="lg-input h-8 w-16 rounded-lg border px-2 font-mono text-xs tabular-nums"
                         />
                       </td>
                     </tr>
@@ -333,59 +359,70 @@ export default function PoliciesPage() {
             </div>
 
             {canWrite && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-[var(--lg-border)] pt-4">
+              <div className="lg-border sticky bottom-0 z-10 flex flex-wrap items-center gap-2.5 border-t bg-[var(--lg-surface)] p-4">
+                {isDirty && (
+                  <span className="lg-dec-sanitize rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold">
+                    Unsaved changes
+                  </span>
+                )}
                 <input
                   type="text"
                   aria-label="Policy version change summary"
                   value={changeSummary}
                   onChange={(e) => setChangeSummary(e.target.value)}
                   placeholder="Change summary..."
-                  className="flex-1 min-w-[200px] rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5 text-xs"
+                  className="lg-input h-9 min-w-[200px] flex-1 rounded-lg border px-3 text-xs"
                 />
+                {isDirty && selectedPolicy?.active_version && (
+                  <button
+                    type="button"
+                    onClick={() => setDraftVersion(structuredClone(selectedPolicy.active_version!))}
+                    className="lg-btn-secondary inline-flex h-9 items-center rounded-lg border px-3 text-xs font-medium cursor-pointer"
+                  >
+                    Discard
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleSaveNewVersion}
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                  className="lg-btn-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Publish New Version</span>
+                  <span>{saving ? "Publishing..." : "Publish New Version"}</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Version History */}
-          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <History className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <div className="lg-surface space-y-3 rounded-xl border p-4">
+            <h2 className="lg-text-primary flex items-center gap-2 text-xs font-semibold">
+              <History className="h-4 w-4 text-[var(--lg-brand-text)]" aria-hidden="true" />
               <span>Version History</span>
             </h2>
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {versions.map((v) => {
                 const isActive = v.id === selectedPolicy?.active_version_id;
                 return (
                   <div
                     key={v.id}
-                    className={`rounded border p-3 text-xs ${
-                      isActive ? "border-emerald-500/40 bg-emerald-500/5" : "border-[var(--lg-border-strong)] bg-[var(--lg-input)]"
-                    }`}
+                    className={`rounded-md border p-3 text-xs ${isActive ? "lg-accent-pill" : "lg-elevated"}`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-semibold text-slate-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="lg-text-primary font-mono font-semibold">
                         v{v.version_number} {isActive && "(ACTIVE)"}
                       </span>
-                      <span className="font-mono text-[10px] text-slate-500">
+                      <span className="lg-text-subtle font-mono text-[10px]">
                         {v.enforcement_mode} · fail-{v.fail_mode}
                       </span>
                     </div>
-                    <p className="mt-1 text-slate-400">{v.change_summary}</p>
+                    <p className="lg-text-muted mt-1">{v.change_summary}</p>
                     {!isActive && canWrite && (
                       <button
                         type="button"
                         onClick={() => handleRollback(v.id)}
                         disabled={saving}
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:underline cursor-pointer"
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--lg-brand-text)] hover:underline cursor-pointer"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" /> Rollback to v{v.version_number}
                       </button>

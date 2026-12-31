@@ -200,6 +200,77 @@ def get_event_detail(
     return data
 
 
+class ReportVerdictRequest(BaseModel):
+    reason: str = Field(default="Reported as wrong verdict from console.", max_length=500)
+
+
+@router.post("/events/{event_id}/report")
+def report_wrong_verdict(
+    event_id: str,
+    body: ReportVerdictRequest,
+    auth: AuthContext = Depends(require_permission("events:read")),
+    db: Session = Depends(get_db),
+):
+    """Queue a security event for human review when a user flags an incorrect verdict."""
+    event = (
+        db.query(SecurityEvent)
+        .options(joinedload(SecurityEvent.review_item))
+        .filter(SecurityEvent.id == event_id, SecurityEvent.workspace_id == auth.workspace_id)
+        .with_for_update()
+        .first()
+    )
+    if not event:
+        raise AppError(404, "event_not_found", "Security event not found.")
+
+    existing = event.review_item
+    if existing and existing.status == "pending":
+        return {
+            "id": existing.id,
+            "event_id": event.id,
+            "status": existing.status,
+            "already_queued": True,
+            "request_id": request_id_ctx.get("-"),
+        }
+
+    reason_text = (body.reason or "Reported as wrong verdict.").strip()
+    if existing:
+        existing.status = "pending"
+        existing.resolution_notes = f"Re-opened: {reason_text}"
+        existing.resolved_by_user_id = None
+        existing.resolved_at = None
+        review = existing
+    else:
+        review = ReviewItem(
+            workspace_id=auth.workspace_id,
+            event_id=event.id,
+            status="pending",
+            resolution_notes=f"Reported: {reason_text}",
+        )
+        db.add(review)
+    event.outcome = "review_pending"
+    db.flush()
+
+    record_audit(
+        db,
+        auth.workspace_id,
+        auth.user_id,
+        auth.user_email or "api_key",
+        "event.verdict_reported",
+        "security_event",
+        event.id,
+        {"review_id": review.id},
+        request_id_ctx.get("-"),
+    )
+    db.commit()
+    return {
+        "id": review.id,
+        "event_id": event.id,
+        "status": review.status,
+        "already_queued": False,
+        "request_id": request_id_ctx.get("-"),
+    }
+
+
 @router.get("/reviews")
 def list_reviews(
     status: Optional[str] = Query(default="pending"),

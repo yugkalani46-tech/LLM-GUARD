@@ -1,7 +1,23 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Copy, Cpu, Download, FolderOpen, Key, Plus, Settings, ShieldCheck, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Cpu,
+  Download,
+  FolderOpen,
+  Key,
+  Plus,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
 
@@ -52,23 +68,31 @@ interface AuditRow {
   created_at: string;
 }
 
+type SettingsTab = "keys" | "providers" | "workspace" | "backups" | "team";
+
 export default function SettingsPage() {
   const { user, loading: authLoading, hasPermission } = useAuth();
+  const [activeTab, setActiveTab] = useState<SettingsTab>("keys");
+
   const [keys, setKeys] = useState<ApiKeyRow[]>([]);
   const [newKeyName, setNewKeyName] = useState("");
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
   const [ws, setWs] = useState<WorkspaceInfo | null>(null);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [audits, setAudits] = useState<AuditRow[]>([]);
   const [providers, setProviders] = useState<ProviderRow[]>([]);
+
   const [provName, setProvName] = useState("");
   const [provType, setProvType] = useState<ProviderRow["provider_type"]>("openai");
   const [provModel, setProvModel] = useState("gpt-4o-mini");
   const [provBaseUrl, setProvBaseUrl] = useState("");
   const [provKey, setProvKey] = useState("");
+
   const [error, setError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
   const [backupFolderName, setBackupFolderName] = useState<string | null>(null);
   const [autoBackupEnabled, setAutoBackupEnabled] = useState(false);
   const [autoBackupMinutes, setAutoBackupMinutes] = useState(60);
@@ -84,24 +108,22 @@ export default function SettingsPage() {
 
   const loadSettings = useCallback(async () => {
     try {
-      const wsRes = await apiFetch<{ workspace: WorkspaceInfo }>("/v1/workspace");
-      setWs(wsRes.workspace);
+      const tasks: Promise<unknown>[] = [
+        apiFetch<{ workspace: WorkspaceInfo }>("/v1/workspace").then((r) => setWs(r.workspace)),
+      ];
       if (hasPermission("apikeys:read")) {
-        const kRes = await apiFetch<{ items: ApiKeyRow[] }>("/v1/api-keys");
-        setKeys(kRes.items);
+        tasks.push(apiFetch<{ items: ApiKeyRow[] }>("/v1/api-keys").then((r) => setKeys(r.items)));
       }
       if (hasPermission("providers:read")) {
-        const pRes = await apiFetch<{ items: ProviderRow[] }>("/v1/providers");
-        setProviders(pRes.items);
+        tasks.push(apiFetch<{ items: ProviderRow[] }>("/v1/providers").then((r) => setProviders(r.items)));
       }
       if (hasPermission("members:read")) {
-        const mRes = await apiFetch<{ items: MemberRow[] }>("/v1/members");
-        setMembers(mRes.items);
+        tasks.push(apiFetch<{ items: MemberRow[] }>("/v1/members").then((r) => setMembers(r.items)));
       }
       if (hasPermission("audit:read")) {
-        const aRes = await apiFetch<{ items: AuditRow[] }>("/v1/audit-logs?limit=20");
-        setAudits(aRes.items);
+        tasks.push(apiFetch<{ items: AuditRow[] }>("/v1/audit-logs?limit=20").then((r) => setAudits(r.items)));
       }
+      await Promise.all(tasks);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load settings");
     }
@@ -226,7 +248,7 @@ export default function SettingsPage() {
       }>;
     }).showDirectoryPicker;
     if (!picker) {
-      setBackupStatus("Your browser does not support folder selection; Backup Now will download a JSON file instead.");
+      setBackupStatus("Folder selection is unsupported in this browser; Backup Now downloads a JSON file instead.");
       return;
     }
     try {
@@ -285,55 +307,134 @@ export default function SettingsPage() {
     return () => window.clearInterval(timer);
   }, [autoBackupEnabled, autoBackupMinutes, handleRunBackup, hasPermission]);
 
-  if (!authLoading && !user) {
+  if (authLoading) {
+    return <div className="lg-skeleton h-64 rounded-lg" aria-busy="true" aria-label="Loading settings" />;
+  }
+
+  if (!user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
-        <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
-        <h1 className="mt-3 text-lg font-semibold">Sign in to manage Settings & API Keys</h1>
+      <div className="lg-surface mx-auto max-w-2xl rounded-xl border p-8 text-center">
+        <div className="lg-accent-pill mx-auto flex h-11 w-11 items-center justify-center rounded-lg border">
+          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <h1 className="lg-text-primary mt-4 text-lg font-semibold">Sign in to manage Workspace Settings</h1>
+        <p className="lg-text-muted mt-1 text-xs">
+          API keys, encrypted provider credentials, backups, RBAC members, and audit logs require authentication.
+        </p>
+        <Link href="/login" className="lg-btn-primary mt-5 inline-flex h-9 items-center rounded-md px-4 text-xs font-semibold">
+          Sign In
+        </Link>
       </div>
     );
   }
 
+  const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    ...(hasPermission("apikeys:read") ? [{ id: "keys" as const, label: "API Keys", icon: Key }] : []),
+    ...(hasPermission("providers:read") ? [{ id: "providers" as const, label: "Providers", icon: Cpu }] : []),
+    { id: "workspace", label: "Workspace", icon: Settings },
+    ...(hasPermission("workspace:write") ? [{ id: "backups" as const, label: "Backups", icon: Download }] : []),
+    ...(hasPermission("members:read") || hasPermission("audit:read") ? [{ id: "team" as const, label: "Team & Audit", icon: Users }] : []),
+  ];
+
+  const effectiveTab = tabs.some((t) => t.id === activeTab) ? activeTab : (tabs[0]?.id ?? "workspace");
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-12">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold text-slate-100 flex items-center gap-2">
-          <Settings className="h-5 w-5 text-emerald-400" aria-hidden="true" />
-          <span>Settings & API Key Management</span>
+        <h1 className="lg-text-primary flex items-center gap-2 text-xl font-semibold tracking-tight">
+          <Settings className="h-5 w-5 text-[var(--lg-brand-text)]" aria-hidden="true" />
+          <span>Workspace Settings</span>
         </h1>
-        <p className="text-xs text-slate-400">
-          Manage workspace security defaults, scoped API keys (secrets shown once only), team RBAC, and audit logs.
+        <p className="lg-text-muted mt-0.5 text-xs">
+          Manage scoped API keys, encrypted LLM credentials, workspace defaults, backups, RBAC members, and audit logs.
         </p>
       </div>
 
+      {/* Section Tabs */}
+      <div role="tablist" aria-label="Settings sections" className="lg-border flex gap-1 overflow-x-auto border-b">
+        {tabs.map((t, index) => {
+          const Icon = t.icon;
+          const selected = effectiveTab === t.id;
+          return (
+            <button
+              key={t.id}
+              id={`settings-tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`settings-panel-${t.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => {
+                setActiveTab(t.id);
+                setError(null);
+                setSavedMsg(null);
+              }}
+              onKeyDown={(e) => {
+                if (!tabs.length) return;
+                let nextIndex: number | null = null;
+                if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+                else if (e.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+                else if (e.key === "Home") nextIndex = 0;
+                else if (e.key === "End") nextIndex = tabs.length - 1;
+                if (nextIndex === null) return;
+                e.preventDefault();
+                const nextTab = tabs[nextIndex];
+                setActiveTab(nextTab.id);
+                setError(null);
+                setSavedMsg(null);
+                document.getElementById(`settings-tab-${nextTab.id}`)?.focus();
+              }}
+              className={`relative inline-flex h-10 shrink-0 items-center gap-1.5 px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                selected ? "lg-text-accent" : "lg-text-muted hover:text-[var(--lg-text)]"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.label}</span>
+              {selected && (
+                <motion.span
+                  layoutId="settings-tab-line"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#5B8CFF] to-[#9CC2FF]"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {error && (
-        <div className="rounded border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300 flex items-center gap-2" role="alert">
+        <div role="alert" className="lg-dec-block flex items-center gap-2 rounded-md border p-3 text-xs">
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
       {savedMsg && (
-        <div className="rounded border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-          {savedMsg}
+        <div role="status" className="lg-dec-allow flex items-center gap-2 rounded-md border p-3 text-xs">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{savedMsg}</span>
         </div>
       )}
 
+      <div
+        role="tabpanel"
+        id={`settings-panel-${effectiveTab}`}
+        aria-labelledby={`settings-tab-${effectiveTab}`}
+        tabIndex={0}
+        className="space-y-5 focus:outline-none"
+      >
       {/* API Keys */}
-      {hasPermission("apikeys:read") && (
-        <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <Key className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-              <span>API Keys</span>
-            </h2>
+      {effectiveTab === "keys" && hasPermission("apikeys:read") && (
+        <section className="lg-surface space-y-4 rounded-xl border p-4 sm:p-5">
+          <div>
+            <h2 className="lg-text-primary text-sm font-semibold">Scoped API Keys</h2>
+            <p className="lg-text-subtle mt-0.5 text-xs">Hashed with SHA-256 at rest. Secrets are displayed once upon creation.</p>
           </div>
 
           {createdSecret && (
-            <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs">
-              <div className="font-semibold text-amber-300">
-                Copy your new API key now — it will never be displayed again:
-              </div>
-              <div className="flex items-center justify-between gap-2 rounded bg-[var(--lg-input)] px-3 py-2 font-mono text-emerald-300">
+            <div className="lg-dec-sanitize space-y-2 rounded-md border p-3 text-xs">
+              <div className="font-semibold">Copy your new API key now — it will never be displayed again:</div>
+              <div className="lg-code-block flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 font-mono text-sky-300">
                 <span className="break-all">{createdSecret}</span>
                 <button
                   type="button"
@@ -342,9 +443,9 @@ export default function SettingsPage() {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1 rounded border border-[var(--lg-border-strong)] px-2 py-1 text-[11px] text-slate-200 hover:bg-[var(--lg-elevated)] cursor-pointer"
+                  className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 text-[11px] text-slate-200 cursor-pointer"
                 >
-                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  {copied ? <Check className="h-3 w-3 text-[var(--lg-brand-text)]" /> : <Copy className="h-3 w-3" />}
                   <span>{copied ? "Copied" : "Copy"}</span>
                 </button>
               </div>
@@ -360,12 +461,9 @@ export default function SettingsPage() {
                 value={newKeyName}
                 onChange={(e) => setNewKeyName(e.target.value)}
                 placeholder="Key name (e.g., prod-chatbot-gateway)"
-                className="flex-1 min-w-[220px] rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5 text-xs"
+                className="lg-input h-9 min-w-[200px] flex-1 rounded-lg border px-3 text-xs"
               />
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
-              >
+              <button type="submit" className="lg-btn-primary inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold cursor-pointer">
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Create Key
               </button>
             </form>
@@ -373,37 +471,31 @@ export default function SettingsPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[var(--lg-border)] font-mono text-slate-400">
+              <thead className="lg-border lg-elevated lg-text-subtle border-b font-mono text-[10px] uppercase">
                 <tr>
-                  <th className="py-2 pr-3">Name</th>
+                  <th className="py-2 pl-3 pr-3">Name</th>
                   <th className="py-2 pr-3">Prefix</th>
                   <th className="py-2 pr-3">Status</th>
                   <th className="py-2 pr-3">Created</th>
-                  <th className="py-2 pr-3">Action</th>
+                  <th className="py-2 pr-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--lg-border)]">
                 {keys.map((k) => (
-                  <tr key={k.id}>
-                    <td className="py-2.5 pr-3 text-slate-200">{k.name}</td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-400">{k.key_prefix}••••••••</td>
-                    <td className="py-2.5 pr-3 font-mono">
+                  <tr key={k.id} className="lg-row-hover">
+                    <td className="lg-text-primary py-2.5 pl-3 pr-3 font-medium">{k.name}</td>
+                    <td className="lg-text-muted py-2.5 pr-3 font-mono">{k.key_prefix}••••••••</td>
+                    <td className="py-2.5 pr-3 font-mono text-[11px]">
                       {k.revoked_at ? (
-                        <span className="text-red-400">REVOKED</span>
+                        <span className="font-semibold text-rose-400">REVOKED</span>
                       ) : (
-                        <span className="text-emerald-400">ACTIVE</span>
+                        <span className="font-semibold text-[var(--lg-brand-text)]">ACTIVE</span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-400">
-                      {new Date(k.created_at).toLocaleDateString()}
-                    </td>
-                    <td className="py-2.5 pr-3">
+                    <td className="lg-text-muted py-2.5 pr-3 tabular-nums">{new Date(k.created_at).toLocaleDateString()}</td>
+                    <td className="py-2.5 pr-3 text-right">
                       {!k.revoked_at && hasPermission("apikeys:write") && (
-                        <button
-                          type="button"
-                          onClick={() => handleRevokeKey(k.id)}
-                          className="inline-flex items-center gap-1 text-red-400 hover:underline cursor-pointer"
-                        >
+                        <button type="button" onClick={() => handleRevokeKey(k.id)} className="inline-flex items-center gap-1 text-rose-400 hover:underline cursor-pointer">
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Revoke
                         </button>
                       )}
@@ -416,100 +508,51 @@ export default function SettingsPage() {
         </section>
       )}
 
-      {/* LLM Provider Credentials (Encrypted) */}
-      {hasPermission("providers:read") && (
-        <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
-          <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            <span>LLM Provider Credentials (Encrypted at Rest)</span>
-          </h2>
-          <p className="text-xs text-slate-400">
-            Connect your own OpenAI, Anthropic, Gemini, or custom OpenAI-compatible endpoint. Provider keys are encrypted with authenticated encryption and never returned after saving.
-          </p>
+      {/* Providers */}
+      {effectiveTab === "providers" && hasPermission("providers:read") && (
+        <section className="lg-surface space-y-4 rounded-xl border p-4 sm:p-5">
+          <div>
+            <h2 className="lg-text-primary text-sm font-semibold">LLM Provider Credentials</h2>
+            <p className="lg-text-subtle mt-0.5 text-xs">
+              Encrypted with Fernet authenticated encryption (AES-128-CBC + HMAC-SHA256) and never returned after saving.
+            </p>
+          </div>
 
           {hasPermission("providers:write") && (
-            <form onSubmit={handleCreateProvider} className="grid gap-2.5 sm:grid-cols-5 text-xs">
-              <input
-                type="text"
-                aria-label="Provider label"
-                required
-                value={provName}
-                onChange={(e) => setProvName(e.target.value)}
-                placeholder="Label (e.g. Prod OpenAI)"
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5"
-              />
-              <select
-                aria-label="Provider type"
-                value={provType}
-                onChange={(e) => setProvType(e.target.value as ProviderRow["provider_type"])}
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5"
-              >
+            <form onSubmit={handleCreateProvider} className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              <input type="text" aria-label="Provider label" required value={provName} onChange={(e) => setProvName(e.target.value)} placeholder="Label (e.g. Prod OpenAI)" className="lg-input h-9 rounded-lg border px-2.5 text-xs" />
+              <select aria-label="Provider type" value={provType} onChange={(e) => setProvType(e.target.value as ProviderRow["provider_type"])} className="lg-input h-9 rounded-lg border px-2.5 text-xs">
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic</option>
                 <option value="gemini">Google Gemini</option>
                 <option value="openai_compatible">OpenAI-Compatible</option>
               </select>
-              <input
-                type="text"
-                aria-label="Provider default model"
-                required
-                value={provModel}
-                onChange={(e) => setProvModel(e.target.value)}
-                placeholder="Model (e.g. gpt-4o-mini)"
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 font-mono"
-              />
-              <input
-                type="password"
-                aria-label="Provider API key"
-                required
-                value={provKey}
-                onChange={(e) => setProvKey(e.target.value)}
-                placeholder="Provider API Key"
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 font-mono"
-              />
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center gap-1 rounded bg-emerald-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
-              >
+              <input type="text" aria-label="Provider default model" required value={provModel} onChange={(e) => setProvModel(e.target.value)} placeholder="Model (e.g. gpt-4o-mini)" className="lg-input h-9 rounded-lg border px-2.5 font-mono text-xs" />
+              <input type="password" aria-label="Provider API key" required value={provKey} onChange={(e) => setProvKey(e.target.value)} placeholder="Provider API Key" className="lg-input h-9 rounded-lg border px-2.5 font-mono text-xs" />
+              <button type="submit" className="lg-btn-primary inline-flex h-9 items-center justify-center gap-1 rounded-md px-3 text-xs font-semibold cursor-pointer">
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add Provider
               </button>
               {provType === "openai_compatible" && (
-                <input
-                  type="url"
-                  aria-label="OpenAI-compatible base URL"
-                  required
-                  value={provBaseUrl}
-                  onChange={(e) => setProvBaseUrl(e.target.value)}
-                  placeholder="https://your-endpoint.example.com/v1"
-                  className="sm:col-span-5 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 font-mono"
-                />
+                <input type="url" aria-label="OpenAI-compatible base URL" required value={provBaseUrl} onChange={(e) => setProvBaseUrl(e.target.value)} placeholder="https://your-endpoint.example.com/v1" className="lg-input h-9 rounded-lg border px-2.5 font-mono text-xs sm:col-span-2 lg:col-span-5" />
               )}
             </form>
           )}
 
           {providers.length === 0 ? (
-            <div className="text-xs text-slate-500">No LLM provider credentials configured yet.</div>
+            <div className="lg-text-subtle py-4 text-xs">No LLM provider credentials configured yet.</div>
           ) : (
             <div className="space-y-2 text-xs">
               {providers.map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-2">
-                  <div>
-                    <span className="font-medium text-slate-200">{p.name}</span>
-                    <span className="ml-2 font-mono text-[11px] text-emerald-400 uppercase">{p.provider_type}</span>
-                    <span className="ml-2 font-mono text-[11px] text-slate-400">{p.default_model}</span>
-                    <span className="ml-2 font-mono text-[11px] text-slate-500">{p.key_hint}</span>
-                    {p.is_default && (
-                      <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                        DEFAULT
-                      </span>
-                    )}
+                <div key={p.id} className="lg-elevated lg-border flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="lg-text-primary font-medium">{p.name}</span>
+                    <span className="font-mono text-[10px] uppercase text-[var(--lg-brand-text)]">{p.provider_type}</span>
+                    <span className="lg-text-muted font-mono text-[11px]">{p.default_model}</span>
+                    <span className="lg-text-subtle font-mono text-[11px]">{p.key_hint}</span>
+                    {p.is_default && <span className="lg-accent-pill rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold">DEFAULT</span>}
                   </div>
                   {hasPermission("providers:write") && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteProvider(p.id)}
-                      className="inline-flex items-center gap-1 text-red-400 hover:underline cursor-pointer"
-                    >
+                    <button type="button" onClick={() => handleDeleteProvider(p.id)} className="inline-flex items-center gap-1 text-rose-400 hover:underline cursor-pointer">
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove
                     </button>
                   )}
@@ -520,195 +563,130 @@ export default function SettingsPage() {
         </section>
       )}
 
-      {/* Workspace Security Preferences */}
-      {ws && (
-        <form onSubmit={handleSaveWorkspace} className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
-          <h2 className="text-sm font-semibold text-slate-100">Workspace & Security Preferences</h2>
-          <div className="grid gap-4 sm:grid-cols-3 text-xs">
+      {/* Workspace */}
+      {effectiveTab === "workspace" && ws && (
+        <form onSubmit={handleSaveWorkspace} className="lg-surface space-y-4 rounded-xl border p-4 sm:p-5">
+          <h2 className="lg-text-primary text-sm font-semibold">Workspace Security Preferences</h2>
+          <div className="grid gap-3.5 sm:grid-cols-3 text-xs">
             <div>
-              <label htmlFor="ws-name" className="block text-slate-400 mb-1">Workspace Name</label>
-              <input
-                id="ws-name"
-                type="text"
-                disabled={!hasPermission("workspace:write")}
-                value={ws.name}
-                onChange={(e) => setWs({ ...ws, name: e.target.value })}
-                className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5"
-              />
+              <label htmlFor="ws-name" className="lg-text-subtle mb-1 block font-medium">Workspace Name</label>
+              <input id="ws-name" type="text" disabled={!hasPermission("workspace:write")} value={ws.name} onChange={(e) => setWs({ ...ws, name: e.target.value })} className="lg-input h-9 w-full rounded-lg border px-3" />
             </div>
             <div>
-              <label htmlFor="ws-fail-mode" className="block text-slate-400 mb-1">Default Fail Mode</label>
-              <select
-                id="ws-fail-mode"
-                disabled={!hasPermission("workspace:write")}
-                value={ws.fail_mode}
-                onChange={(e) => setWs({ ...ws, fail_mode: e.target.value as "closed" | "open" })}
-                className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5"
-              >
+              <label htmlFor="ws-fail-mode" className="lg-text-subtle mb-1 block font-medium">Default Fail Mode</label>
+              <select id="ws-fail-mode" disabled={!hasPermission("workspace:write")} value={ws.fail_mode} onChange={(e) => setWs({ ...ws, fail_mode: e.target.value as "closed" | "open" })} className="lg-input h-9 w-full rounded-lg border px-3">
                 <option value="closed">Fail-Closed (Recommended)</option>
                 <option value="open">Fail-Open</option>
               </select>
             </div>
             <div>
-              <label htmlFor="ws-retention" className="block text-slate-400 mb-1">Log Retention (Days)</label>
-              <input
-                id="ws-retention"
-                type="number"
-                min={1}
-                max={365}
-                disabled={!hasPermission("workspace:write")}
-                value={ws.retention_days}
-                onChange={(e) => setWs({ ...ws, retention_days: Number(e.target.value) })}
-                className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5 font-mono"
-              />
+              <label htmlFor="ws-retention" className="lg-text-subtle mb-1 block font-medium">Log Retention (Days)</label>
+              <input id="ws-retention" type="number" min={1} max={365} disabled={!hasPermission("workspace:write")} value={ws.retention_days} onChange={(e) => setWs({ ...ws, retention_days: Number(e.target.value) })} className="lg-input h-9 w-full rounded-lg border px-3 font-mono tabular-nums" />
             </div>
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              disabled={!hasPermission("workspace:write")}
-              checked={ws.raw_capture_enabled}
-              onChange={(e) => setWs({ ...ws, raw_capture_enabled: e.target.checked })}
-            />
+          <label className="lg-text-secondary flex items-center gap-2 text-xs cursor-pointer">
+            <input type="checkbox" disabled={!hasPermission("workspace:write")} checked={ws.raw_capture_enabled} onChange={(e) => setWs({ ...ws, raw_capture_enabled: e.target.checked })} />
             <span>Opt-in raw payload capture (off by default; redacted excerpts + SHA-256 hashes always stored)</span>
           </label>
           {hasPermission("workspace:write") && (
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="submit"
-                className="rounded bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
-              >
-                Save Preferences
-              </button>
-              <button
-                type="button"
-                onClick={handleRunRetention}
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-4 py-1.5 text-xs font-medium text-slate-200 hover:bg-[var(--lg-muted)] cursor-pointer"
-              >
-                Run Retention Cleanup Now
-              </button>
+            <div className="flex flex-wrap gap-2.5">
+              <button type="submit" className="lg-btn-primary h-9 rounded-md px-4 text-xs font-semibold cursor-pointer">Save Preferences</button>
+              <button type="button" onClick={handleRunRetention} className="lg-btn-secondary h-9 rounded-lg border px-4 text-xs font-medium cursor-pointer">Run Retention Cleanup Now</button>
             </div>
           )}
         </form>
       )}
 
-      {/* Workspace Backups (Manual + Automatic to Chosen Folder) */}
-      {hasPermission("workspace:write") && (
-        <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Backups */}
+      {effectiveTab === "backups" && hasPermission("workspace:write") && (
+        <section className="lg-surface space-y-4 rounded-xl border p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-                <Download className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                Workspace Backups (Manual &amp; Automatic)
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Choose a local folder on your device to save secret-free JSON backups (workspace settings, policies, rules, benchmark runs, and event metadata).
+              <h2 className="lg-text-primary text-sm font-semibold">Workspace Backups (Manual &amp; Automatic)</h2>
+              <p className="lg-text-subtle mt-0.5 text-xs">
+                Save secret-free JSON snapshots (settings, policies, rules, benchmark runs, event metadata) to a folder you choose.
               </p>
             </div>
             {backupFolderName && (
-              <span className="rounded bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+              <span className="lg-accent-pill rounded-lg border px-2.5 py-1 font-mono text-[11px]">
                 Folder: {backupFolderName}
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleSelectBackupFolder}
-              className="inline-flex items-center gap-1.5 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[var(--lg-muted)] cursor-pointer"
-            >
-              <FolderOpen className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="button" onClick={handleSelectBackupFolder} className="lg-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium cursor-pointer">
+              <FolderOpen className="h-3.5 w-3.5 text-[var(--lg-brand-text)]" aria-hidden="true" />
               {backupFolderName ? "Change Folder" : "Choose Backup Folder"}
             </button>
-            <button
-              type="button"
-              disabled={backingUp}
-              onClick={() => void handleRunBackup()}
-              className="inline-flex items-center gap-1.5 rounded bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
-            >
+            <button type="button" disabled={backingUp} onClick={() => void handleRunBackup()} className="lg-btn-primary inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold disabled:opacity-60 cursor-pointer">
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {backingUp ? "Backing up..." : "Backup Now"}
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 border-t border-[var(--lg-border)] pt-3 text-xs text-slate-300">
+          <div className="lg-border lg-text-secondary flex flex-wrap items-center gap-4 border-t pt-3 text-xs">
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoBackupEnabled}
-                onChange={(e) => setAutoBackupEnabled(e.target.checked)}
-              />
+              <input type="checkbox" checked={autoBackupEnabled} onChange={(e) => setAutoBackupEnabled(e.target.checked)} />
               <span>Enable automatic backup</span>
             </label>
             <label className="flex items-center gap-2">
-              <span className="text-slate-400">Every</span>
-              <select
-                value={autoBackupMinutes}
-                onChange={(e) => setAutoBackupMinutes(Number(e.target.value))}
-                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1 text-xs"
-              >
+              <span className="lg-text-muted">Every</span>
+              <select value={autoBackupMinutes} onChange={(e) => setAutoBackupMinutes(Number(e.target.value))} className="lg-input h-8 rounded-lg border px-2 text-xs">
                 <option value={15}>15 minutes</option>
                 <option value={60}>1 hour</option>
                 <option value={360}>6 hours</option>
                 <option value={1440}>24 hours</option>
               </select>
             </label>
-            {lastBackupAt && (
-              <span className="font-mono text-[11px] text-slate-400">
-                Last backup: {lastBackupAt}
-              </span>
-            )}
+            {lastBackupAt && <span className="lg-text-subtle font-mono text-[11px]">Last backup: {lastBackupAt}</span>}
           </div>
 
-          {backupStatus && (
-            <p className="text-xs text-emerald-300" role="status">
-              {backupStatus}
-            </p>
-          )}
-          <p className="text-[11px] text-slate-500">
-            Note: Automatic backup runs while this tab remains open. If your browser does not support direct folder selection (e.g., Firefox/Safari), backups fall back to standard file download. Re-select your folder after refreshing the page.
+          {backupStatus && <p className="text-xs text-[var(--lg-brand-text)]" role="status">{backupStatus}</p>}
+          <p className="lg-text-subtle text-[11px]">
+            Automatic backups run while this tab stays open. Browsers without direct folder access fall back to file downloads.
           </p>
         </section>
       )}
 
-      {/* Members & Audit Logs */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {members.length > 0 && (
-          <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-100">Workspace Members (RBAC)</h2>
-            <div className="space-y-2 text-xs">
-              {members.map((m) => (
-                <div key={m.id} className="flex items-center justify-between rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-2">
-                  <div>
-                    <div className="font-medium text-slate-200">{m.name}</div>
-                    <div className="text-slate-500 font-mono text-[11px]">{m.email}</div>
+      {/* Team & Audit */}
+      {effectiveTab === "team" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {members.length > 0 && (
+            <section className="lg-surface space-y-3 rounded-xl border p-4">
+              <h2 className="lg-text-primary text-xs font-semibold">Workspace Members (RBAC)</h2>
+              <div className="space-y-2 text-xs">
+                {members.map((m) => (
+                  <div key={m.id} className="lg-elevated lg-border flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="lg-text-primary truncate font-medium">{m.name}</div>
+                      <div className="lg-text-subtle truncate font-mono text-[11px]">{m.email}</div>
+                    </div>
+                    <span className="lg-accent-pill shrink-0 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase">{m.role}</span>
                   </div>
-                  <span className="rounded bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] uppercase text-emerald-400">
-                    {m.role}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                ))}
+              </div>
+            </section>
+          )}
 
-        {audits.length > 0 && (
-          <section className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-100">Recent Audit Logs</h2>
-            <div className="space-y-2 text-xs max-h-64 overflow-y-auto">
-              {audits.map((a) => (
-                <div key={a.id} className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-2">
-                  <div className="flex justify-between font-mono text-[11px]">
-                    <span className="text-emerald-400">{a.action}</span>
-                    <span className="text-slate-500">{new Date(a.created_at).toLocaleString()}</span>
+          {audits.length > 0 && (
+            <section className="lg-surface space-y-3 rounded-xl border p-4">
+              <h2 className="lg-text-primary text-xs font-semibold">Recent Audit Logs</h2>
+              <div className="max-h-80 space-y-2 overflow-y-auto text-xs">
+                {audits.map((a) => (
+                  <div key={a.id} className="lg-elevated lg-border rounded-lg border px-3 py-2">
+                    <div className="flex flex-wrap justify-between gap-1 font-mono text-[11px]">
+                      <span className="font-medium text-[var(--lg-brand-text)]">{a.action}</span>
+                      <span className="lg-text-subtle tabular-nums">{new Date(a.created_at).toLocaleString()}</span>
+                    </div>
+                    <div className="lg-text-muted mt-0.5 truncate">Actor: {a.actor_email}</div>
                   </div>
-                  <div className="mt-0.5 text-slate-400">Actor: {a.actor_email}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
       </div>
     </div>
   );

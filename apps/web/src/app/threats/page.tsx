@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { AlertCircle, Radar, ShieldCheck } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Search, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
-import { SeverityBadge } from "@/components/StatusBadges";
+import { SeverityBadge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { EmptyState, ErrorState } from "@/components/ui/Skeleton";
+import { TableShell, Th } from "@/components/ui/Table";
 
 interface ThreatCategory {
   category: string;
@@ -30,135 +36,158 @@ export default function ThreatsPage() {
   const [categories, setCategories] = useState<ThreatCategory[]>([]);
   const [patterns, setPatterns] = useState<ThreatPattern[]>([]);
   const [selectedCat, setSelectedCat] = useState<string>("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const load = () => {
+    setError(null);
+    Promise.all([
+      apiFetch<{ items: ThreatCategory[] }>("/v1/threats/categories"),
+      apiFetch<{ items: ThreatPattern[] }>("/v1/threats/patterns"),
+    ])
+      .then(([c, p]) => {
+        setCategories(c.items);
+        setPatterns(p.items);
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : "Failed to load threat telemetry");
+      });
+  };
+
   useEffect(() => {
-    if (!authLoading && user) {
-      Promise.all([
-        apiFetch<{ items: ThreatCategory[] }>("/v1/threats/categories"),
-        apiFetch<{ items: ThreatPattern[] }>("/v1/threats/patterns"),
-      ])
-        .then(([c, p]) => {
-          setCategories(c.items);
-          setPatterns(p.items);
-        })
-        .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : "Failed to load threat intelligence");
-        });
-    }
+    if (!authLoading && user) load();
   }, [authLoading, user]);
 
-  if (!authLoading && !user) {
+  const filteredPatterns = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return patterns.filter((p) => {
+      if (selectedCat && p.category !== selectedCat) return false;
+      if (!q) return true;
+      return (
+        p.rule_id.toLowerCase().includes(q) ||
+        p.detector.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.sample_explanation.toLowerCase().includes(q)
+      );
+    });
+  }, [patterns, selectedCat, search]);
+
+  if (authLoading) {
+    return <div className="lg-skeleton h-72 rounded-2xl border border-[var(--lg-border)]" aria-busy="true" aria-label="Loading threats" />;
+  }
+
+  if (!user) {
     return (
-      <div className="lg-hero mx-auto max-w-3xl rounded-3xl border p-10 text-center">
-        <ShieldCheck className="mx-auto h-10 w-10 text-emerald-500" aria-hidden="true" />
-        <h1 className="lg-text-primary mt-3 text-lg font-bold">Sign in to view Threat Detection</h1>
-        <p className="lg-text-muted mt-1 text-xs">
-          Inspect live detector hits, category severity, and rule telemetry in your workspace.
+      <Card depth="floating" className="mx-auto max-w-xl py-12 text-center">
+        <div className="lg-accent-pill mx-auto flex h-12 w-12 items-center justify-center rounded-xl border">
+          <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h1 className="mt-5 text-xl font-bold text-[var(--lg-text)]">Sign in to view Threat Matrix</h1>
+        <p className="mx-auto mt-2 max-w-md text-sm text-[var(--lg-text-muted)]">
+          Inspect SQL-aggregated threat categories, severity counts, and matched rule patterns.
         </p>
-      </div>
+        <Link href="/login" className="lg-btn-primary mt-6 inline-flex h-10 items-center rounded-lg px-5 text-sm font-semibold">
+          Sign In
+        </Link>
+      </Card>
     );
   }
 
-  const filteredPatterns = selectedCat
-    ? patterns.filter((p) => p.category === selectedCat)
-    : patterns;
-
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="lg-hero rounded-2xl border p-5 sm:p-6">
-        <h1 className="lg-text-primary flex items-center gap-2 text-xl font-bold tracking-tight">
-          <Radar className="h-5 w-5 text-emerald-500" aria-hidden="true" />
-          <span>Threat Detection &amp; Investigation</span>
-        </h1>
-        <p className="lg-text-muted mt-1 text-xs">
-          Explore all 9 threat categories, live hit counts, average risk scores, and triggered detector rules.
-        </p>
-      </div>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Detection Telemetry"
+        title="Threat Matrix"
+        description="Filter workspace events by threat category and search triggered rule patterns across detectors."
+        actions={
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--lg-text-subtle)]" aria-hidden="true" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search rules…"
+              className="pl-9"
+              aria-label="Search threat rules"
+            />
+          </div>
+        }
+      />
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 p-3 text-xs text-red-400" role="alert">
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={load} />}
 
-      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map((c) => (
-          <button
-            key={c.category}
-            type="button"
-            onClick={() => setSelectedCat(selectedCat === c.category ? "" : c.category)}
-            className={`lg-card-hover rounded-2xl border p-4 text-left cursor-pointer ${
-              selectedCat === c.category
-                ? "lg-accent-pill"
-                : "lg-surface"
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="lg-text-primary text-sm font-semibold">{c.label}</span>
-              <SeverityBadge severity={c.default_severity} />
-            </div>
-            <p className="lg-text-muted mt-1.5 text-xs leading-relaxed">{c.description}</p>
-            <div className="lg-border lg-text-secondary mt-3 flex items-center justify-between border-t pt-2.5 font-mono text-xs">
-              <span>Events: {c.event_count}</span>
-              <span>Avg Risk: {c.avg_risk_score}</span>
-            </div>
-          </button>
-        ))}
-      </div>
-
-      <div className="lg-surface space-y-3 rounded-2xl border p-5">
-        <div className="flex items-center justify-between">
-          <h2 className="lg-text-primary text-sm font-bold">
-            Triggered Detector Patterns {selectedCat ? `(${selectedCat})` : "(All)"}
-          </h2>
-          {selectedCat && (
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setSelectedCat("")}
+          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            selectedCat === ""
+              ? "border-[var(--lg-brand)] bg-[var(--lg-brand-soft)] text-[var(--lg-brand-text)]"
+              : "border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-text-muted)] hover:text-[var(--lg-text)]"
+          }`}
+        >
+          All categories
+        </button>
+        {categories.map((c) => {
+          const active = selectedCat === c.category;
+          return (
             <button
+              key={c.category}
               type="button"
-              onClick={() => setSelectedCat("")}
-              className="text-xs font-medium text-emerald-500 hover:underline cursor-pointer"
+              onClick={() => setSelectedCat(active ? "" : c.category)}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                active
+                  ? "border-[var(--lg-brand)] bg-[var(--lg-brand-soft)] text-[var(--lg-brand-text)]"
+                  : "border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-text-muted)] hover:border-[var(--lg-border-hover)] hover:text-[var(--lg-text)]"
+              }`}
             >
-              Clear filter
+              <span>{c.label}</span>
+              <span className="font-mono text-[10px] opacity-80">{c.event_count}</span>
             </button>
-          )}
-        </div>
-
-        {filteredPatterns.length === 0 ? (
-          <div className="lg-text-subtle py-8 text-center text-xs">
-            No detector patterns triggered yet. Run inspections in the Playground or API to observe live patterns.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="lg-border lg-text-muted border-b font-mono">
-                <tr>
-                  <th className="py-2 pr-3">Rule ID</th>
-                  <th className="py-2 pr-3">Detector</th>
-                  <th className="py-2 pr-3">Category</th>
-                  <th className="py-2 pr-3">Severity</th>
-                  <th className="py-2 pr-3">Hits</th>
-                  <th className="py-2 pr-3">Avg Risk</th>
-                  <th className="py-2 pr-3">Explanation</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--lg-border)]">
-                {filteredPatterns.map((p) => (
-                  <tr key={p.rule_id} className="transition-colors hover:bg-[var(--lg-elevated)]">
-                    <td className="py-2.5 pr-3 font-mono font-semibold text-emerald-500">{p.rule_id}</td>
-                    <td className="lg-text-secondary py-2.5 pr-3 font-mono">{p.detector}</td>
-                    <td className="lg-text-muted py-2.5 pr-3 font-mono">{p.category}</td>
-                    <td className="py-2.5 pr-3"><SeverityBadge severity={p.severity} /></td>
-                    <td className="lg-text-primary py-2.5 pr-3 font-mono">{p.hits}</td>
-                    <td className="lg-text-primary py-2.5 pr-3 font-mono">{p.avg_risk_score}</td>
-                    <td className="lg-text-muted max-w-md py-2.5 pr-3">{p.sample_explanation}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+          );
+        })}
       </div>
+
+      {filteredPatterns.length === 0 ? (
+        <EmptyState
+          title="No matching rule patterns"
+          description="Try clearing your search or category filter, or run sample prompts in the Playground to generate events."
+        />
+      ) : (
+        <TableShell>
+          <thead>
+            <tr>
+              <Th>Rule ID</Th>
+              <Th>Category</Th>
+              <Th>Severity</Th>
+              <Th>Hits</Th>
+              <Th>Avg Risk</Th>
+              <Th>Explanation</Th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--lg-border)]">
+            {filteredPatterns.map((p) => (
+              <tr key={`${p.rule_id}-${p.category}`} className="lg-row-hover">
+                <td className="px-4 py-3 font-mono text-xs font-semibold text-[var(--lg-brand-text)]">
+                  {p.rule_id}
+                </td>
+                <td className="px-4 py-3 text-xs text-[var(--lg-text-secondary)]">{p.category}</td>
+                <td className="px-4 py-3">
+                  <SeverityBadge severity={p.severity} />
+                </td>
+                <td className="px-4 py-3 font-mono text-xs tabular-nums text-[var(--lg-text)]">
+                  {p.hits}
+                </td>
+                <td className="px-4 py-3 font-mono text-xs tabular-nums text-[var(--lg-text-muted)]">
+                  {p.avg_risk_score.toFixed(1)}
+                </td>
+                <td className="max-w-xs px-4 py-3 text-xs text-[var(--lg-text-muted)]">
+                  {p.sample_explanation}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </TableShell>
+      )}
     </div>
   );
 }
