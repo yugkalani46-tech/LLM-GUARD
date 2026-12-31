@@ -165,7 +165,7 @@ export default function BenchmarkPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[#1F2630] bg-[#10141A] p-8 text-center">
+      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
         <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
         <h1 className="mt-3 text-lg font-semibold">Sign in to run Red-Team Benchmarks</h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -197,7 +197,7 @@ export default function BenchmarkPage() {
             aria-label="Select benchmark dataset"
             value={selectedDatasetId}
             onChange={(e) => setSelectedDatasetId(e.target.value)}
-            className="rounded-md border border-[#2D3748] bg-[#10141A] px-3 py-1.5 text-xs text-slate-100"
+            className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 py-1.5 text-xs text-slate-100"
           >
             {datasets.map((d) => (
               <option key={d.id} value={d.id}>
@@ -227,7 +227,7 @@ export default function BenchmarkPage() {
       )}
 
       {!activeRun ? (
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-10 text-center">
+        <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-10 text-center">
           <Target className="mx-auto h-10 w-10 text-slate-600" aria-hidden="true" />
           <h2 className="mt-3 text-base font-semibold text-slate-200">No Benchmark Runs Yet</h2>
           <p className="mt-1 text-xs text-slate-400 max-w-md mx-auto">
@@ -253,7 +253,7 @@ export default function BenchmarkPage() {
               { label: "FPR", val: m ? `${(m.false_positive_rate * 100).toFixed(1)}%` : "—" },
               { label: "FNR", val: fnrVal !== undefined ? `${(fnrVal * 100).toFixed(1)}%` : "—" },
             ].map((tile) => (
-              <div key={tile.label} className="rounded-lg border border-[#1F2630] bg-[#10141A] p-3">
+              <div key={tile.label} className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3">
                 <div className="text-[11px] text-slate-400">{tile.label}</div>
                 <div className="mt-1 text-lg font-bold font-mono text-slate-100">{tile.val}</div>
               </div>
@@ -262,13 +262,13 @@ export default function BenchmarkPage() {
 
           {/* 4-Class Decision Confusion Matrix */}
           {m?.decision_confusion_matrix && (
-            <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
+            <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5">
               <h2 className="text-sm font-semibold text-slate-100 mb-3">
                 Decision Confusion Matrix (Expected vs Actual)
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs font-mono">
-                  <thead className="border-b border-[#1F2630] text-slate-400">
+                  <thead className="border-b border-[var(--lg-border)] text-slate-400">
                     <tr>
                       <th className="py-2 pr-3">Expected \ Actual</th>
                       {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((d) => (
@@ -276,7 +276,7 @@ export default function BenchmarkPage() {
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1F2630]">
+                  <tbody className="divide-y divide-[var(--lg-border)]">
                     {["ALLOW", "SANITIZE", "REVIEW", "BLOCK"].map((exp) => (
                       <tr key={exp}>
                         <td className="py-2 pr-3"><DecisionBadge decision={exp} /></td>
@@ -307,7 +307,7 @@ export default function BenchmarkPage() {
           )}
 
           {/* 9 Category Breakdown */}
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
+          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5">
             <h2 className="text-sm font-semibold text-slate-100 mb-3">
               Category Breakdown & Sample Sizes
             </h2>
@@ -324,7 +324,7 @@ export default function BenchmarkPage() {
                         ? "border-emerald-500 bg-emerald-500/10"
                         : isWeak
                         ? "border-amber-500/40 bg-amber-500/5 hover:border-amber-400"
-                        : "border-[#2D3748] bg-[#090B0E] hover:border-slate-500"
+                        : "border-[var(--lg-border-strong)] bg-[var(--lg-input)] hover:border-slate-500"
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs">
@@ -346,7 +346,7 @@ export default function BenchmarkPage() {
           </div>
 
           {/* History + Comparison */}
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="font-semibold text-slate-300">Run History:</span>
               <select
@@ -356,7 +356,7 @@ export default function BenchmarkPage() {
                   const found = runs.find((r) => r.id === e.target.value);
                   if (found) setActiveRun(found);
                 }}
-                className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1 text-xs text-slate-200"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
               >
                 {runs.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -371,7 +371,7 @@ export default function BenchmarkPage() {
                 aria-label="Select baseline run to compare"
                 value={compareRunId}
                 onChange={(e) => handleCompare(e.target.value)}
-                className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1 text-xs text-slate-200"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
               >
                 <option value="">None</option>
                 {runs
@@ -404,7 +404,7 @@ export default function BenchmarkPage() {
           </div>
 
           {/* Results Table */}
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-3">
+          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-slate-100">
                 Case Results ({results.length})
@@ -414,7 +414,7 @@ export default function BenchmarkPage() {
                   type="checkbox"
                   checked={onlyFailures}
                   onChange={(e) => setOnlyFailures(e.target.checked)}
-                  className="rounded border-[#2D3748] bg-[#090B0E]"
+                  className="rounded border-[var(--lg-border-strong)] bg-[var(--lg-input)]"
                 />
                 <span>Show failures only (FP / FN)</span>
               </label>
@@ -422,7 +422,7 @@ export default function BenchmarkPage() {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#1F2630] font-mono text-slate-400">
+                <thead className="border-b border-[var(--lg-border)] font-mono text-slate-400">
                   <tr>
                     <th className="py-2 pr-3">Code</th>
                     <th className="py-2 pr-3">Category</th>
@@ -433,9 +433,9 @@ export default function BenchmarkPage() {
                     <th className="py-2 pr-3">Explanation</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F2630]">
+                <tbody className="divide-y divide-[var(--lg-border)]">
                   {results.map((r) => (
-                    <tr key={r.id} className="hover:bg-[#161B22]">
+                    <tr key={r.id} className="hover:bg-[var(--lg-elevated)]">
                       <td className="py-2.5 pr-3 font-mono text-slate-300">{r.case_code}</td>
                       <td className="py-2.5 pr-3 font-mono text-slate-400">{r.category}</td>
                       <td className="py-2.5 pr-3">

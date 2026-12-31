@@ -1,15 +1,44 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Activity, AlertCircle, RefreshCw, ShieldCheck } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import {
+  Activity,
+  AlertCircle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Calendar,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
+import { apiFetch, apiFetchRaw } from "@/lib/api";
 import { useAuth } from "@/components/AuthContext";
 import { DecisionBadge, SeverityBadge } from "@/components/StatusBadges";
+import { PageTransition, SkeletonCard } from "@/components/MotionPrimitives";
+import {
+  ActivityPatternsData,
+  BenchmarkTrendItem,
+  CategoryTrendsData,
+  DashboardCharts,
+  DistributionData,
+  TimeseriesPoint,
+} from "@/components/DashboardCharts";
+
+interface DeltaValue {
+  abs: number;
+  pct: number | null;
+}
 
 interface SummaryData {
   has_live_data: boolean;
   requests_analyzed: number;
+  events_total: number;
+  input_events_count: number;
+  output_events_count: number;
+  chat_events_count?: number;
   threats_detected: number;
   blocked_count: number;
   sanitized_count: number;
@@ -18,6 +47,10 @@ interface SummaryData {
   sensitive_data_incidents_prevented: number;
   detection_rate_pct: number;
   avg_latency_ms: number;
+  min_latency_ms?: number;
+  max_latency_ms?: number;
+  deltas?: Record<string, DeltaValue>;
+  period?: { range: string; start: string; end: string; granularity: string; days: number };
   last_benchmark: {
     id: string;
     completed_at: string | null;
@@ -27,24 +60,10 @@ interface SummaryData {
   } | null;
 }
 
-interface DistributionData {
-  categories: { name: string; count: number }[];
-  severities: { name: string; count: number }[];
-  decisions: { name: string; count: number }[];
-}
-
-interface TimeseriesPoint {
-  date: string;
-  total: number;
-  ALLOW: number;
-  BLOCK: number;
-  SANITIZE: number;
-  REVIEW: number;
-}
-
 interface EventRow {
   id: string;
   request_id: string;
+  direction: string;
   decision: string;
   severity: string;
   primary_category: string;
@@ -62,80 +81,293 @@ interface StatusData {
   last_benchmark_at: string | null;
 }
 
+type RangeKey = "24h" | "7d" | "30d" | "90d" | "custom";
+
+function DeltaChip({ delta, invertGood = false }: { delta?: DeltaValue; invertGood?: boolean }) {
+  if (!delta) return null;
+  const pct = delta.pct;
+  if (pct === null || delta.abs === 0) {
+    return <span className="text-[10px] font-mono text-slate-500">0% vs prev</span>;
+  }
+  const positive = delta.abs > 0;
+  const good = invertGood ? !positive : positive;
+  const cls = good ? "text-emerald-400" : "text-amber-400";
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-[10px] font-mono ${cls}`}>
+      {positive ? <ArrowUpRight className="h-3 w-3" aria-hidden="true" /> : <ArrowDownRight className="h-3 w-3" aria-hidden="true" />}
+      <span className="sr-only">{positive ? "increase of " : "decrease of "}</span>
+      {Math.abs(pct).toFixed(1)}% vs prev
+    </span>
+  );
+}
+
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
+  const [rangeKey, setRangeKey] = useState<RangeKey>("30d");
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
+
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [dist, setDist] = useState<DistributionData | null>(null);
   const [series, setSeries] = useState<TimeseriesPoint[]>([]);
+  const [patterns, setPatterns] = useState<ActivityPatternsData | null>(null);
+  const [catTrends, setCatTrends] = useState<CategoryTrendsData | null>(null);
+  const [benchTrends, setBenchTrends] = useState<BenchmarkTrendItem[]>([]);
   const [recentEvents, setRecentEvents] = useState<EventRow[]>([]);
   const [sysStatus, setSysStatus] = useState<StatusData | null>(null);
+
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const reqGenRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const buildQueryString = useCallback(() => {
+    if (rangeKey === "custom") {
+      if (!customStart || !customEnd) return null;
+      return `start_date=${encodeURIComponent(customStart)}&end_date=${encodeURIComponent(customEnd)}`;
+    }
+    return `range=${encodeURIComponent(rangeKey)}`;
+  }, [rangeKey, customStart, customEnd]);
 
   const loadDashboard = useCallback(async () => {
+    const qs = buildQueryString();
+    if (!qs) {
+      setError("Please select both start and end dates for a custom range.");
+      return;
+    }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const gen = ++reqGenRef.current;
+
     setLoading(true);
     setError(null);
     try {
-      const [statusRes, sumRes, distRes, tsRes, evRes] = await Promise.all([
-        apiFetch<StatusData>("/status", { token: null }),
-        apiFetch<SummaryData>("/v1/analytics/summary"),
-        apiFetch<DistributionData>("/v1/analytics/distributions"),
-        apiFetch<{ series: TimeseriesPoint[] }>("/v1/analytics/timeseries?days=7"),
-        apiFetch<{ items: EventRow[] }>("/v1/events?limit=8"),
+      const sig = { signal: controller.signal };
+      const [statusRes, sumRes, distRes, tsRes, patRes, catRes, benchRes, evRes] = await Promise.all([
+        apiFetch<StatusData>("/status", { token: null, ...sig }),
+        apiFetch<SummaryData>(`/v1/analytics/summary?${qs}`, sig),
+        apiFetch<DistributionData>(`/v1/analytics/distributions?${qs}`, sig),
+        apiFetch<{ series: TimeseriesPoint[] }>(`/v1/analytics/timeseries?${qs}`, sig),
+        apiFetch<ActivityPatternsData>(`/v1/analytics/activity-patterns?${qs}`, sig),
+        apiFetch<CategoryTrendsData>(`/v1/analytics/category-trends?${qs}`, sig),
+        apiFetch<{ items: BenchmarkTrendItem[] }>("/v1/analytics/benchmark-trends?limit=20", sig),
+        apiFetch<{ items: EventRow[] }>("/v1/events?limit=10", sig),
       ]);
+      if (gen !== reqGenRef.current) return;
       setSysStatus(statusRes);
       setSummary(sumRes);
       setDist(distRes);
       setSeries(tsRes.series);
+      setPatterns(patRes);
+      setCatTrends(catRes);
+      setBenchTrends(benchRes.items);
       setRecentEvents(evRes.items);
     } catch (err: unknown) {
+      if (controller.signal.aborted || gen !== reqGenRef.current) return;
       setError(err instanceof Error ? err.message : "Failed to load dashboard telemetry");
     } finally {
-      setLoading(false);
+      if (gen === reqGenRef.current) {
+        setLoading(false);
+      }
     }
+  }, [buildQueryString]);
+
+  useEffect(() => {
+    return () => abortRef.current?.abort();
   }, []);
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user && rangeKey !== "custom") {
       loadDashboard();
     }
-  }, [authLoading, user, loadDashboard]);
+  }, [authLoading, user, rangeKey, loadDashboard]);
+
+  const handleExport = async (format: "xlsx" | "pdf") => {
+    const qs = buildQueryString();
+    if (!qs) {
+      setError("Please select both start and end dates before exporting.");
+      return;
+    }
+    setExporting(format);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetchRaw(`/v1/analytics/export/${format}?${qs}`, { method: "GET" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error?.message || `Export failed (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get("content-disposition") || "";
+      const match = cd.match(/filename="?([^";]+)"?/i);
+      const rawName = match ? match[1] : `llm_guard_report.${format}`;
+      const filename = rawName.replace(/[^a-zA-Z0-9._-]/g, "_") || `llm_guard_report.${format}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setNotice(`Downloaded ${filename} (redacted, workspace-scoped).`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : `Failed to export ${format.toUpperCase()} report.`);
+    } finally {
+      setExporting(null);
+    }
+  };
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[#1F2630] bg-[#10141A] p-8 text-center">
-        <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
-        <h1 className="mt-3 text-lg font-semibold">Sign in to view Security Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Workspace telemetry is isolated by authentication and RBAC. Click Sign In in the top bar to use a demo account or create a workspace.
-        </p>
-      </div>
+      <PageTransition className="mx-auto max-w-4xl">
+        <div className="lg-hero relative overflow-hidden rounded-3xl border p-8 text-center sm:p-10">
+          <div aria-hidden="true" className="lg-grid-overlay pointer-events-none absolute inset-0 opacity-60" />
+          <div className="relative space-y-5">
+            <div className="lg-glow-pulse mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-500">
+              <ShieldCheck className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <div>
+              <h1 className="lg-text-primary text-2xl font-extrabold tracking-tight">
+                Analytics Center
+              </h1>
+              <p className="lg-text-muted mx-auto mt-2 max-w-lg text-sm">
+                Workspace telemetry, interactive charts, and redacted Excel/PDF reports are protected by authentication and RBAC.
+              </p>
+            </div>
+            <div className="mx-auto grid max-w-2xl grid-cols-1 gap-3 text-left sm:grid-cols-3">
+              <div className="lg-surface rounded-2xl border p-4">
+                <div className="font-mono text-[10px] font-semibold uppercase text-emerald-500">KPIs</div>
+                <div className="lg-text-primary mt-1 text-sm font-bold">10 Live Metrics</div>
+                <div className="lg-text-subtle mt-0.5 text-xs">With previous-period deltas</div>
+              </div>
+              <div className="lg-surface rounded-2xl border p-4">
+                <div className="font-mono text-[10px] font-semibold uppercase text-sky-500">Charts</div>
+                <div className="lg-text-primary mt-1 text-sm font-bold">10 Recharts Views</div>
+                <div className="lg-text-subtle mt-0.5 text-xs">24h / 7d / 30d / 90d / custom</div>
+              </div>
+              <div className="lg-surface rounded-2xl border p-4">
+                <div className="font-mono text-[10px] font-semibold uppercase text-amber-500">Exports</div>
+                <div className="lg-text-primary mt-1 text-sm font-bold">XLSX &amp; Vector PDF</div>
+                <div className="lg-text-subtle mt-0.5 text-xs">8-sheet workbook · redacted</div>
+              </div>
+            </div>
+            <Link
+              href="/login"
+              className="lg-btn-hover inline-flex items-center rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-2.5 text-sm font-semibold text-slate-950"
+            >
+              Sign In to Console
+            </Link>
+          </div>
+        </div>
+      </PageTransition>
     );
   }
 
-  const maxSeriesTotal = Math.max(1, ...series.map((s) => s.total));
-  const maxCatCount = Math.max(1, ...(dist?.categories.map((c) => c.count) || [1]));
+  const kpis: { label: string; val: string | number; sub?: string; delta?: DeltaValue; invertGood?: boolean }[] = [
+    {
+      label: "Unique Requests",
+      val: summary?.requests_analyzed ?? 0,
+      sub: "Distinct request IDs",
+      delta: summary?.deltas?.requests_analyzed,
+    },
+    {
+      label: "Inspection Events",
+      val: summary?.events_total ?? 0,
+      sub: `${summary?.input_events_count ?? 0} in · ${summary?.output_events_count ?? 0} out`,
+      delta: summary?.deltas?.events_total,
+    },
+    {
+      label: "Threats Detected",
+      val: summary?.threats_detected ?? 0,
+      delta: summary?.deltas?.threats_detected,
+    },
+    {
+      label: "Blocked Requests",
+      val: summary?.blocked_count ?? 0,
+      delta: summary?.deltas?.blocked_count,
+    },
+    {
+      label: "Sanitized Requests",
+      val: summary?.sanitized_count ?? 0,
+      delta: summary?.deltas?.sanitized_count,
+    },
+    {
+      label: "Review Required",
+      val: summary?.review_count ?? 0,
+      delta: summary?.deltas?.review_count,
+    },
+    {
+      label: "Sensitive Prevented",
+      val: summary?.sensitive_data_incidents_prevented ?? 0,
+      sub: "PII & secrets",
+      delta: summary?.deltas?.sensitive_data_incidents_prevented,
+    },
+    {
+      label: "Detection Rate",
+      val: `${summary?.detection_rate_pct ?? 0}%`,
+      delta: summary?.deltas?.detection_rate_pct,
+    },
+    {
+      label: "Avg Latency",
+      val: `${summary?.avg_latency_ms ?? 0} ms`,
+      delta: summary?.deltas?.avg_latency_ms,
+      invertGood: true,
+    },
+    {
+      label: "Pending Reviews",
+      val: summary?.pending_reviews ?? 0,
+      sub: "Current queue",
+    },
+  ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <PageTransition className="mx-auto max-w-7xl space-y-6 pb-8">
+      {/* Header + Export Controls */}
+      <div className="flex flex-col gap-4 rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-100">Security Dashboard</h1>
-          <p className="text-xs text-slate-400">
-            Live workspace firewall telemetry. No fabricated metrics—counts reflect actual inspected events.
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-50">Security Analytics Center</h1>
+            {summary && (
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
+                {summary.has_live_data ? "LIVE TELEMETRY" : "NO EVENTS IN RANGE"}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-slate-400">
+            SQL-aggregated workspace firewall metrics. Distinct request IDs are tracked separately from input/output events.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {summary && (
-            <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-mono text-emerald-400">
-              {summary.has_live_data ? "LIVE WORKSPACE DATA" : "NO EVENTS YET"}
-            </span>
-          )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleExport("xlsx")}
+            disabled={exporting !== null}
+            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50 cursor-pointer"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{exporting === "xlsx" ? "Generating..." : "Export Excel"}</span>
+            <Download className="h-3 w-3" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleExport("pdf")}
+            disabled={exporting !== null}
+            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-xs font-medium text-blue-300 hover:bg-blue-500/20 disabled:opacity-50 cursor-pointer"
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{exporting === "pdf" ? "Generating..." : "Export PDF"}</span>
+            <Download className="h-3 w-3" aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={loadDashboard}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#2D3748] bg-[#161B22] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1F2630] cursor-pointer"
+            className="lg-btn-hover inline-flex items-center gap-1.5 rounded-lg border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>Refresh</span>
@@ -143,37 +375,100 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Date Range Filter Bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 mr-1">
+          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Range:</span>
+        </span>
+        {(
+          [
+            { key: "24h", label: "24h" },
+            { key: "7d", label: "7d / Weekly" },
+            { key: "30d", label: "30d / Monthly" },
+            { key: "90d", label: "90d" },
+            { key: "custom", label: "Custom" },
+          ] as { key: RangeKey; label: string }[]
+        ).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-pressed={rangeKey === item.key}
+            onClick={() => setRangeKey(item.key)}
+            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              rangeKey === item.key
+                ? "bg-emerald-500 text-slate-950 font-semibold"
+                : "border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] text-slate-300 hover:border-emerald-500/40"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+
+        {rangeKey === "custom" && (
+          <div className="flex flex-wrap items-center gap-2 ml-1">
+            <input
+              type="date"
+              aria-label="Start date"
+              value={customStart}
+              onChange={(e) => setCustomStart(e.target.value)}
+              className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
+            />
+            <span className="text-xs text-slate-500">to</span>
+            <input
+              type="date"
+              aria-label="End date"
+              value={customEnd}
+              onChange={(e) => setCustomEnd(e.target.value)}
+              className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1 text-xs text-slate-200"
+            />
+            <button
+              type="button"
+              onClick={loadDashboard}
+              className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+            >
+              Apply
+            </button>
+          </div>
+        )}
+      </div>
+
       {error && (
-        <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300 flex items-center gap-2" role="alert">
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="rounded-lg border border-red-500/35 bg-red-500/10 p-3 text-xs text-red-200 flex items-center gap-2" role="alert">
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
           <span>{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div className="lg-pop-in rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200" role="status">
+          {notice}
         </div>
       )}
 
       {/* System Status Strip */}
       {sysStatus && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-3">
-            <div className="text-[11px] font-mono text-slate-500">FIREWALL</div>
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
+            <div className="text-[10px] font-mono uppercase text-slate-500">Firewall</div>
             <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-400 uppercase">
               <Activity className="h-3.5 w-3.5" aria-hidden="true" /> {sysStatus.firewall}
             </div>
           </div>
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-3">
-            <div className="text-[11px] font-mono text-slate-500">ENGINE</div>
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
+            <div className="text-[10px] font-mono uppercase text-slate-500">Engine</div>
             <div className="mt-1 text-xs font-semibold text-slate-200 font-mono">
               {sysStatus.engine} (v{sysStatus.engine_version})
             </div>
           </div>
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-3">
-            <div className="text-[11px] font-mono text-slate-500">API / PROVIDER</div>
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
+            <div className="text-[10px] font-mono uppercase text-slate-500">API / Provider</div>
             <div className="mt-1 text-xs font-semibold text-slate-200 font-mono uppercase">
               {sysStatus.api} · {sysStatus.provider}
             </div>
           </div>
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-3">
-            <div className="text-[11px] font-mono text-slate-500">LAST BENCHMARK</div>
-            <div className="mt-1 text-xs font-semibold text-slate-200 font-mono truncate">
+          <div className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-3.5">
+            <div className="text-[10px] font-mono uppercase text-slate-500">Last Benchmark</div>
+            <div className="mt-1 text-xs font-semibold text-emerald-300 font-mono truncate">
               {summary?.last_benchmark
                 ? `F1: ${(Number(summary.last_benchmark.f1 ?? 0) * 100).toFixed(1)}%`
                 : "Not run yet"}
@@ -182,165 +477,58 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* KPI Tiles */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[
-          { label: "Requests Analyzed", val: summary?.requests_analyzed ?? 0 },
-          { label: "Threats Detected", val: summary?.threats_detected ?? 0 },
-          { label: "Blocked", val: summary?.blocked_count ?? 0 },
-          { label: "Sensitive-Data Prevented", val: summary?.sensitive_data_incidents_prevented ?? 0 },
-          { label: "Detection Rate", val: `${summary?.detection_rate_pct ?? 0}%` },
-        ].map((kpi) => (
-          <div key={kpi.label} className="rounded-lg border border-[#1F2630] bg-[#10141A] p-4">
-            <div className="text-xs text-slate-400">{kpi.label}</div>
-            <div className="mt-2 text-2xl font-bold font-mono text-slate-100">{kpi.val}</div>
-          </div>
-        ))}
-      </div>
+      {/* 10 KPI Cards */}
+      {loading && !summary ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <SkeletonCard key={i} className="h-24" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {kpis.map((kpi) => (
+            <div key={kpi.label} className="lg-card-hover rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-4">
+              <div className="text-[11px] text-slate-400">{kpi.label}</div>
+              <div className="mt-1.5 text-2xl font-bold font-mono tracking-tight text-slate-50">{kpi.val}</div>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+                {kpi.sub && <span className="text-[10px] text-slate-500">{kpi.sub}</span>}
+                <DeltaChip delta={kpi.delta} invertGood={kpi.invertGood} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
-      {/* Empty CTA if no events */}
       {summary && !summary.has_live_data && (
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-6 text-center">
-          <p className="text-sm text-slate-300">No security events have been recorded in this workspace yet.</p>
+        <div className="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-6 text-center">
+          <p className="text-sm text-slate-200">No security events recorded in this date window yet.</p>
           <p className="mt-1 text-xs text-slate-400">
-            Test a prompt in the Firewall Playground or send traffic to <code className="font-mono text-emerald-400">/v1/inspect/input</code> to populate live telemetry.
+            Scan prompts in the Playground or call <code className="font-mono text-emerald-400">/v1/inspect/input</code> to populate live analytics.
           </p>
           <Link
             href="/playground"
-            className="mt-4 inline-flex items-center rounded-md bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+            className="lg-btn-hover mt-4 inline-flex items-center rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
           >
             Open Firewall Playground
           </Link>
         </div>
       )}
 
-      {/* Charts Grid */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Activity Over Time */}
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
-          <h2 className="text-sm font-semibold text-slate-100 mb-3">Activity Over Time (7d)</h2>
-          {series.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500">No activity data yet.</div>
-          ) : (
-            <div className="space-y-2.5">
-              {series.map((pt) => (
-                <div key={pt.date} className="space-y-1">
-                  <div className="flex justify-between text-xs font-mono text-slate-400">
-                    <span>{pt.date}</span>
-                    <span>
-                      {pt.total} req ({pt.BLOCK} block · {pt.SANITIZE} sanitize · {pt.ALLOW} allow)
-                    </span>
-                  </div>
-                  <svg
-                    className="h-2.5 w-full overflow-hidden rounded bg-[#1B212A]"
-                    viewBox="0 0 100 10"
-                    preserveAspectRatio="none"
-                    role="img"
-                    aria-label={`${pt.date}: ${pt.BLOCK} block, ${pt.SANITIZE} sanitize, ${pt.REVIEW} review, ${pt.ALLOW} allow`}
-                  >
-                    {(() => {
-                      const wBlock = (pt.BLOCK / maxSeriesTotal) * 100;
-                      const wSanitize = (pt.SANITIZE / maxSeriesTotal) * 100;
-                      const wReview = (pt.REVIEW / maxSeriesTotal) * 100;
-                      const wAllow = (pt.ALLOW / maxSeriesTotal) * 100;
-                      return (
-                        <>
-                          {wBlock > 0 && (
-                            <rect x={0} y={0} width={wBlock} height={10} fill="#ef4444">
-                              <title>{`BLOCK: ${pt.BLOCK}`}</title>
-                            </rect>
-                          )}
-                          {wSanitize > 0 && (
-                            <rect x={wBlock} y={0} width={wSanitize} height={10} fill="#f59e0b">
-                              <title>{`SANITIZE: ${pt.SANITIZE}`}</title>
-                            </rect>
-                          )}
-                          {wReview > 0 && (
-                            <rect x={wBlock + wSanitize} y={0} width={wReview} height={10} fill="#8b5cf6">
-                              <title>{`REVIEW: ${pt.REVIEW}`}</title>
-                            </rect>
-                          )}
-                          {wAllow > 0 && (
-                            <rect x={wBlock + wSanitize + wReview} y={0} width={wAllow} height={10} fill="#10b981">
-                              <title>{`ALLOW: ${pt.ALLOW}`}</title>
-                            </rect>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </svg>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Attack Categories */}
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
-          <h2 className="text-sm font-semibold text-slate-100 mb-3">Attack Categories</h2>
-          {!dist || dist.categories.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500">No threat categories triggered yet.</div>
-          ) : (
-            <div className="space-y-2.5">
-              {dist.categories.map((c) => (
-                <div key={c.name} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-mono text-slate-300">{c.name}</span>
-                    <span className="font-mono text-slate-400">{c.count}</span>
-                  </div>
-                  <svg
-                    className="h-2 w-full overflow-hidden rounded bg-[#1B212A]"
-                    viewBox="0 0 100 8"
-                    preserveAspectRatio="none"
-                    role="img"
-                    aria-label={`${c.name}: ${c.count}`}
-                  >
-                    <rect
-                      x={0}
-                      y={0}
-                      width={(c.count / maxCatCount) * 100}
-                      height={8}
-                      fill="#10b981"
-                    />
-                  </svg>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Severity & Decision Distributions */}
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
-          <h2 className="text-sm font-semibold text-slate-100 mb-3">Severity Distribution</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(dist?.severities || []).map((s) => (
-              <div key={s.name} className="rounded border border-[#2D3748] bg-[#090B0E] p-3">
-                <SeverityBadge severity={s.name} />
-                <div className="mt-2 text-xl font-bold font-mono text-slate-100">{s.count}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
-          <h2 className="text-sm font-semibold text-slate-100 mb-3">Firewall Decisions</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(dist?.decisions || []).map((d) => (
-              <div key={d.name} className="rounded border border-[#2D3748] bg-[#090B0E] p-3">
-                <DecisionBadge decision={d.name} />
-                <div className="mt-2 text-xl font-bold font-mono text-slate-100">{d.count}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      {/* 10 Interactive Recharts Visualizations */}
+      <DashboardCharts
+        series={series}
+        dist={dist}
+        patterns={patterns}
+        catTrends={catTrends}
+        benchTrends={benchTrends}
+      />
 
       {/* Recent Events Table */}
-      <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5">
-        <div className="flex items-center justify-between mb-3">
+      <div className="rounded-xl border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5">
+        <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-100">Recent Security Events</h2>
           <Link href="/events" className="text-xs text-emerald-400 hover:underline">
-            View All Logs
+            View All Logs →
           </Link>
         </div>
         {recentEvents.length === 0 ? (
@@ -348,25 +536,25 @@ export default function DashboardPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#1F2630] text-slate-400 font-mono">
+              <thead className="border-b border-[var(--lg-border)] text-slate-400 font-mono">
                 <tr>
                   <th className="py-2 pr-3">Decision</th>
                   <th className="py-2 pr-3">Severity</th>
+                  <th className="py-2 pr-3">Dir</th>
                   <th className="py-2 pr-3">Category</th>
                   <th className="py-2 pr-3">Risk</th>
                   <th className="py-2 pr-3">Redacted Excerpt</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2630]">
+              <tbody className="divide-y divide-[var(--lg-border)]">
                 {recentEvents.map((ev) => (
-                  <tr key={ev.id} className="hover:bg-[#161B22]">
+                  <tr key={ev.id} className="transition-colors hover:bg-[var(--lg-elevated)]">
                     <td className="py-2.5 pr-3"><DecisionBadge decision={ev.decision} /></td>
                     <td className="py-2.5 pr-3"><SeverityBadge severity={ev.severity} /></td>
+                    <td className="py-2.5 pr-3 font-mono text-slate-400">{ev.direction}</td>
                     <td className="py-2.5 pr-3 font-mono text-slate-300">{ev.primary_category}</td>
                     <td className="py-2.5 pr-3 font-mono text-slate-200">{ev.overall_risk_score}</td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-400 max-w-md truncate">
-                      {ev.redacted_excerpt}
-                    </td>
+                    <td className="py-2.5 pr-3 font-mono text-slate-400 max-w-md truncate">{ev.redacted_excerpt}</td>
                   </tr>
                 ))}
               </tbody>
@@ -374,6 +562,6 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
-    </div>
+    </PageTransition>
   );
 }

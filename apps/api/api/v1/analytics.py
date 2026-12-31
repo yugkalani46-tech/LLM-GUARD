@@ -1,126 +1,226 @@
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+import re
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from core.database import get_db
 from core.logging import request_id_ctx
 from core.security import AuthContext, require_permission
-from models.entities import BenchmarkRun, EventFinding, ReviewItem, SecurityEvent
+from models.entities import EventFinding, SecurityEvent
+from services.analytics_service import (
+    get_activity_patterns,
+    get_benchmark_trends,
+    get_category_trends,
+    get_distribution_analytics,
+    get_summary_analytics,
+    get_timeseries_analytics,
+    resolve_date_window,
+)
+from services.policy_service import record_audit
+from services.report_service import build_excel_report, build_pdf_report
 
 router = APIRouter(tags=["Analytics & Threats"])
 
 
+def _safe_filename(prefix: str, ext: str, range_key: str) -> str:
+    clean_range = re.sub(r"[^a-z0-9_-]", "", (range_key or "report").lower())[:24] or "report"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    return f"{prefix}_{clean_range}_{stamp}.{ext}"
+
+
 @router.get("/analytics/summary")
 def analytics_summary(
+    range: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=366),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
     auth: AuthContext = Depends(require_permission("dashboard:read")),
     db: Session = Depends(get_db),
 ):
-    rows = (
-        db.query(
-            SecurityEvent.request_id,
-            SecurityEvent.decision,
-            SecurityEvent.primary_category,
-            SecurityEvent.latency_ms,
-            SecurityEvent.direction,
-        )
-        .filter(SecurityEvent.workspace_id == auth.workspace_id)
-        .all()
+    window = resolve_date_window(
+        range_key=range,
+        days=days,
+        start_date=start_date,
+        end_date=end_date,
+        default_range="30d",
     )
-    total_events = len(rows)
-    distinct_requests = len({r.request_id for r in rows if r.request_id}) or total_events
-    threats_detected = sum(1 for r in rows if r.decision != "ALLOW")
-    blocked = sum(1 for r in rows if r.decision == "BLOCK")
-    sanitized = sum(1 for r in rows if r.decision == "SANITIZE")
-    reviewed = sum(1 for r in rows if r.decision == "REVIEW")
-    input_events = sum(1 for r in rows if r.direction == "input")
-    output_events = sum(1 for r in rows if r.direction == "output")
-    sensitive_prevented = sum(
-        1 for r in rows if r.primary_category in ("pii_leakage", "secrets_exposure") and r.decision != "ALLOW"
-    )
-    detection_rate = round((threats_detected / total_events) * 100, 1) if total_events > 0 else 0.0
-    avg_latency = round(sum(r.latency_ms for r in rows) / total_events, 2) if total_events > 0 else 0.0
-    pending_reviews = (
-        db.query(ReviewItem)
-        .filter(ReviewItem.workspace_id == auth.workspace_id, ReviewItem.status == "pending")
-        .count()
-    )
-    last_bench = (
-        db.query(BenchmarkRun)
-        .filter(BenchmarkRun.workspace_id == auth.workspace_id, BenchmarkRun.status == "completed")
-        .order_by(BenchmarkRun.completed_at.desc())
-        .first()
-    )
-
-    return {
-        "has_live_data": total_events > 0,
-        "requests_analyzed": distinct_requests,
-        "events_total": total_events,
-        "input_events_count": input_events,
-        "output_events_count": output_events,
-        "threats_detected": threats_detected,
-        "blocked_count": blocked,
-        "sanitized_count": sanitized,
-        "review_count": reviewed,
-        "pending_reviews": pending_reviews,
-        "sensitive_data_incidents_prevented": sensitive_prevented,
-        "detection_rate_pct": detection_rate,
-        "avg_latency_ms": avg_latency,
-        "last_benchmark": {
-            "id": last_bench.id,
-            "completed_at": last_bench.completed_at.isoformat() if last_bench.completed_at else None,
-            "f1": last_bench.metrics.get("f1") if last_bench.metrics else None,
-            "precision": last_bench.metrics.get("precision") if last_bench.metrics else None,
-            "recall": last_bench.metrics.get("recall") if last_bench.metrics else None,
-        } if last_bench else None,
-        "request_id": request_id_ctx.get("-"),
-    }
+    data = get_summary_analytics(db, auth.workspace_id, window)
+    data["request_id"] = request_id_ctx.get("-")
+    return data
 
 
 @router.get("/analytics/timeseries")
 def analytics_timeseries(
-    days: int = Query(default=7, ge=1, le=30),
+    range: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=366),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
     auth: AuthContext = Depends(require_permission("dashboard:read")),
     db: Session = Depends(get_db),
 ):
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    rows = (
-        db.query(SecurityEvent.created_at, SecurityEvent.decision)
-        .filter(SecurityEvent.workspace_id == auth.workspace_id, SecurityEvent.created_at >= cutoff)
-        .all()
+    window = resolve_date_window(
+        range_key=range,
+        days=days,
+        start_date=start_date,
+        end_date=end_date,
+        default_range="7d",
     )
-    buckets: dict[str, dict[str, int]] = defaultdict(
-        lambda: {"total": 0, "ALLOW": 0, "BLOCK": 0, "SANITIZE": 0, "REVIEW": 0}
-    )
-    for created_at, decision in rows:
-        day_key = created_at.strftime("%Y-%m-%d")
-        buckets[day_key]["total"] += 1
-        buckets[day_key][decision] = buckets[day_key].get(decision, 0) + 1
-
-    series = [{"date": k, **v} for k, v in sorted(buckets.items())]
-    return {"series": series, "request_id": request_id_ctx.get("-")}
+    series = get_timeseries_analytics(db, auth.workspace_id, window)
+    return {"period": window.to_dict(), "series": series, "request_id": request_id_ctx.get("-")}
 
 
 @router.get("/analytics/distributions")
 def analytics_distributions(
+    range: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=366),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
     auth: AuthContext = Depends(require_permission("dashboard:read")),
     db: Session = Depends(get_db),
 ):
-    rows = (
-        db.query(SecurityEvent.primary_category, SecurityEvent.severity, SecurityEvent.decision)
-        .filter(SecurityEvent.workspace_id == auth.workspace_id)
-        .all()
+    window = resolve_date_window(
+        range_key=range,
+        days=days,
+        start_date=start_date,
+        end_date=end_date,
+        default_range="30d",
     )
-    cat_counts = Counter(r.primary_category for r in rows if r.primary_category != "benign")
-    sev_counts = Counter(r.severity for r in rows)
-    dec_counts = Counter(r.decision for r in rows)
+    data = get_distribution_analytics(db, auth.workspace_id, window)
+    data["period"] = window.to_dict()
+    data["request_id"] = request_id_ctx.get("-")
+    return data
 
-    return {
-        "categories": [{"name": k, "count": v} for k, v in cat_counts.most_common()],
-        "severities": [{"name": s, "count": sev_counts.get(s, 0)} for s in ("low", "medium", "high", "critical")],
-        "decisions": [{"name": d, "count": dec_counts.get(d, 0)} for d in ("ALLOW", "SANITIZE", "REVIEW", "BLOCK")],
-        "request_id": request_id_ctx.get("-"),
-    }
+
+@router.get("/analytics/activity-patterns")
+def analytics_activity_patterns(
+    range: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=366),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_permission("dashboard:read")),
+    db: Session = Depends(get_db),
+):
+    window = resolve_date_window(
+        range_key=range,
+        days=days,
+        start_date=start_date,
+        end_date=end_date,
+        default_range="30d",
+    )
+    data = get_activity_patterns(db, auth.workspace_id, window)
+    data["period"] = window.to_dict()
+    data["request_id"] = request_id_ctx.get("-")
+    return data
+
+
+@router.get("/analytics/category-trends")
+def analytics_category_trends(
+    range: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=366),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_permission("dashboard:read")),
+    db: Session = Depends(get_db),
+):
+    window = resolve_date_window(
+        range_key=range,
+        days=days,
+        start_date=start_date,
+        end_date=end_date,
+        default_range="30d",
+    )
+    data = get_category_trends(db, auth.workspace_id, window)
+    data["period"] = window.to_dict()
+    data["request_id"] = request_id_ctx.get("-")
+    return data
+
+
+@router.get("/analytics/benchmark-trends")
+def analytics_benchmark_trends(
+    limit: int = Query(default=20, ge=1, le=100),
+    auth: AuthContext = Depends(require_permission("dashboard:read")),
+    db: Session = Depends(get_db),
+):
+    items = get_benchmark_trends(db, auth.workspace_id, limit=limit)
+    return {"items": items, "request_id": request_id_ctx.get("-")}
+
+
+@router.get("/analytics/export/xlsx")
+def export_analytics_xlsx(
+    range: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_permission("events:read")),
+    db: Session = Depends(get_db),
+):
+    window = resolve_date_window(
+        range_key=range,
+        start_date=start_date,
+        end_date=end_date,
+        default_range="30d",
+    )
+    payload = build_excel_report(db, auth.workspace_id, window)
+    record_audit(
+        db,
+        auth.workspace_id,
+        auth,
+        "report.export_xlsx",
+        "analytics_report",
+        window.range_key,
+        {"range": window.range_key, "start": window.start.isoformat(), "end": window.end.isoformat(), "bytes": len(payload)},
+    )
+    db.commit()
+    filename = _safe_filename("llm_guard_report", "xlsx", window.range_key)
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/analytics/export/pdf")
+def export_analytics_pdf(
+    range: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    auth: AuthContext = Depends(require_permission("events:read")),
+    db: Session = Depends(get_db),
+):
+    window = resolve_date_window(
+        range_key=range,
+        start_date=start_date,
+        end_date=end_date,
+        default_range="30d",
+    )
+    payload = build_pdf_report(db, auth.workspace_id, window)
+    record_audit(
+        db,
+        auth.workspace_id,
+        auth,
+        "report.export_pdf",
+        "analytics_report",
+        window.range_key,
+        {"range": window.range_key, "start": window.start.isoformat(), "end": window.end.isoformat(), "bytes": len(payload)},
+    )
+    db.commit()
+    filename = _safe_filename("llm_guard_report", "pdf", window.range_key)
+    return Response(
+        content=payload,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 CATEGORY_DESCRIPTIONS = {

@@ -30,8 +30,9 @@ export function middleware(request: NextRequest) {
   const nonce = generateNonce();
   const isDev = process.env.NODE_ENV !== "production";
 
-  // Strict nonce-based script-src and style-src: NO 'unsafe-inline' for scripts or styles in production.
-  // Next.js 15 automatically attaches this nonce to its framework hydration scripts.
+  // Strict nonce-based script-src and style-src: NO 'unsafe-inline' for scripts, styles, or style attributes
+  // across every route. Next.js 15 automatically attaches this nonce to its framework hydration scripts;
+  // Recharts and MotionPrimitives apply dynamic client styles via CSSOM (no inline style="..." attributes in HTML).
   const scriptSrc = isDev
     ? `'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
     : `'self' 'nonce-${nonce}' 'strict-dynamic'`;

@@ -124,7 +124,7 @@ export default function EventsPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[#1F2630] bg-[#10141A] p-8 text-center">
+      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
         <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
         <h1 className="mt-3 text-lg font-semibold">Sign in to inspect Security Event Logs</h1>
       </div>
@@ -144,7 +144,7 @@ export default function EventsPage() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-md border border-[#2D3748] bg-[#10141A] p-0.5 text-xs">
+        <div className="inline-flex rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setTab("logs")}
@@ -174,7 +174,7 @@ export default function EventsPage() {
       )}
 
       {tab === "logs" ? (
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+        <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
           <div className="flex flex-wrap gap-3">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
@@ -184,14 +184,14 @@ export default function EventsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search request ID, category, or redacted excerpt..."
-                className="w-full rounded border border-[#2D3748] bg-[#090B0E] pl-8 pr-3 py-1.5 text-xs text-slate-100"
+                className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] pl-8 pr-3 py-1.5 text-xs text-slate-100"
               />
             </div>
             <select
               aria-label="Filter by direction"
               value={directionFilter}
               onChange={(e) => setDirectionFilter(e.target.value)}
-              className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 text-xs"
+              className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 text-xs"
             >
               <option value="">All Directions</option>
               <option value="input">Input</option>
@@ -201,7 +201,7 @@ export default function EventsPage() {
               aria-label="Filter by decision"
               value={decisionFilter}
               onChange={(e) => setDecisionFilter(e.target.value)}
-              className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 text-xs"
+              className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 text-xs"
             >
               <option value="">All Decisions</option>
               <option value="BLOCK">BLOCK</option>
@@ -213,7 +213,7 @@ export default function EventsPage() {
               aria-label="Filter by severity"
               value={severityFilter}
               onChange={(e) => setSeverityFilter(e.target.value)}
-              className="rounded border border-[#2D3748] bg-[#090B0E] px-2.5 py-1.5 text-xs"
+              className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2.5 py-1.5 text-xs"
             >
               <option value="">All Severities</option>
               <option value="critical">Critical</option>
@@ -228,7 +228,7 @@ export default function EventsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#1F2630] font-mono text-slate-400">
+                <thead className="border-b border-[var(--lg-border)] font-mono text-slate-400">
                   <tr>
                     <th className="py-2 pr-3">Timestamp</th>
                     <th className="py-2 pr-3">Request ID</th>
@@ -240,12 +240,12 @@ export default function EventsPage() {
                     <th className="py-2 pr-3">Excerpt (Escaped)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F2630]">
+                <tbody className="divide-y divide-[var(--lg-border)]">
                   {events.map((ev) => (
                     <tr
                       key={ev.id}
                       onClick={() => openDetail(ev.id)}
-                      className="hover:bg-[#161B22] cursor-pointer"
+                      className="hover:bg-[var(--lg-elevated)] cursor-pointer"
                     >
                       <td className="py-2.5 pr-3 font-mono text-slate-400 whitespace-nowrap">
                         {new Date(ev.created_at).toLocaleString()}
@@ -271,7 +271,7 @@ export default function EventsPage() {
               <button
                 type="button"
                 onClick={() => loadEvents(nextCursor)}
-                className="rounded border border-[#2D3748] bg-[#161B22] px-4 py-1.5 text-xs text-slate-200 hover:bg-[#1F2630] cursor-pointer"
+                className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-elevated)] px-4 py-1.5 text-xs text-slate-200 hover:bg-[var(--lg-muted)] cursor-pointer"
               >
                 Load More Events
               </button>
@@ -279,13 +279,13 @@ export default function EventsPage() {
           )}
         </div>
       ) : (
-        <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-3">
+        <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
           {reviews.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-500">Review queue is empty.</div>
           ) : (
             <div className="space-y-3">
               {reviews.map((r) => (
-                <div key={r.id} className="rounded border border-[#2D3748] bg-[#090B0E] p-4 flex flex-wrap items-center justify-between gap-4">
+                <div key={r.id} className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-4 flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1 min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-xs">
                       <span className="rounded bg-violet-500/15 px-2 py-0.5 font-mono uppercase text-violet-300">
@@ -327,8 +327,8 @@ export default function EventsPage() {
       {/* Event Detail Drawer */}
       {selectedEvent && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/70" role="dialog" aria-modal="true" aria-label="Security Event Details">
-          <div className="h-full w-full max-w-xl overflow-y-auto border-l border-[#1F2630] bg-[#10141A] p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-[#1F2630] pb-3">
+          <div className="h-full w-full max-w-xl overflow-y-auto border-l border-[var(--lg-border)] bg-[var(--lg-surface)] p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-[var(--lg-border)] pb-3">
               <div>
                 <div className="font-mono text-xs text-slate-400">REQUEST {selectedEvent.request_id}</div>
                 <div className="mt-1 flex items-center gap-2">
@@ -343,7 +343,7 @@ export default function EventsPage() {
                 type="button"
                 onClick={() => setSelectedEvent(null)}
                 aria-label="Close drawer"
-                className="rounded p-1.5 text-slate-400 hover:bg-[#161B22] hover:text-white cursor-pointer"
+                className="rounded p-1.5 text-slate-400 hover:bg-[var(--lg-elevated)] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -351,7 +351,7 @@ export default function EventsPage() {
 
             <div className="space-y-2 text-xs">
               <div className="font-semibold text-slate-300">Redacted Excerpt (Escaped Plain Text)</div>
-              <pre className="whitespace-pre-wrap break-all rounded border border-[#2D3748] bg-[#090B0E] p-3 font-mono text-slate-300">
+              <pre className="whitespace-pre-wrap break-all rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-3 font-mono text-slate-300">
                 {selectedEvent.redacted_excerpt}
               </pre>
               <div className="font-mono text-[11px] text-slate-500">
@@ -367,7 +367,7 @@ export default function EventsPage() {
             <div className="space-y-2 text-xs">
               <div className="font-semibold text-slate-300">Findings ({selectedEvent.findings.length})</div>
               {selectedEvent.findings.map((f) => (
-                <div key={f.id} className="rounded border border-[#2D3748] bg-[#090B0E] p-2.5">
+                <div key={f.id} className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-2.5">
                   <div className="flex justify-between font-mono">
                     <span className="text-emerald-400">{f.rule_id}</span>
                     <span className="text-slate-400">score {f.risk_score}</span>
@@ -381,7 +381,7 @@ export default function EventsPage() {
               <div className="space-y-2 text-xs">
                 <div className="font-semibold text-slate-300">Related Benchmark Cases</div>
                 {selectedEvent.related_benchmark_cases.map((c) => (
-                  <div key={c.id} className="rounded border border-[#2D3748] bg-[#090B0E] p-2.5 flex justify-between">
+                  <div key={c.id} className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] p-2.5 flex justify-between">
                     <span className="font-mono text-slate-300">{c.case_code} · {c.notes}</span>
                     <DecisionBadge decision={c.expected_decision} />
                   </div>

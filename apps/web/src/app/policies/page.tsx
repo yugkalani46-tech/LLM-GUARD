@@ -139,7 +139,7 @@ export default function PoliciesPage() {
 
   if (!authLoading && !user) {
     return (
-      <div className="mx-auto max-w-3xl rounded-lg border border-[#1F2630] bg-[#10141A] p-8 text-center">
+      <div className="mx-auto max-w-3xl rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-8 text-center">
         <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" aria-hidden="true" />
         <h1 className="mt-3 text-lg font-semibold">Sign in to manage Security Policies</h1>
       </div>
@@ -170,7 +170,7 @@ export default function PoliciesPage() {
             if (pol?.active_version) setDraftVersion(structuredClone(pol.active_version));
             if (pol) loadVersions(pol.id);
           }}
-          className="rounded-md border border-[#2D3748] bg-[#10141A] px-3 py-1.5 text-xs text-slate-100"
+          className="rounded-md border border-[var(--lg-border-strong)] bg-[var(--lg-surface)] px-3 py-1.5 text-xs text-slate-100"
         >
           {policies.map((p) => (
             <option key={p.id} value={p.id}>
@@ -195,7 +195,7 @@ export default function PoliciesPage() {
       {draftVersion && (
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Rule Editor */}
-          <div className="lg:col-span-2 rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-4">
+          <div className="lg:col-span-2 rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-4">
             <div className="grid gap-3 sm:grid-cols-4">
               <div>
                 <label htmlFor="policy-enforcement-mode" className="block text-[11px] text-slate-400 mb-1">Enforcement</label>
@@ -206,7 +206,7 @@ export default function PoliciesPage() {
                   onChange={(e) =>
                     setDraftVersion({ ...draftVersion, enforcement_mode: e.target.value as "enforce" | "audit_only" })
                   }
-                  className="w-full rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1.5 text-xs"
+                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs"
                 >
                   <option value="enforce">Enforce</option>
                   <option value="audit_only">Audit Only</option>
@@ -221,7 +221,7 @@ export default function PoliciesPage() {
                   onChange={(e) =>
                     setDraftVersion({ ...draftVersion, fail_mode: e.target.value as "closed" | "open" })
                   }
-                  className="w-full rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1.5 text-xs"
+                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs"
                 >
                   <option value="closed">Fail-Closed</option>
                   <option value="open">Fail-Open</option>
@@ -237,7 +237,7 @@ export default function PoliciesPage() {
                   disabled={!canWrite}
                   value={draftVersion.block_threshold}
                   onChange={(e) => setDraftVersion({ ...draftVersion, block_threshold: Number(e.target.value) })}
-                  className="w-full rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1.5 text-xs font-mono"
+                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs font-mono"
                 />
               </div>
               <div>
@@ -250,14 +250,14 @@ export default function PoliciesPage() {
                   disabled={!canWrite}
                   value={draftVersion.review_threshold}
                   onChange={(e) => setDraftVersion({ ...draftVersion, review_threshold: Number(e.target.value) })}
-                  className="w-full rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1.5 text-xs font-mono"
+                  className="w-full rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1.5 text-xs font-mono"
                 />
               </div>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#1F2630] font-mono text-slate-400">
+                <thead className="border-b border-[var(--lg-border)] font-mono text-slate-400">
                   <tr>
                     <th className="py-2 pr-2">Enabled</th>
                     <th className="py-2 pr-2">Rule / Category</th>
@@ -266,7 +266,7 @@ export default function PoliciesPage() {
                     <th className="py-2 pr-2">Threshold</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1F2630]">
+                <tbody className="divide-y divide-[var(--lg-border)]">
                   {draftVersion.rules.map((rule, idx) => (
                     <tr key={rule.rule_key}>
                       <td className="py-2.5 pr-2">
@@ -299,7 +299,7 @@ export default function PoliciesPage() {
                               copy[idx] = { ...rule, action: e.target.value as PolicyRule["action"] };
                               setDraftVersion({ ...draftVersion, rules: copy });
                             }}
-                            className="rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1 text-xs font-mono"
+                            className="rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1 text-xs font-mono"
                           >
                             <option value="BLOCK">BLOCK</option>
                             <option value="REVIEW">REVIEW</option>
@@ -323,7 +323,7 @@ export default function PoliciesPage() {
                             copy[idx] = { ...rule, threshold: Number(e.target.value) };
                             setDraftVersion({ ...draftVersion, rules: copy });
                           }}
-                          className="w-16 rounded border border-[#2D3748] bg-[#090B0E] px-2 py-1 text-xs font-mono"
+                          className="w-16 rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-2 py-1 text-xs font-mono"
                         />
                       </td>
                     </tr>
@@ -333,14 +333,14 @@ export default function PoliciesPage() {
             </div>
 
             {canWrite && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-[#1F2630] pt-4">
+              <div className="flex flex-wrap items-center gap-3 border-t border-[var(--lg-border)] pt-4">
                 <input
                   type="text"
                   aria-label="Policy version change summary"
                   value={changeSummary}
                   onChange={(e) => setChangeSummary(e.target.value)}
                   placeholder="Change summary..."
-                  className="flex-1 min-w-[200px] rounded border border-[#2D3748] bg-[#090B0E] px-3 py-1.5 text-xs"
+                  className="flex-1 min-w-[200px] rounded border border-[var(--lg-border-strong)] bg-[var(--lg-input)] px-3 py-1.5 text-xs"
                 />
                 <button
                   type="button"
@@ -356,7 +356,7 @@ export default function PoliciesPage() {
           </div>
 
           {/* Version History */}
-          <div className="rounded-lg border border-[#1F2630] bg-[#10141A] p-5 space-y-3">
+          <div className="rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <History className="h-4 w-4 text-emerald-400" aria-hidden="true" />
               <span>Version History</span>
@@ -368,7 +368,7 @@ export default function PoliciesPage() {
                   <div
                     key={v.id}
                     className={`rounded border p-3 text-xs ${
-                      isActive ? "border-emerald-500/40 bg-emerald-500/5" : "border-[#2D3748] bg-[#090B0E]"
+                      isActive ? "border-emerald-500/40 bg-emerald-500/5" : "border-[var(--lg-border-strong)] bg-[var(--lg-input)]"
                     }`}
                   >
                     <div className="flex items-center justify-between">

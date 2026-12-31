@@ -42,7 +42,7 @@ interface EngineStatus {
 }
 
 function scorePassword(pw: string): { score: number; label: string; color: string } {
-  if (!pw) return { score: 0, label: "", color: "bg-slate-700" };
+  if (!pw) return { score: 0, label: "", color: "bg-slate-600" };
   let score = 0;
   if (pw.length >= 8) score++;
   if (pw.length >= 12) score++;
@@ -167,108 +167,97 @@ export default function LoginPage() {
   const mlMetrics = engineStatus?.ml_model?.metrics;
 
   return (
-    <div className="relative mx-auto flex min-h-[calc(100vh-7rem)] max-w-6xl items-center justify-center py-6">
+    <div className="relative mx-auto flex min-h-[calc(100vh-6.5rem)] max-w-5xl items-center justify-center py-2">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 opacity-30 lg-auth-backdrop"
+        className="lg-auth-backdrop pointer-events-none fixed inset-0 -z-10 opacity-70"
       />
 
-      <div className="lg-fade-in grid w-full overflow-hidden rounded-2xl border border-[#1F2630] bg-[#0D1015]/95 shadow-2xl shadow-black/50 backdrop-blur-md lg:grid-cols-12">
-        {/* Left panel */}
-        <section className="relative flex flex-col justify-between border-b border-[#1F2630] bg-gradient-to-br from-[#0D1412] via-[#0A0E12] to-[#090B0E] p-8 lg:col-span-6 lg:border-b-0 lg:border-r lg:p-10">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-mono text-emerald-300">
-              <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+      <div className="lg-fade-in lg-surface grid w-full overflow-hidden rounded-3xl border md:grid-cols-12">
+        {/* Compact Left Showcase (fits above the fold even at 860–1280px) */}
+        <section className="lg-hero relative flex flex-col justify-between border-b p-6 md:col-span-6 md:border-b-0 md:border-r lg:p-8">
+          <div aria-hidden="true" className="lg-grid-overlay pointer-events-none absolute inset-0 opacity-60" />
+          <div className="relative space-y-5">
+            <div className="lg-accent-pill inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[10px] font-semibold">
+              <Activity className="h-3 w-3" aria-hidden="true" />
               <span>
                 LLM GUARD v{APP_VERSION} ·{" "}
-                {engineStatus?.ml_model?.loaded ? "ML SHIELD ONLINE" : "DEFENSE-IN-DEPTH"}
+                {engineStatus?.ml_model?.loaded ? "ML SHIELD ONLINE" : "ZERO-TRUST FIREWALL"}
               </span>
             </div>
 
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="lg-glow-pulse flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 shadow-inner">
-                  <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-                </div>
-                <div>
-                  <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
-                    LLM Guard Control Center
-                  </h1>
-                  <p className="text-xs font-mono uppercase tracking-wider text-slate-400">
-                    Zero-Trust AI Firewall & Red-Team Platform
-                  </p>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="lg-glow-pulse flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-500/25 to-cyan-500/15 text-emerald-500">
+                <ShieldCheck className="h-6 w-6" aria-hidden="true" />
               </div>
-
-              <p className="text-sm leading-relaxed text-slate-300">
-                Inspect untrusted prompts and model outputs in milliseconds. Block prompt
-                injection, jailbreaks, secret leaks, obfuscated payloads, and illegal intent
-                before they reach any LLM provider.
-              </p>
+              <div>
+                <h1 className="lg-text-primary text-xl font-extrabold tracking-tight lg:text-2xl">
+                  Control Center
+                </h1>
+                <p className="lg-text-subtle font-mono text-[10px] uppercase tracking-wider">
+                  AI Firewall &amp; Analytics Suite
+                </p>
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div className="lg-card-hover rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
-                <div className="text-[11px] font-mono uppercase text-slate-400">CV ROC-AUC</div>
-                <div className="mt-1 text-lg font-semibold font-mono text-emerald-400">
-                  {mlMetrics?.cv_binary_auc ? mlMetrics.cv_binary_auc.toFixed(3) : "0.955"}
+            <p className="lg-text-muted text-xs leading-relaxed sm:text-[13px]">
+              Protect prompts, outputs, and tool calls across <strong className="lg-text-primary">27 languages</strong> with
+              SQL-aggregated telemetry, Excel/PDF reports, and fail-closed RBAC.
+            </p>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="lg-surface rounded-xl border p-2.5">
+                <div className="lg-text-subtle font-mono text-[9px] uppercase">CV AUC</div>
+                <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-emerald-500">
+                  {mlMetrics?.cv_binary_auc ? mlMetrics.cv_binary_auc.toFixed(3) : "0.931"}
                 </div>
               </div>
-              <div className="lg-card-hover rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
-                <div className="text-[11px] font-mono uppercase text-slate-400">Threat Recall</div>
-                <div className="mt-1 text-lg font-semibold font-mono text-emerald-400">
+              <div className="lg-surface rounded-xl border p-2.5">
+                <div className="lg-text-subtle font-mono text-[9px] uppercase">Recall</div>
+                <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-emerald-500">
                   {mlMetrics?.cv_recall ? `${(mlMetrics.cv_recall * 100).toFixed(1)}%` : "93.5%"}
                 </div>
               </div>
-              <div className="lg-card-hover rounded-lg border border-[#1F2630] bg-[#10141A]/90 p-3">
-                <div className="text-[11px] font-mono uppercase text-slate-400">Layers</div>
-                <div className="mt-1 text-lg font-semibold font-mono text-slate-100">
+              <div className="lg-surface rounded-xl border p-2.5">
+                <div className="lg-text-subtle font-mono text-[9px] uppercase">Layers</div>
+                <div className="lg-text-primary mt-0.5 font-mono text-base font-bold tabular-nums">
                   {engineStatus?.layers?.length || 7}
                 </div>
               </div>
             </div>
 
-            <ul className="space-y-2.5 text-xs text-slate-300">
-              <li className="flex items-start gap-2.5">
-                <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-                <span>
-                  Dual-head ML classifier + semantic intent analyzer + multi-encoding decoder
-                  (Base64, Hex, URL, ROT13, Leetspeak, Homoglyphs, Spaced text)
-                </span>
+            <ul className="lg-text-secondary space-y-2 text-xs">
+              <li className="flex items-center gap-2.5">
+                <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+                <span>Dual-head ML + semantic intent + multi-encoding decoder</span>
               </li>
-              <li className="flex items-start gap-2.5">
-                <Terminal className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-                <span>
-                  Universal drop-in proxy (<code className="font-mono text-emerald-300">/v1/chat/completions</code>),
-                  Python <code className="font-mono text-emerald-300">@protect</code> decorator &amp; TypeScript SDK
-                </span>
+              <li className="flex items-center gap-2.5">
+                <Terminal className="h-3.5 w-3.5 shrink-0 text-cyan-500" aria-hidden="true" />
+                <span>Universal proxy, Python &amp; TypeScript SDKs</span>
               </li>
-              <li className="flex items-start gap-2.5">
-                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-                <span>
-                  Argon2id password hashing, Brevo OTP verification, HttpOnly SameSite cookies, CSRF protection, and fail-closed defaults
-                </span>
+              <li className="flex items-center gap-2.5">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+                <span>Argon2id, Brevo OTP, HttpOnly cookies &amp; CSRF</span>
               </li>
             </ul>
           </div>
 
-          <div className="mt-8 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3.5 text-xs text-slate-300">
-            <div className="flex items-center gap-2 font-medium text-emerald-300">
+          <div className="lg-accent-pill relative mt-5 rounded-xl border p-3 text-[11px]">
+            <div className="flex items-center gap-1.5 font-semibold">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Verified Workspace Onboarding</span>
             </div>
-            <p className="mt-1 text-slate-400">
-              New accounts require 6-digit email OTP verification before access tokens are issued. Attach OpenAI, Anthropic, or Gemini credentials in{" "}
-              <span className="font-medium text-slate-200">Settings</span>.
+            <p className="lg-text-muted mt-0.5 leading-snug">
+              Accounts activate only after 6-digit email OTP verification.
             </p>
           </div>
         </section>
 
-        {/* Right panel */}
-        <section className="flex flex-col justify-center p-8 lg:col-span-6 lg:p-10">
-          <div className="mx-auto w-full max-w-md space-y-6">
+        {/* Right Auth Panel — Immediately Visible Above the Fold */}
+        <section className="flex flex-col justify-center p-6 md:col-span-6 lg:p-8">
+          <div className="mx-auto w-full max-w-sm space-y-4">
             <div>
-              <h2 className="text-xl font-semibold text-slate-50">
+              <h2 className="lg-text-primary text-lg font-bold tracking-tight">
                 {mode === "login"
                   ? "Welcome back"
                   : mode === "register"
@@ -277,14 +266,14 @@ export default function LoginPage() {
                   ? "Verify your email"
                   : "Reset your password"}
               </h2>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="lg-text-muted mt-0.5 text-xs">
                 {mode === "login"
                   ? "Sign in with your verified LLM Guard credentials."
                   : mode === "register"
-                  ? "Your account and workspace are created only after successful 6-digit OTP verification."
+                  ? "Account created only after 6-digit OTP verification."
                   : mode === "verify_otp"
-                  ? "Enter the 6-digit verification code sent to your email to verify and create your account (expires in 5 minutes)."
-                  : "Enter your verified email to receive a 6-digit password recovery OTP."}
+                  ? "Enter the 6-digit code sent to your email (expires in 5m)."
+                  : "Enter your verified email to receive a recovery OTP."}
               </p>
             </div>
 
@@ -292,7 +281,7 @@ export default function LoginPage() {
               <div
                 role="tablist"
                 aria-label="Authentication mode"
-                className="grid grid-cols-2 rounded-lg border border-[#1F2630] bg-[#090B0E] p-1"
+                className="lg-elevated grid grid-cols-2 rounded-xl border p-1"
               >
                 <button
                   type="button"
@@ -303,10 +292,10 @@ export default function LoginPage() {
                     setError(null);
                     setNotice(null);
                   }}
-                  className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                     mode === "login"
-                      ? "bg-emerald-500 text-slate-950 shadow-sm"
-                      : "text-slate-400 hover:text-slate-100"
+                      ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-sm"
+                      : "lg-text-muted hover:text-[var(--lg-text)]"
                   }`}
                 >
                   Sign In
@@ -320,10 +309,10 @@ export default function LoginPage() {
                     setError(null);
                     setNotice(null);
                   }}
-                  className={`rounded-md py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                     mode === "register"
-                      ? "bg-emerald-500 text-slate-950 shadow-sm"
-                      : "text-slate-400 hover:text-slate-100"
+                      ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-sm"
+                      : "lg-text-muted hover:text-[var(--lg-text)]"
                   }`}
                 >
                   Create Account
@@ -334,9 +323,9 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-500/35 bg-red-500/10 p-3 text-xs text-red-200"
+                className="flex items-start gap-2 rounded-xl border border-red-500/35 bg-red-500/10 p-3 text-xs text-red-400"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
@@ -345,18 +334,18 @@ export default function LoginPage() {
               <div
                 role="status"
                 aria-live="polite"
-                className="lg-pop-in flex items-start gap-3 rounded-xl border border-emerald-400/50 bg-emerald-500/15 p-4 text-xs text-emerald-100 shadow-lg shadow-emerald-950/40"
+                className="lg-pop-in lg-accent-pill flex items-start gap-2.5 rounded-xl border p-3 text-xs"
               >
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-hidden="true" />
-                <div className="flex-1 space-y-0.5">
-                  <div className="text-sm font-semibold text-emerald-200">{successBanner.title}</div>
-                  <div className="leading-relaxed text-emerald-100/90">{successBanner.message}</div>
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="flex-1">
+                  <div className="font-semibold">{successBanner.title}</div>
+                  <div className="lg-text-secondary mt-0.5">{successBanner.message}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSuccessBanner(null)}
                   aria-label="Dismiss success message"
-                  className="rounded px-1.5 py-0.5 text-emerald-200/80 transition-colors hover:bg-emerald-500/20 hover:text-white cursor-pointer"
+                  className="rounded px-1 text-xs opacity-70 hover:opacity-100 cursor-pointer"
                 >
                   ×
                 </button>
@@ -366,18 +355,18 @@ export default function LoginPage() {
             {notice && (
               <div
                 role="status"
-                className="lg-pop-in flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200"
+                className="lg-pop-in lg-accent-pill flex items-start gap-2 rounded-xl border p-3 text-xs"
               >
-                <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                <MailCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{notice}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3">
               {mode === "register" && (
-                <>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="auth-name" className="mb-1.5 block text-xs font-medium text-slate-300">
+                    <label htmlFor="auth-name" className="lg-text-secondary mb-1 block text-xs font-medium">
                       Full name
                     </label>
                     <input
@@ -389,12 +378,12 @@ export default function LoginPage() {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Alex Rivera"
-                      className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                      className="lg-input w-full rounded-xl border px-3 py-2 text-sm transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-ws" className="mb-1.5 block text-xs font-medium text-slate-300">
-                      Workspace name <span className="text-slate-500">(optional)</span>
+                    <label htmlFor="auth-ws" className="lg-text-secondary mb-1 block text-xs font-medium">
+                      Workspace <span className="lg-text-subtle">(opt)</span>
                     </label>
                     <input
                       id="auth-ws"
@@ -402,15 +391,15 @@ export default function LoginPage() {
                       minLength={2}
                       value={workspaceName}
                       onChange={(e) => setWorkspaceName(e.target.value)}
-                      placeholder="Acme AI Security"
-                      className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                      placeholder="Acme Sec"
+                      className="lg-input w-full rounded-xl border px-3 py-2 text-sm transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                     />
                   </div>
-                </>
+                </div>
               )}
 
               <div>
-                <label htmlFor="auth-email" className="mb-1.5 block text-xs font-medium text-slate-300">
+                <label htmlFor="auth-email" className="lg-text-secondary mb-1 block text-xs font-medium">
                   Work email
                 </label>
                 <input
@@ -421,13 +410,13 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
-                  className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                  className="lg-input w-full rounded-xl border px-3.5 py-2 text-sm transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                 />
               </div>
 
               {(mode === "verify_otp" || (mode === "forgot" && forgotOtpSent)) && (
                 <div>
-                  <label htmlFor="auth-otp" className="mb-1.5 block text-xs font-medium text-slate-300">
+                  <label htmlFor="auth-otp" className="lg-text-secondary mb-1 block text-xs font-medium">
                     6-Digit OTP Code
                   </label>
                   <input
@@ -440,14 +429,14 @@ export default function LoginPage() {
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     placeholder="000000"
-                    className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 font-mono text-base tracking-[0.35em] text-slate-100 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                    className="lg-input w-full rounded-xl border px-3.5 py-2 font-mono text-base tracking-[0.35em] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                   />
                 </div>
               )}
 
               {(mode === "login" || mode === "register" || (mode === "forgot" && forgotOtpSent)) && (
                 <div>
-                  <label htmlFor="auth-password" className="mb-1.5 block text-xs font-medium text-slate-300">
+                  <label htmlFor="auth-password" className="lg-text-secondary mb-1 block text-xs font-medium">
                     {mode === "forgot" ? "New Password" : "Password"}
                   </label>
                   <div className="relative">
@@ -460,32 +449,32 @@ export default function LoginPage() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={mode === "login" ? "Enter your password" : "At least 8 characters"}
-                      className="w-full rounded-lg border border-[#2D3748] bg-[#090B0E] px-3.5 py-2.5 pr-11 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                      className="lg-input w-full rounded-xl border px-3.5 py-2 pr-10 text-sm transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1.5 text-slate-400 hover:bg-[#161B22] hover:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 cursor-pointer"
+                      className="lg-text-muted absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 hover:bg-[var(--lg-elevated)] cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
 
                   {(mode === "register" || (mode === "forgot" && forgotOtpSent)) && password && (
-                    <div className="mt-2 space-y-1" aria-live="polite">
+                    <div className="mt-1.5 space-y-1" aria-live="polite">
                       <div className="flex gap-1">
                         {[1, 2, 3, 4, 5].map((lvl) => (
                           <div
                             key={lvl}
                             className={`h-1 flex-1 rounded-full transition-colors ${
-                              lvl <= pwStrength.score ? pwStrength.color : "bg-[#1F2630]"
+                              lvl <= pwStrength.score ? pwStrength.color : "bg-[var(--lg-muted)]"
                             }`}
                           />
                         ))}
                       </div>
-                      <div className="text-[11px] text-slate-400">
-                        Password strength: <span className="font-medium text-slate-200">{pwStrength.label}</span>
+                      <div className="lg-text-subtle text-[10px]">
+                        Strength: <span className="lg-text-primary font-medium">{pwStrength.label}</span>
                       </div>
                     </div>
                   )}
@@ -495,7 +484,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="lg-btn-hover flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-[#0D1015] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                className="lg-btn-hover flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
               >
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
                 <span>
@@ -519,14 +508,14 @@ export default function LoginPage() {
                   type="button"
                   disabled={submitting}
                   onClick={handleResendOtp}
-                  className="w-full rounded-lg border border-[#2D3748] bg-[#161B22] py-2 text-xs font-medium text-slate-300 hover:text-white disabled:opacity-50 cursor-pointer"
+                  className="lg-elevated lg-text-secondary w-full rounded-xl border py-2 text-xs font-medium hover:border-emerald-500/40 disabled:opacity-50 cursor-pointer"
                 >
                   Resend 6-Digit OTP
                 </button>
               )}
             </form>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1F2630] pt-4 text-xs text-slate-400">
+            <div className="lg-border lg-text-muted flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
               {mode === "login" ? (
                 <button
                   type="button"
@@ -536,7 +525,7 @@ export default function LoginPage() {
                     setError(null);
                     setNotice(null);
                   }}
-                  className="text-emerald-400 hover:underline cursor-pointer"
+                  className="font-medium text-emerald-500 hover:underline cursor-pointer"
                 >
                   Forgot password?
                 </button>
@@ -549,16 +538,16 @@ export default function LoginPage() {
                     setError(null);
                     setNotice(null);
                   }}
-                  className="text-emerald-400 hover:underline cursor-pointer"
+                  className="font-medium text-emerald-500 hover:underline cursor-pointer"
                 >
                   Back to Sign In
                 </button>
               )}
               <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
                 <span>HttpOnly + CSRF</span>
-                <span className="text-slate-600">·</span>
-                <Link href="/docs-api" className="font-medium text-emerald-400 hover:text-emerald-300">
+                <span className="lg-text-subtle">·</span>
+                <Link href="/docs-api" className="font-medium text-emerald-500 hover:underline">
                   API Docs
                 </Link>
               </div>

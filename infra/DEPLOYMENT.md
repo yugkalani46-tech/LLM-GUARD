@@ -19,6 +19,7 @@ LLM Guard requires **4 services**: **Next.js 15 frontend (`apps/web`)**, **FastA
 - **Alternative:** **Render** works cleanly with zero code changes if fixed flat-rate monthly billing is preferred.
 - **Cloudflare role:** Use **only** for DNS, CDN, WAF, and TLS termination in front of Railway/Render if desired. Do **not** use Cloudflare D1 (SQLite).
 - **Self-hosted option:** Retained via [`docker-compose.production.yml`](../docker-compose.production.yml).
+- **v2.4.0 free/no-card hosting evaluation:** See [`HOSTING_EVALUATION_v2.4.md`](./HOSTING_EVALUATION_v2.4.md) for the verified 12-provider matrix (including Cloudflare Workers AI zero-cost M2M-100 translator details and honest no-sleep caveats).
 
 ## 2. Live Railway Project Topology (`bountiful-fascination`, region `ams`)
 
