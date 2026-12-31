@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import {
   CheckCircle2,
@@ -89,12 +89,10 @@ export function Gate3DHero({
   sample: GateSample;
   onSelectSample: (s: GateSample) => void;
 }) {
-  const stackRef = useRef<HTMLDivElement | null>(null);
-  const rafRef = useRef<number | null>(null);
   const prefersReduced = useReducedMotion();
   const [stepIndex, setStepIndex] = useState<number>(sample.flaggedLayer);
 
-  // One orchestrated travel sequence per selected sample (stops automatically — no endless loop)
+  // One orchestrated step progression per selected sample (stops automatically)
   useEffect(() => {
     if (prefersReduced) {
       setStepIndex(sample.flaggedLayer);
@@ -103,45 +101,18 @@ export function Gate3DHero({
     setStepIndex(0);
     const timers: number[] = [];
     for (let i = 1; i <= sample.flaggedLayer; i++) {
-      timers.push(window.setTimeout(() => setStepIndex(i), i * 180));
+      timers.push(window.setTimeout(() => setStepIndex(i), i * 160));
     }
     return () => {
       for (const id of timers) window.clearTimeout(id);
     };
   }, [sample.id, sample.flaggedLayer, prefersReduced]);
 
-  // Up to 10-degree CSS 3D pointer tilt on hover; starts & resets perfectly straight (0deg)
-  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (prefersReduced || e.pointerType === "touch" || !stackRef.current) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    const ry = (nx * 10).toFixed(2);
-    const rx = (-ny * 10).toFixed(2);
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => {
-      stackRef.current?.style.setProperty("--gate-rx", `${rx}deg`);
-      stackRef.current?.style.setProperty("--gate-ry", `${ry}deg`);
-    });
-  };
-
-  const handleLeave = () => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    stackRef.current?.style.setProperty("--gate-rx", "0deg");
-    stackRef.current?.style.setProperty("--gate-ry", "0deg");
-  };
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
-
   const verdictMeta = VERDICT_META[sample.verdict];
   const VerdictIcon = verdictMeta.icon;
 
   return (
-    <div className="space-y-5">
+    <div className="w-full space-y-4">
       {/* Clickable Sample Selector */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Sample prompts to inspect">
         {GATE_SAMPLES.map((s) => {
@@ -152,7 +123,7 @@ export function Gate3DHero({
               type="button"
               onClick={() => onSelectSample(s)}
               aria-pressed={active}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer ${
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all duration-150 hover:-translate-y-[1px] cursor-pointer ${
                 active
                   ? "border-[var(--lg-brand)] bg-[var(--lg-brand-soft)] text-[var(--lg-brand-text)]"
                   : "border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-text-muted)] hover:border-[var(--lg-border-hover)] hover:text-[var(--lg-text)]"
@@ -164,75 +135,69 @@ export function Gate3DHero({
         })}
       </div>
 
-      {/* CSS 3D Stack of Inspection Layers */}
-      <div
-        className="gate-stage py-2"
-        onPointerMove={handleMove}
-        onPointerLeave={handleLeave}
-      >
-        <div ref={stackRef} className="gate-stack space-y-2.5">
-          {LAYERS.map((layer, idx) => {
-            const Icon = layer.icon;
-            const isFlagged = idx === sample.flaggedLayer && stepIndex >= sample.flaggedLayer;
-            const isPassed = idx < stepIndex;
-            const isActive = idx === stepIndex && stepIndex < sample.flaggedLayer;
-            const state = isFlagged
-              ? verdictMeta.stateKey
-              : isActive
-              ? "active"
-              : isPassed
-              ? "passed"
-              : "idle";
+      {/* Perfectly aligned inspection layer stack with crisp pure-CSS hover lift */}
+      <div className="gate-stack">
+        {LAYERS.map((layer, idx) => {
+          const Icon = layer.icon;
+          const isFlagged = idx === sample.flaggedLayer && stepIndex >= sample.flaggedLayer;
+          const isPassed = idx < stepIndex;
+          const isActive = idx === stepIndex && stepIndex < sample.flaggedLayer;
+          const state = isFlagged
+            ? verdictMeta.stateKey
+            : isActive
+            ? "active"
+            : isPassed
+            ? "passed"
+            : "idle";
 
-            return (
-              <div
-                key={layer.title}
-                data-state={state}
-                className={`gate-layer flex items-center justify-between gap-3 px-4 py-3 ${
-                  isFlagged ? "gate-layer-pulse" : ""
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-brand-text)]">
-                    <Icon className="h-4 w-4" aria-hidden="true" />
+          return (
+            <div
+              key={layer.title}
+              data-state={state}
+              className={`gate-layer flex items-center justify-between gap-3 px-4 py-3 ${
+                isFlagged ? "gate-layer-pulse" : ""
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--lg-border)] bg-[var(--lg-surface)] text-[var(--lg-brand-text)]">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] text-[var(--lg-text-subtle)]">
+                      0{idx + 1}
+                    </span>
+                    <span className="truncate text-xs font-semibold text-[var(--lg-text)]">
+                      {layer.title}
+                    </span>
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] text-[var(--lg-text-subtle)]">
-                        0{idx + 1}
-                      </span>
-                      <span className="truncate text-xs font-semibold text-[var(--lg-text)]">
-                        {layer.title}
-                      </span>
-                    </div>
-                    <div className="truncate text-[11px] text-[var(--lg-text-muted)]">
-                      {layer.sub}
-                    </div>
+                  <div className="truncate text-[11px] text-[var(--lg-text-muted)]">
+                    {layer.sub}
                   </div>
                 </div>
-
-                {isFlagged ? (
-                  <span
-                    className={`${verdictMeta.cls} inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[10px] font-semibold`}
-                  >
-                    <VerdictIcon className="h-3 w-3" aria-hidden="true" />
-                    <span>{sample.verdict}</span>
-                  </span>
-                ) : isPassed ? (
-                  <span className="font-mono text-[10px] text-[var(--lg-text-muted)]">pass</span>
-                ) : isActive ? (
-                  <span className="font-mono text-[10px] text-[var(--lg-brand-text)]">scan…</span>
-                ) : (
-                  <span className="font-mono text-[10px] text-[var(--lg-text-subtle)]">wait</span>
-                )}
               </div>
-            );
-          })}
-        </div>
+
+              {isFlagged ? (
+                <span
+                  className={`${verdictMeta.cls} inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[10px] font-semibold`}
+                >
+                  <VerdictIcon className="h-3 w-3" aria-hidden="true" />
+                  <span>{sample.verdict}</span>
+                </span>
+              ) : isPassed ? (
+                <span className="shrink-0 font-mono text-[10px] text-[var(--lg-text-muted)]">pass</span>
+              ) : isActive ? (
+                <span className="shrink-0 font-mono text-[10px] text-[var(--lg-brand-text)]">scan…</span>
+              ) : (
+                <span className="shrink-0 font-mono text-[10px] text-[var(--lg-text-subtle)]">wait</span>
+              )}
+            </div>
+          );
+        })}
       </div>
 
-      {/* Prompt & Verdict Readout */}
-      <div className="gate-raised rounded-2xl border p-4">
+      {/* Prompt & Verdict Readout (exact same width as layer stack) */}
+      <div className="gate-raised w-full rounded-2xl border p-4 transition-all duration-150 hover:border-[var(--lg-border-hover)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="rounded-md border border-[var(--lg-border)] bg-[var(--lg-raised)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--lg-brand-text)]">

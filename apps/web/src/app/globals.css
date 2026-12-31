@@ -349,38 +349,56 @@ html[data-theme="light"] .gate-hero-shell {
 
 .gate-stack {
   position: relative;
-  transform-style: preserve-3d;
-  transform:
-    rotateX(var(--gate-rx, 0deg))
-    rotateY(var(--gate-ry, 0deg));
-  transition: transform 240ms var(--lg-ease);
-  will-change: transform;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
 }
 
 .gate-layer {
   position: relative;
+  width: 100%;
   border-radius: 14px;
   border: 1px solid var(--lg-border-strong);
   background-color: var(--lg-raised);
   box-shadow:
     inset 0 1px 0 var(--lg-specular),
-    0 18px 34px -24px rgba(0, 0, 0, 0.78);
+    0 8px 20px -16px rgba(0, 0, 0, 0.7);
   transition:
-    transform 240ms var(--lg-ease),
-    border-color 200ms var(--lg-ease),
-    opacity 240ms var(--lg-ease);
+    transform var(--lg-dur-hover) var(--lg-ease),
+    border-color var(--lg-dur-hover) var(--lg-ease),
+    background-color var(--lg-dur-hover) var(--lg-ease),
+    box-shadow var(--lg-dur-hover) var(--lg-ease),
+    opacity 220ms var(--lg-ease);
+}
+
+.gate-layer:hover {
+  transform: translateY(-2px);
+  border-color: var(--lg-brand);
+  background-color: var(--lg-surface-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(205, 226, 255, 0.2),
+    0 14px 28px -14px rgba(91, 140, 255, 0.42);
 }
 
 html[data-theme="light"] .gate-layer {
   background-color: #ffffff;
   box-shadow:
-    0 14px 28px -18px rgba(10, 21, 38, 0.22),
+    0 6px 18px -14px rgba(10, 21, 38, 0.16),
     0 0 0 1px rgba(10, 21, 38, 0.04);
+}
+
+html[data-theme="light"] .gate-layer:hover {
+  background-color: #f8fbff;
+  border-color: var(--lg-brand);
+  box-shadow:
+    0 12px 26px -14px rgba(36, 86, 214, 0.28),
+    0 0 0 1px rgba(36, 86, 214, 0.14);
 }
 
 .gate-layer[data-state="active"] {
   border-color: var(--lg-brand);
-  transform: translateZ(14px);
+  box-shadow: inset 3px 0 0 var(--lg-brand), 0 10px 24px -16px rgba(91, 140, 255, 0.45);
 }
 
 .gate-layer[data-state="passed"] {
@@ -389,47 +407,56 @@ html[data-theme="light"] .gate-layer {
 
 .gate-layer[data-state="flagged-allow"] {
   border-color: var(--lg-allow-border);
+  box-shadow: inset 3px 0 0 var(--lg-allow), 0 10px 24px -16px rgba(46, 230, 166, 0.35);
 }
 
 .gate-layer[data-state="flagged-sanitize"] {
   border-color: var(--lg-sanitize-border);
+  box-shadow: inset 3px 0 0 var(--lg-sanitize), 0 10px 24px -16px rgba(255, 193, 92, 0.35);
 }
 
 .gate-layer[data-state="flagged-review"] {
   border-color: var(--lg-review-border);
+  box-shadow: inset 3px 0 0 var(--lg-review), 0 10px 24px -16px rgba(169, 150, 255, 0.38);
 }
 
 .gate-layer[data-state="flagged-block"] {
   border-color: var(--lg-block-border);
+  box-shadow: inset 3px 0 0 var(--lg-block), 0 10px 24px -16px rgba(255, 92, 108, 0.42);
 }
 
 .gate-layer-pulse {
-  animation: gate-pass 320ms var(--lg-ease) both;
+  animation: gate-pass 260ms var(--lg-ease) both;
 }
 
 @keyframes gate-pass {
   0% {
-    opacity: 0.75;
-    transform: translateZ(0) translateY(6px);
+    opacity: 0.72;
+    transform: translateY(4px);
   }
   100% {
     opacity: 1;
-    transform: translateZ(18px) translateY(0);
+    transform: translateY(0);
   }
 }
 
-/* Feature Card 4-degree tilt + pointer light */
+/* Feature Card pure-CSS hover lift (100% CSP-safe, zero JS style mutations) */
 .lg-tilt-wrap {
-  perspective: 1000px;
+  display: block;
 }
 
 .lg-tilt-card {
-  transform-style: preserve-3d;
-  will-change: transform;
   transition:
     transform var(--lg-dur-hover) var(--lg-ease),
     border-color var(--lg-dur-hover) var(--lg-ease),
-    box-shadow var(--lg-dur-hover) var(--lg-ease);
+    box-shadow var(--lg-dur-hover) var(--lg-ease),
+    background-color var(--lg-dur-hover) var(--lg-ease);
+}
+
+.lg-tilt-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--lg-border-hover);
+  box-shadow: var(--lg-shadow-floating);
 }
 
 .lg-spotlight {
