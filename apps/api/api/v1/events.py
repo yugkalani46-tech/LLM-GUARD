@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -214,7 +215,6 @@ def report_wrong_verdict(
     """Queue a security event for human review when a user flags an incorrect verdict."""
     event = (
         db.query(SecurityEvent)
-        .options(joinedload(SecurityEvent.review_item))
         .filter(SecurityEvent.id == event_id, SecurityEvent.workspace_id == auth.workspace_id)
         .with_for_update()
         .first()
@@ -222,7 +222,12 @@ def report_wrong_verdict(
     if not event:
         raise AppError(404, "event_not_found", "Security event not found.")
 
-    existing = event.review_item
+    existing = (
+        db.query(ReviewItem)
+        .filter(ReviewItem.event_id == event.id, ReviewItem.workspace_id == auth.workspace_id)
+        .with_for_update()
+        .first()
+    )
     if existing and existing.status == "pending":
         return {
             "id": existing.id,
@@ -258,8 +263,7 @@ def report_wrong_verdict(
         "event.verdict_reported",
         "security_event",
         event.id,
-        {"review_id": review.id},
-        request_id_ctx.get("-"),
+        {"review_id": review.id, "request_id": request_id_ctx.get("-")},
     )
     db.commit()
     return {
