@@ -167,7 +167,8 @@ def export_analytics_xlsx(
     record_audit(
         db,
         auth.workspace_id,
-        auth,
+        auth.user_id,
+        auth.user_email or "api_key",
         "report.export_xlsx",
         "analytics_report",
         window.range_key,
@@ -204,7 +205,8 @@ def export_analytics_pdf(
     record_audit(
         db,
         auth.workspace_id,
-        auth,
+        auth.user_id,
+        auth.user_email or "api_key",
         "report.export_pdf",
         "analytics_report",
         window.range_key,

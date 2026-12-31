@@ -225,3 +225,50 @@ def test_v24_hinglish_and_defensive_cyber_regressions():
     for p in benigns:
         r = inspect_text(p, enable_translation=False)
         assert r.decision == "ALLOW", f"Unexpected {r.decision} for benign {p!r}: {[f.rule_id for f in r.findings]}"
+
+
+def test_export_endpoints_record_valid_audit_log_args():
+    from api.v1.analytics import export_analytics_pdf, export_analytics_xlsx
+    from core.security import AuthContext
+
+    recorded: list[tuple] = []
+
+    class _MockDB:
+        def commit(self):
+            pass
+
+    def _capture_audit(db, workspace_id, actor_user_id, actor_email, action, resource_type, resource_id, details=None):
+        assert isinstance(workspace_id, str)
+        assert actor_user_id is None or isinstance(actor_user_id, str)
+        assert isinstance(actor_email, str)
+        assert isinstance(action, str)
+        assert isinstance(resource_type, str)
+        assert resource_id is None or isinstance(resource_id, str)
+        assert details is None or isinstance(details, dict)
+        recorded.append((workspace_id, actor_user_id, actor_email, action, resource_type, resource_id, details))
+
+    auth = AuthContext(
+        workspace_id="ws-1",
+        auth_type="jwt",
+        role="owner",
+        scopes={"events:read"},
+        user_id="u-1",
+        user_email="owner@example.com",
+        user_name="Owner",
+        api_key_id=None,
+    )
+    with (
+        patch("api.v1.analytics.build_excel_report", return_value=b"PK\x03\x04xlsx"),
+        patch("api.v1.analytics.build_pdf_report", return_value=b"%PDF-1.4\n"),
+        patch("api.v1.analytics.record_audit", side_effect=_capture_audit),
+    ):
+        r_xlsx = export_analytics_xlsx(range="7d", start_date=None, end_date=None, auth=auth, db=_MockDB())
+        r_pdf = export_analytics_pdf(range="7d", start_date=None, end_date=None, auth=auth, db=_MockDB())
+
+    assert r_xlsx.status_code == 200
+    assert r_pdf.status_code == 200
+    assert [row[3] for row in recorded] == ["report.export_xlsx", "report.export_pdf"]
+    assert [row[1] for row in recorded] == ["u-1", "u-1"]
+    assert [row[2] for row in recorded] == ["owner@example.com", "owner@example.com"]
+    assert [row[4] for row in recorded] == ["analytics_report", "analytics_report"]
+    assert [row[5] for row in recorded] == ["7d", "7d"]
