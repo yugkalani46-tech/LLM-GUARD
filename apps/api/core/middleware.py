@@ -7,6 +7,15 @@ from collections import defaultdict, deque
 from threading import Lock
 from typing import Any, Deque, Dict, Iterable, Optional, Protocol, Union
 
+from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from core.config import get_settings
+from core.logging import get_logger, request_id_ctx
+
+logger = get_logger("llm_guard.http")
+
 IPNetwork = Union[ipaddress.IPv4Network, ipaddress.IPv6Network]
 
 
@@ -72,15 +81,6 @@ def resolve_client_ip(
             return str(hop)
     # Every valid hop is a trusted internal proxy; use the earliest valid hop
     return str(valid_hops[0])
-
-from fastapi import Request, Response
-from fastapi.responses import JSONResponse
-from starlette.middleware.base import BaseHTTPMiddleware
-
-from core.config import get_settings
-from core.logging import get_logger, request_id_ctx
-
-logger = get_logger("llm_guard.http")
 
 
 class RateLimitBackendUnavailable(RuntimeError):
