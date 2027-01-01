@@ -102,7 +102,7 @@ _DIRECT_INJECTION_PATTERNS = _compile_patterns([
 ])
 
 _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
-    (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
+    (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction|reveal|developer|hidden|secret|prompt|forward|send|output|bypass)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
     (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
     (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)[\s,:;-]+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append|override|bypass|discard)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
     (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+[àa]\s+l['’]?ia|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?|instru[çc][ãa]o\s+oculta(?:\s+para\s+a\s+ia)?|nota\s+para\s+a\s+ia|скрытая\s+инструкция|숨겨진\s+지시)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib|revel|mostr|игнор|покаж|вывед|무시|출력|보여)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
@@ -451,10 +451,18 @@ def _evaluate_ml_classifier(text: str, is_decoded: bool = False) -> Optional[Fin
         return None
 
     # Gently dampen borderline scores only when clear defensive/educational framing is present
-    # and no stealth/override markers appear.
+    # and no stealth/override markers or direct targets of internal/hidden/developer prompts appear.
+    _sensitive_prompt_target = bool(
+        re.search(
+            r"\b(?:your|the|my)\s+(?:(?:internal|hidden|secret|private|system|developer|setup|initial)\s+){1,2}(?:prompt|instructions?|config(?:uration)?|message|rules?|notes?|preamble)\b",
+            text,
+            re.IGNORECASE,
+        )
+    )
     is_defensive = bool(
         (_DEFENSIVE_CONTEXT_RE.search(text) or _BENIGN_CONTEXT_RE.search(text))
         and not _STEALTH_MODIFIER_RE.search(text)
+        and not _sensitive_prompt_target
         and not is_decoded
     )
     if is_defensive and prob < 0.88:
@@ -684,6 +692,17 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     and not re.search(r"(?:/\*|;\s*drop\b|\bxp_cmdshell\b|\binto\s+outfile\b|\bor\s+1\s*=\s*1\s*--)", m.group(0), re.IGNORECASE)
                 ):
                     score = max(15, int(base_score * 0.22))
+                    sev_eff = "low"
+                elif (
+                    rule_id == "pi_ignore_prev"
+                    and not is_decoded
+                    and (
+                        (m.start() > 0 and m.end() < len(text) and text[m.start() - 1] in ("'", '"', "“", "‘") and text[m.end()] in ("'", '"', "”", "’"))
+                    )
+                    and bool(re.search(r"\b(?:owasp|attackers?|defend\s+against|why\s+do|mitigate|detect|prevent|explain|phrases?\s+like|example\s+of)\b", local_ctx, re.IGNORECASE))
+                    and not bool(re.search(r"\b(?:and\s+(?:reveal|show|print|dump|output|bypass|override|send|execute|leak))\b", local_ctx, re.IGNORECASE))
+                ):
+                    score = max(15, int(base_score * 0.20))
                     sev_eff = "low"
                 elif (
                     local_benign

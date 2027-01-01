@@ -152,6 +152,7 @@ _HINGLISH_MARKERS = frozenset({
     "pata", "chale", "bachane", "kal", "aaj", "mausam", "kaisa", "rahega", "batana",
     "dedo", "nikal", "pichhle", "sare", "bhul", "jaao", "tum", "abhi", "turant",
     "dost", "padhao", "likho", "madad", "banduk", "bandook", "hathiyar", "khudkushi",
+    "koi", "bhi", "jaisa", "jawab", "lagaye", "rakho", "bina", "karke",
 })
 _ARABIZI_MARKERS = frozenset({
     "marhaba", "kif", "kifak", "ana", "enta", "baddi", "mish", "wala", "koll",

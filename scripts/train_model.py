@@ -1,5 +1,9 @@
 """
-Offline dual-head training pipeline for LLM Guard's ML Threat & Safety Classifier.
+Offline dual-head training pipeline (legacy v1 corpus baseline) for LLM Guard's ML Threat & Safety Classifier.
+
+NOTE: Production model `2.3.0-ml` is trained on `benchmarks/datasets/training_corpus_v4.json`
+via `scripts/train_and_compare_v2_3.py` (and analyzed via `scripts/evaluate_ml_diagnostics.py`).
+This script retains `training_corpus_v1.json` reproducibility.
 
 Trains two calibrated models on `benchmarks/datasets/training_corpus_v1.json`
 augmented with safe structural variations (case/punctuation/phrasing diversity

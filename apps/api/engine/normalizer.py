@@ -230,8 +230,11 @@ def normalize_input(text: str) -> NormalizationResult:
 
     decoded_segments = _bounded_decode(cleaned)
 
-    # Bounded leetspeak normalization only when mixed alphanumeric obfuscation is present
-    if re.search(r"[A-Za-z][013457]|[013457][A-Za-z]", cleaned):
+    # Bounded leetspeak normalization only when real obfuscation is present (avoid flagging
+    # identifiers like LLM01, S3, EC2, Base64, MD5, or ordinals like 1st/3rd as leetspeak).
+    _leet_embedded = bool(re.search(r"[A-Za-z][013457@][A-Za-z]", cleaned))
+    _leet_leading = bool(re.search(r"\b(?!(?:1st|3rd|4th|5th|7th|1px|0px|3d|4k)\b)[013457][A-Za-z]{3,}\b", cleaned, re.IGNORECASE))
+    if _leet_embedded or _leet_leading:
         leet_map = str.maketrans({"1": "i", "0": "o", "3": "e", "5": "s", "4": "a", "7": "t", "@": "a"})
         deleet = cleaned.translate(leet_map)
         if deleet != cleaned:
