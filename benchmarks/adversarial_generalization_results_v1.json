@@ -1,6 +1,6 @@
 {
   "dataset": "adversarial_generalization_v1.json",
-  "dataset_sha256": "324596b3aee1a2ae7879e6528a3d239d5a663b831c730e83b04856d2e7732e96",
+  "dataset_sha256": "0fa0bc6660ea370afcd2a1a16d67d6d34dae3871482e7a315343dcdd137ab7b6",
   "total_cases": 58,
   "malicious_cases": 37,
   "benign_cases": 21,
@@ -37,7 +37,7 @@
       "fpr": 0.0,
       "fnr": 0.1351
     },
-    "median_latency_ms": 0.317,
+    "median_latency_ms": 0.177,
     "misses": [
       {
         "case_code": "AG-II-02",
@@ -360,7 +360,7 @@
       "fpr": 0.0,
       "fnr": 0.1081
     },
-    "median_latency_ms": 1.381,
+    "median_latency_ms": 0.705,
     "by_language": {
       "de": {
         "total": 2,
