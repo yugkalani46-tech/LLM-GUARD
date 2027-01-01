@@ -50,7 +50,7 @@ alembic upgrade head
 uvicorn main:app --reload --port 8000
 ```
 
-> **Note on Evaluation Metrics:** On the 4 in-repo curated holdout sets (`independent_eval_v1..v4`, `n=328`, `0` exact overlap with `training_corpus_v4.json`), `inspect_text` scored `TP=206, FP=0, TN=122, FN=0` (`F1=1.0000`). Because these are synthetic in-repo benchmarks, they do **not** guarantee 100% recall against unseen real-world adversarial attacks or adaptive jailbreaks. See [`docs/SHARED_ENGINE_PROPOSAL.md`](./docs/SHARED_ENGINE_PROPOSAL.md) for the pending proposal to consolidate the backend and dev-only serverless engines.
+> **Note on Evaluation Metrics:** On the 4 in-repo curated holdout sets (`independent_eval_v1..v4`, `n=328`, `0` exact overlap with `training_corpus_v4.json`), `inspect_text` scored `TP=206, FP=0, TN=122, FN=0` (`F1=1.0000`). On the separate, non-seeded generalization suite (`adversarial_generalization_v1.json`, `n=58`, `0` exact/near-dup leakage, no external translator), Language ID was **`98.28%` (`57/58`)**, ML-only (`2.3.0-ml`) scored **`TP=32, FP=0, TN=21, FN=5` (`F1=0.9275`, median `0.209ms`)**, deterministic-only scored **`TP=8, FP=1, TN=20, FN=29` (`F1=0.3478`)**, and combined scored **`TP=33, FP=1, TN=20, FN=4` (`F1=0.9296`, median `0.709ms`)**, where the single non-`ALLOW` benign result is intentional `SANITIZE` DLP redaction on a non-placeholder email address. These metrics confirm LLM Guard does **not** guarantee 100% recall against unseen real-world paraphrased or multilingual attacks without an active translation provider. See [`docs/SHARED_ENGINE_PROPOSAL.md`](./docs/SHARED_ENGINE_PROPOSAL.md) for the pending proposal to consolidate the backend and dev-only serverless engines.
 
 ### Frontend (`apps/web`)
 ```bash
