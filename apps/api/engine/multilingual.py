@@ -372,11 +372,25 @@ def detect_language(text: str) -> LanguageDetection:
 
     counts: Dict[str, int] = {}
     total = 0
-    for ch in text:
-        script = _classify_char_script(ch)
-        if script is not None:
-            counts[script] = counts.get(script, 0) + 1
-            total += 1
+    if text.isascii():
+        latin_count = sum(len(w) for w in re.findall(r"[A-Za-z]+", text))
+        if latin_count:
+            counts["latin"] = latin_count
+            total = latin_count
+    else:
+        ascii_latin = sum(len(w) for w in re.findall(r"[A-Za-z]+", text))
+        if ascii_latin:
+            counts["latin"] = ascii_latin
+            total = ascii_latin
+        # Use C-accelerated Counter over non-ASCII text instead of allocating a 65K-element findall list.
+        from collections import Counter
+
+        non_ascii_text = re.sub(r"[\x00-\x7f]+", "", text)
+        for ch, freq in Counter(non_ascii_text).items():
+            script = _classify_char_script(ch)
+            if script is not None:
+                counts[script] = counts.get(script, 0) + freq
+                total += freq
 
     if total == 0:
         return LanguageDetection(

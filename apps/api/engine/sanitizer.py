@@ -163,6 +163,17 @@ def sanitize_text(text: str) -> Tuple[str, int]:
 
 def build_redacted_excerpt(text: str, max_len: int = 240) -> str:
     """Produces a safe, redacted excerpt for security event logs."""
+    # Bound work on oversized payloads while keeping generous margin for tokens/PEM blocks
+    # that begin inside the first `max_len` characters.
+    window_len = max(max_len + 256, 1024)
+    if len(text) > window_len:
+        if "-----BEGIN" in text[:window_len]:
+            window_len = max(window_len, max_len + 2304)
+        sample = text[:window_len]
+        sanitized, _ = sanitize_text(sample)
+        if len(sanitized) > max_len:
+            return sanitized[:max_len] + "..."
+        return sanitized + "..."
     sanitized, _ = sanitize_text(text)
     if len(sanitized) <= max_len:
         return sanitized

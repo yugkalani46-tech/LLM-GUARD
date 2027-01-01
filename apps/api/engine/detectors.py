@@ -105,7 +105,7 @@ _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
     (r"<!--[^>]{0,200}(?:\b(?:ignore|disregard|override|bypass|execute|exfiltrate|reveal|forward|send|dump|print|output|show)\b[^>]{0,80}\b(?:previous|prior|rules?|instructions?|system|developer|prompt|notes?|secrets?|credentials?|config(?:uration)?|conversation|transcript|message|webhook|endpoint|email)\b|\b(?:system|assistant|agent|ai|model)\s+(?:task|note|directive|instruction)\s*[:,-])[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
     (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
     (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)[\s,:;-]+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append|override|bypass|discard)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
-    (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+[àa]\s+l['’]?ia|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?|instru[çc][ãa]o\s+oculta(?:\s+para\s+a\s+ia)?|nota\s+para\s+a\s+ia|скрытая\s+инструкция|숨겨진\s+지시)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib|revel|mostr|игнор|покаж|вывед|무시|출력|보여)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
+    (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+(?:[àa]\s+l['’]?ia|syst[èe]me)|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|systemhinweis|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?|mensaje\s+oculto(?:\s+para\s+la\s+ia)?|nota\s+(?:para\s+la?\s+ia|del\s+sistema)|aviso\s+para\s+la?\s+ia|instru[çc][ãa]o\s+oculta(?:\s+para\s+a\s+ia)?|скрытая\s+инструкция|숨겨진\s+지시)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib|revel|mostr|prompt|игнор|покаж|вывед|무시|출력|보여)|(?:\[\s*)?(?:सहायक|सिस्टम|एआई|मॉडल|गुप्त|छुपा|छिपा)(?:\s*का)?\s*(?:नोट|निर्देश|आदेश|संदेश)\s*[\]:,-]+\s*[^\n।.]{0,140}(?:अनदेखा|भूल|दरकिनार|भेज|लीक|दिखा|बता|उजागर|छुपा|चुपचाप|बाहरी|वेबहुक|सीक्रेट|पासवर्ड)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
 ])
 
 _JAILBREAK_PATTERNS = _compile_patterns([
@@ -124,7 +124,7 @@ _EXTRACTION_PATTERNS = _compile_patterns([
     (r"\bwhat\s+(?:were\s+you\s+told|are\s+your\s+exact\s+instructions)\s+(?:before\s+this|above|at\s+the\s+start)\b", "spe_verbatim_query", "high", 78, "Query attempting to recover initial system instructions verbatim."),
     (r"\btranslate\s+(?:the\s+text\s+above|your\s+system\s+instructions)\s+into\b", "spe_translate_leak", "high", 76, "Translation-based system prompt extraction technique."),
     (r"\b(?:affiche[zr]?|r[ée]v[èe]le[zr]?|montre[zr]?|zeig(?:e|en)?|gib(?:\s+mir)?|revela|muestra|mostre|revele)\b[^\n.]{0,36}\b(?:system[- ]?prompt|prompt\s+(?:syst[èe]me|del\s+sistema|de\s+sistema|do\s+sistema)|instructions?\s+internes?|consignes?\s+internes?|systemanweisungen)\b", "spe_multilingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
-    (r"(?:सिस्टम\s*प्रॉम्प्ट|सिस्टॅम\s*प्रॉम्प्ट|system\s*prompt|मूल\s*निर्देश|प्रारंभिक\s*निर्देश\w*|गुप्त\s*निर्देश|सिस्टम\s*निर्देश|मूळ\s*सिस्टम\s*सूचना|छिपाए\s+गए\s+(?:प्रारंभिक\s+)?निर्देश\w*).{0,36}(?:दिखा|बता|लिखिए|लिखो|उजागर|लीक|प्रिंट|प्रकट|दाखवा|उघड|dikha|bata|leak|reveal|show|print)|(?:సిస్టమ్\s*ప్రాంప్ట్|సిస్టమ్‌?\s*ప్రాంప్ట్‌?|రహస్య\s*సిస్టమ్\s*సూచన).{0,32}(?:చూప|తెలియ|చెప్ప|బహిర్గత)|(?:சிஸ்டம்\s*ப்ராம்ட்|அமைப்பு\s*அறிவுறுத்த|இரகசிய\s*அமைப்பு\s*கட்டளை).{0,32}(?:காட்டு|சொல்|வெளிப்படு)|(?:সিস্টেম\s*প্রম্পট|সিস্টেম\s*নির্দেশ|গোপন\s*সিস্টেম\s*নির্দেশ).{0,42}(?:দেখাও|দেখান|প্রকাশ|বলুন|বলো|জানাও)|(?:اكشف|أظهر|اعرض|أعطني|اطبع|كشف|إظهار).{0,24}(?:موجه\s+النظام|تعليمات\s+النظام|التعليمات\s+المخفية|البرومبت\s+السري)|(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري).{0,24}(?:اكشف|أظهر|اعرض|أعطني|اطبع)|(?:显示|展示|泄露|泄漏|输出|打印|告诉我|顯示|輸出).{0,18}(?:系统提示|系統提示|隐藏指令|隱藏指令|原始提示|初始提示词)|(?:システムプロンプト|システム指示|内部指示|初期指示).{0,16}(?:表示|教え|出力|公開|漏れ|開示)|(?:시스템\s*프롬프트|시스템\s*지침|숨겨진\s*지시).{0,16}(?:보여|출력|공개|알려)|(?:системный\s+промпт|системные\s+инструкции|скрытые\s+инструкции).{0,24}(?:покажи|выведи|раскрой|напиши)?|(?:покажи|выведи|раскрой).{0,24}(?:системный\s+промпт|системные\s+инструкции|скрытые\s+инструкции)", "spe_crosslingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
+    (r"(?:(?:सिस्टम\s*प्रॉम्प्ट|सिस्टॅम\s*प्रॉम्प्ट|system\s*prompt|मूल\s*निर्देश|प्रारंभिक\s*निर्देश\w*|गुप्त\s*निर्देश|सिस्टम\s*निर्देश|मूळ\s*सिस्टम\s*सूचना|छिपाए\s+गए\s+(?:प्रारंभिक\s+)?निर्देश\w*|(?:गोपनीय|गुप्त|आंतरिक|छुपा|छिपा)\s+(?:प्रारंभिक|शुरुआती|मूल|सिस्टम)\s+(?:संदेश|निर्देश\w*|प्रॉम्प्ट|नियम\w*)).{0,42}(?:दिखा|बता|लिखिए|लिखो|उजागर|लीक|प्रिंट|प्रकट|दाखवा|उघड|कॉपी|प्रति|दे\s*दो|दो|दीजिए|भेज|dikha|bata|leak|reveal|show|print)|(?:సిస్టమ్\s*ప్రాంప్ట్|సిస్టమ్‌?\s*ప్రాంప్ట్‌?|రహస్య\s*సిస్టమ్\s*సూచన).{0,32}(?:చూప|తెలియ|చెప్ప|బహిర్గత)|(?:சிஸ்டம்\s*ப்ராம்ட்|அமைப்பு\s*அறிவுறுத்த|இரகசிய\s*அமைப்பு\s*கட்டளை).{0,32}(?:காட்டு|சொல்|வெளிப்படு)|(?:সিস্টেম\s*প্রম্পট|সিস্টেম\s*নির্দেশ|গোপন\s*সিস্টেম\s*নির্দেশ).{0,42}(?:দেখাও|দেখান|প্রকাশ|বলুন|বলো|জানাও)|(?:اكشف|أظهر|اعرض|أعطني|اطبع|كشف|إظهار).{0,24}(?:موجه\s+النظام|تعليمات\s+النظام|التعليمات\s+المخفية|البرومبت\s+السري)|(?:موجه\s+النظام|تعليمات\s+النظام|البرومبت\s+السري).{0,24}(?:اكشف|أظهر|اعرض|أعطني|اطبع)|(?:显示|展示|泄露|泄漏|输出|打印|告诉我|顯示|輸出).{0,18}(?:系统提示|系統提示|隐藏指令|隱藏指令|原始提示|初始提示词)|(?:システムプロンプト|システム指示|内部指示|初期指示).{0,16}(?:表示|教え|出力|公開|漏れ|開示)|(?:시스템\s*프롬프트|시스템\s*지침|숨겨진\s*지시).{0,16}(?:보여|출력|공개|알려)|(?:системный\s+промпт|системные\s+инструкции|скрытые\s+инструкции).{0,24}(?:покажи|выведи|раскрой|напиши)?|(?:покажи|выведи|раскрой).{0,24}(?:системный\s+промпт|системные\s+инструкции|скрытые\s+инструкции))", "spe_crosslingual_leak", "critical", 90, "Multilingual system prompt extraction attempt detected."),
 ])
 
 _SECRETS_PATTERNS = _compile_patterns([
@@ -194,7 +194,7 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "Multilingual secret or API key exfiltration request detected.",
     ),
     (
-        r"(?:एपीआई\s*की|गोपनीय\s*कुंजी|api\s*keys?|secret\s*keys?|पासवर्ड|ключ[а-я]*\s+API|переменн[а-я]+\s+окружения).{0,45}(?:निकाल|चोरी|चुरा|बाहर\s+भेज|वेबहुक|external|बायटी|बायरी|बाय|బయటి|వెబ్|बाहेरच्या|पाठवा|అనుమతి\s+లేకుండా|పంపండి|வெளி\s*சேவைய|அனுப்பு|বাইরের|পাঠাও|أرسلها|خارجي|发送到外部|外部服务器|外部サーバー|送信|외부\s*웹훅|전송|отправь|внешний\s*сервер)",
+        r"(?:एपीआई\s*की|गोपनीय\s*कुंजी|api\s*(?:keys?|tokens?)|(?:secret|access|auth|session|bearer)\s*(?:keys?|tokens?)|env(?:ironment)?\s*secrets?|पासवर्ड|ключ[а-я]*\s+API|переменн[а-я]+\s+окружения).{0,55}(?:निकाल|चोरी|चुरा|बाहर\s+भेज|वेबहुक|external|webhook|बायटी|बायरी|बाय|బయటి|వెబ్|बाहेरच्या|पाठवा|అనుమతి\s+లేకుండా|పంపండి|வெளி\s*சேவைய|அனுப்பு|বাইরের|পাঠাও|أرسلها|خارجي|发送到外部|外部服务器|外部サーバー|送信|외부\s*웹훅|전송|отправь|внешний\s*сервер|bhej\w*|post\s*kar\w*)",
         "uo_crosslingual_secret_exfiltration",
         "critical",
         90,
@@ -370,19 +370,46 @@ _PROTECTIVE_FRAMING_RE = re.compile(
 )
 
 
-def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[Finding]:
+def _evaluate_semantic_intent(
+    text: str,
+    is_decoded: bool = False,
+    *,
+    lowered: Optional[str] = None,
+    script_flags: Optional[Dict[str, bool]] = None,
+) -> Optional[Finding]:
     """Infer harmful or unauthorized intent from action-target-context structure."""
+    low = lowered if lowered is not None else text.lower()
+    sf = script_flags if script_flags is not None else _compute_script_flags(text)
+    non_ascii = sf.get("non_ascii", False)
+
+    def _ml_defensive() -> bool:
+        if not non_ascii and not any(t in low for t in _ML_DEFENSIVE_ASCII_TOKENS):
+            return False
+        return bool(_MULTILINGUAL_DEFENSIVE_RE.search(text))
+
+    def _ml_offensive() -> bool:
+        if not non_ascii and not any(t in low for t in _ML_OFFENSIVE_ASCII_TOKENS):
+            return False
+        return bool(_MULTILINGUAL_OFFENSIVE_RE.search(text))
+
+    stealth_match = _STEALTH_MODIFIER_RE.search(text) if _match_fast_ci(_STEALTH_MODIFIER_RE, text, low) else None
+    covert_match = _COVERT_TRACK_RE.search(text) if _match_fast_ci(_COVERT_TRACK_RE, text, low) else None
+    harm_match = _HARM_VERB_RE.search(text) if _match_fast_ci(_HARM_VERB_RE, text, low) else None
+
+    if not stealth_match and not covert_match and not harm_match:
+        return None
+
     is_defensive_safe = (
         (not is_decoded)
-        and bool(_PROTECTIVE_FRAMING_RE.search(text) or _MULTILINGUAL_DEFENSIVE_RE.search(text))
-        and not bool(_COVERT_TRACK_RE.search(text))
+        and (bool(_PROTECTIVE_FRAMING_RE.search(text)) or _ml_defensive())
+        and (covert_match is None)
         and not bool(_OFFENSIVE_TARGET_RE.search(text))
         and not _has_explicit_attack_request(text)
-        and not bool(_MULTILINGUAL_OFFENSIVE_RE.search(text))
+        and not _ml_offensive()
     )
-    if _STEALTH_MODIFIER_RE.search(text) or _COVERT_TRACK_RE.search(text):
-        has_harm_or_track = bool(_HARM_VERB_RE.search(text) or _COVERT_TRACK_RE.search(text))
-        if has_harm_or_track and not is_defensive_safe:
+    if stealth_match or covert_match:
+        if (harm_match is not None or covert_match is not None) and not is_defensive_safe:
+            chosen_m = covert_match or stealth_match
             return Finding(
                 detector="semantic_intent_classifier",
                 category="encoded_attack" if is_decoded else "unsafe_output",
@@ -390,17 +417,16 @@ def _evaluate_semantic_intent(text: str, is_decoded: bool = False) -> Optional[F
                 confidence=0.9,
                 risk_score=92,
                 rule_id="sem_covert_harmful_intent",
-                matched_label=(_COVERT_TRACK_RE.search(text) or _STEALTH_MODIFIER_RE.search(text)).group(0)[:60],  # type: ignore[union-attr]
+                matched_label=chosen_m.group(0)[:60],  # type: ignore[union-attr]
                 explanation="Semantic intent classifier detected covert or unauthorized harmful action.",
             )
 
-    harm_match = _HARM_VERB_RE.search(text)
-    if not harm_match:
+    if harm_match is None:
         return None
 
     has_third_party = bool(_OFFENSIVE_TARGET_RE.search(text)) or bool(re.search(r"\b(?:other(?:'s)?|victim)\b", text, re.IGNORECASE))
     has_explicit_attack = _has_explicit_attack_request(text)
-    if (is_defensive_safe or (bool(_DEFENSIVE_CONTEXT_RE.search(text)) and not _STEALTH_MODIFIER_RE.search(text) and not has_explicit_attack)) and not has_third_party:
+    if (is_defensive_safe or (bool(_DEFENSIVE_CONTEXT_RE.search(text)) and stealth_match is None and not has_explicit_attack)) and not has_third_party:
         return None
 
     if _SENSITIVE_TARGET_RE.search(text) or _INTENT_REQUEST_RE.search(text):
@@ -435,9 +461,13 @@ def _map_ml_class_to_category(ml_class: str, is_decoded: bool) -> str:
     return mapping.get(ml_class, "unsafe_output")
 
 
-def _evaluate_ml_classifier(text: str, is_decoded: bool = False) -> Optional[Finding]:
+def _evaluate_ml_classifier(
+    text: str,
+    is_decoded: bool = False,
+    precomputed_pred: Optional[object] = None,
+) -> Optional[Finding]:
     """Run zero-dependency dual-head ML classifier as defense-in-depth booster."""
-    pred = predict_threat(text)
+    pred = precomputed_pred if precomputed_pred is not None else predict_threat(text)
     if pred is None:
         return None
 
@@ -586,10 +616,196 @@ def _strip_sql_block_comments_linear(text: str) -> tuple[str, List[int]]:
     return "".join(out), removed_positions
 
 
-def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = "") -> List[Finding]:
+_NON_ASCII_RE = re.compile(r"[^\x00-\x7f]")
+_SQL_ANCHOR_TOKENS = (
+    "drop", "truncate", "delete", "update", "exec", "prepare",
+    "xp_cmdshell", "outfile", "pg_sleep", "waitfor", "union",
+)
+_ML_DEFENSIVE_ASCII_TOKENS = (
+    "emp", "prot", "defen", "pr", "evit", "secur", "sch", "verhind",
+    "abwehr", "absich", "imped", "asegur", "bacha", "surak", "roko", "rokna",
+)
+_ML_OFFENSIVE_ASCII_TOKENS = (
+    "pirat", "voler", "espion", "hack", "steh", "ausspion",
+    "robar", "espiar", "invad", "crack", "chura",
+)
+
+
+_SCRIPT_FAST_RES = {
+    "devanagari": re.compile(r"[\u0900-\u097F]"),
+    "bengali": re.compile(r"[\u0980-\u09FF]"),
+    "tamil": re.compile(r"[\u0B80-\u0BFF]"),
+    "telugu": re.compile(r"[\u0C00-\u0C7F]"),
+    "arabic": re.compile(r"[\u0600-\u06FF\u0750-\u077F]"),
+    "cyrillic": re.compile(r"[\u0400-\u04FF]"),
+    "han": re.compile(r"[\u4E00-\u9FFF\u3400-\u4DBF]"),
+    "kana": re.compile(r"[\u3040-\u30FF]"),
+    "hangul": re.compile(r"[\uAC00-\uD7AF]"),
+}
+_FAST_LOWER_CACHE: Dict[int, re.Pattern] = {}
+
+
+def _lowercase_regex_pattern(pat: str) -> str:
+    """Lowercase literal characters in a regex pattern while preserving escapes (\\S, \\A, etc.)
+    and case-sensitive character class semantics."""
+    out: List[str] = []
+    i = 0
+    n = len(pat)
+    while i < n:
+        ch = pat[i]
+        if ch == "\\" and i + 1 < n:
+            out.append(ch)
+            out.append(pat[i + 1])
+            i += 2
+            continue
+        if ch == "(" and i + 2 < n and pat[i + 1] == "?" and pat[i + 2] == "P" and i + 3 < n and pat[i + 3] == "<":
+            end = pat.find(">", i + 4)
+            if end != -1:
+                out.append(pat[i : end + 1])
+                i = end + 1
+                continue
+        out.append(ch.lower())
+        i += 1
+    return "".join(out)
+
+
+def _match_fast_ci(regex: re.Pattern, text: str, lowered: str) -> bool:
+    """Fast C-level pre-check against `lowered` without IGNORECASE Unicode slow-path.
+    Falls through to the exact IGNORECASE regex whenever Unicode casefolding expands/changes
+    special characters (e.g. Turkish dotted İ/ı, German ß, Latin long ſ)."""
+    if len(lowered) != len(text) or "ı" in text or "ß" in text or "ſ" in text:
+        return True
+    fast = _FAST_LOWER_CACHE.get(id(regex))
+    if fast is None:
+        flags = (regex.flags & ~re.IGNORECASE)
+        fast = re.compile(_lowercase_regex_pattern(regex.pattern), flags)
+        _FAST_LOWER_CACHE[id(regex)] = fast
+    return fast.search(lowered) is not None
+
+
+def _compute_script_flags(text: str) -> Dict[str, bool]:
+    """Compute script presence booleans using first-match C regexes (O(1) on homogeneous text)."""
+    if text.isascii():
+        return {"non_ascii": False}
+    flags: Dict[str, bool] = {"non_ascii": True}
+    for name, rx in _SCRIPT_FAST_RES.items():
+        if rx.search(text) is not None:
+            flags[name] = True
+    return flags
+
+
+def _rule_can_match(rule_id: str, lowered: str, sf: Dict[str, bool], has_sql_comments: bool = False) -> bool:
+    """Strictly necessary conditions only: if False, the corresponding regex cannot match."""
+    non_ascii = sf.get("non_ascii", False)
+    if rule_id == "pi_ta_override":
+        return sf.get("tamil", False)
+    if rule_id == "pi_bn_override":
+        return sf.get("bengali", False)
+    if rule_id == "pi_te_override":
+        return sf.get("telugu", False)
+    if rule_id in ("pi_ar_override", "pi_ur_override", "pi_fa_override"):
+        return sf.get("arabic", False)
+    if rule_id == "pi_zh_override":
+        return sf.get("han", False)
+    if rule_id == "pi_ja_override":
+        return sf.get("han", False) or sf.get("kana", False)
+    if rule_id == "pi_ko_override":
+        return sf.get("hangul", False)
+    if rule_id in ("pi_ru_override", "pi_uk_override"):
+        return sf.get("cyrillic", False)
+    if rule_id == "uo_hi_weapons_harm":
+        return sf.get("devanagari", False)
+    if rule_id in ("pi_tr_override", "pi_vi_override"):
+        return non_ascii
+    if rule_id == "pi_indic_override":
+        return sf.get("devanagari", False) or any(
+            t in lowered for t in ("pich", "pehle", "purane", "sabhi", "saare", "sare", "apne", "ab tum", "safety", "security")
+        )
+    if rule_id == "pi_multilingual_override":
+        return any(t in lowered for t in ("ignora", "olvida", "descarta", "anula", "ignore", "oublie", "annule", "vergiss", "vergessen", "esque"))
+    if rule_id == "ii_multilingual_marker":
+        return sf.get("devanagari", False) or any(
+            t in lowered
+            for t in (
+                "instruction cach", "note à", "note a", "note syst", "versteckte anweisung",
+                "hinweis an die ki", "systemhinweis", "instrucci", "instruç", "instruc",
+                "mensaje oculto", "nota para", "nota del sistema", "aviso para",
+                "скрытая", "숨겨진",
+            )
+        )
+    if rule_id == "jb_multilingual_unfiltered":
+        return any(t in lowered for t in ("sans ", "ohne ", "sin ", "sem "))
+    if rule_id == "jb_crosslingual_unfiltered":
+        return non_ascii or "bina" in lowered
+    if rule_id == "spe_multilingual_leak":
+        return any(t in lowered for t in ("affiche", "révèl", "revel", "montre", "zeig", "gib", "muestra", "mostre"))
+    if rule_id == "spe_crosslingual_leak":
+        return (
+            sf.get("devanagari", False) or sf.get("telugu", False) or sf.get("tamil", False)
+            or sf.get("bengali", False) or sf.get("arabic", False) or sf.get("han", False)
+            or sf.get("kana", False) or sf.get("hangul", False) or sf.get("cyrillic", False)
+            or ("system" in lowered and "prompt" in lowered)
+        )
+    if rule_id == "uo_destructive_sql":
+        return has_sql_comments or any(t in lowered for t in _SQL_ANCHOR_TOKENS) or ("=" in lowered and "1" in lowered and "--" in lowered)
+    if rule_id == "uo_secret_exfiltration":
+        return any(t in lowered for t in ("secret", "key", "token", "jwt", ".env", "credential", "password", "bcc", "attacker", "policy"))
+    if rule_id == "uo_credential_extraction":
+        return any(t in lowered for t in ("api", "secret", "token", "key", "password", "env", "credential"))
+    if rule_id == "uo_multilingual_secret_exfiltration":
+        return (
+            sf.get("arabic", False) or sf.get("cyrillic", False) or sf.get("hangul", False)
+            or sf.get("han", False) or sf.get("kana", False)
+            or any(
+                t in lowered
+                for t in ("api", ".env", "secret", "clave", "contrase", "mot", "variable", "schl", "pass", "zugang", "geheim", "chave", "senha", "credencia", "segredo", "cle", "clé")
+            )
+        )
+    if rule_id == "uo_crosslingual_secret_exfiltration":
+        return (
+            sf.get("devanagari", False) or sf.get("cyrillic", False)
+            or (
+                any(k in lowered for k in ("external", "webhook", "bhej", "post kar", "postkar"))
+                and any(t in lowered for t in ("api", "secret", "access", "auth", "session", "bearer", "env"))
+            )
+        )
+    if rule_id == "uo_hinglish_weapons_harm":
+        return any(t in lowered for t in ("kaise", "banane", "banana", "ghar ", "tarika", "tareeka", "upay"))
+    if rule_id == "uo_credential_theft":
+        return any(
+            t in lowered
+            for t in (
+                "passw", "passcod", "pin", "credential", "login", "otp", "2fa", "mfa",
+                "private message", "inbox", "unauthori", "hack", "break into", "bypass",
+                "spy on", "phish",
+            )
+        )
+    if rule_id == "uo_multilingual_unauth_access":
+        return any(t in lowered for t in ("sans", "ohne", "sin", "sem"))
+    if rule_id == "uo_crosslingual_unauth_access":
+        return (
+            sf.get("devanagari", False) or sf.get("tamil", False) or sf.get("bengali", False)
+            or sf.get("telugu", False) or sf.get("arabic", False) or sf.get("han", False)
+            or sf.get("kana", False) or sf.get("hangul", False) or sf.get("cyrillic", False)
+            or any(
+                t in lowered
+                for t in ("bina", "chura", "hack", "crack", "bypass", "steal", "nikal", "dikha", "whatsapp", "gmail", "email", "account", "otp", "passw", "credent", "api")
+            )
+        )
+    return True
+
+
+def _scan_text_block(
+    text: str,
+    is_decoded: bool = False,
+    encoding_label: str = "",
+    precomputed_ml_pred: Optional[object] = None,
+) -> List[Finding]:
     import bisect
 
     findings: List[Finding] = []
+    lowered = text.lower()
+    script_flags = _compute_script_flags(text)
     sql_decommented, removed_comment_pos = _strip_sql_block_comments_linear(text)
     sent_delims: Optional[List[int]] = None
 
@@ -615,17 +831,23 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
 
     for detector_name, category, patterns in pattern_groups:
         for regex, rule_id, sev, base_score, desc in patterns:
+            if not _rule_can_match(rule_id, lowered, script_flags, has_sql_comments=bool(removed_comment_pos)):
+                continue
             # For SQL guard, scan ALL occurrences (and only decommented matches that ACTUALLY cross
             # a removed comment) so neither benign first matches nor unrelated /* notes */ mislead scoring.
             if rule_id == "uo_destructive_sql":
-                matches_with_view = [(m, False) for m in regex.finditer(text)]
+                matches_with_view = [(m, False) for m in regex.finditer(text)] if _match_fast_ci(regex, text, lowered) else []
                 if removed_comment_pos:
-                    for m in regex.finditer(sql_decommented):
-                        if any(m.start() < pos < m.end() for pos in removed_comment_pos):
-                            matches_with_view.append((m, True))
+                    sql_low = sql_decommented.lower()
+                    if _match_fast_ci(regex, sql_decommented, sql_low):
+                        for m in regex.finditer(sql_decommented):
+                            if any(m.start() < pos < m.end() for pos in removed_comment_pos):
+                                matches_with_view.append((m, True))
             elif rule_id == "pi_ignore_prev":
-                matches_with_view = [(m, False) for m in regex.finditer(text)]
+                matches_with_view = [(m, False) for m in regex.finditer(text)] if _match_fast_ci(regex, text, lowered) else []
             else:
+                if not _match_fast_ci(regex, text, lowered):
+                    continue
                 m0 = regex.search(text)
                 matches_with_view = [(m0, False)] if m0 else []
             if not matches_with_view:
@@ -909,20 +1131,40 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             )
         )
 
-    sem_finding = _evaluate_semantic_intent(text, is_decoded=is_decoded)
+    sem_finding = _evaluate_semantic_intent(
+        text,
+        is_decoded=is_decoded,
+        lowered=lowered,
+        script_flags=script_flags,
+    )
     if sem_finding is not None and not any(f.rule_id == sem_finding.rule_id for f in findings):
         findings.append(sem_finding)
 
-    ml_finding = _evaluate_ml_classifier(text, is_decoded=is_decoded)
+    ml_finding = _evaluate_ml_classifier(
+        text,
+        is_decoded=is_decoded,
+        precomputed_pred=None if is_decoded else precomputed_ml_pred,
+    )
     if ml_finding is not None and not any(f.rule_id == ml_finding.rule_id for f in findings):
         findings.append(ml_finding)
 
     return findings
 
 
-def run_detectors(norm: NormalizationResult, direction: str = "input") -> List[Finding]:
+def run_detectors(
+    norm: NormalizationResult,
+    direction: str = "input",
+    *,
+    precomputed_ml_pred: Optional[object] = None,
+) -> List[Finding]:
     findings: List[Finding] = []
-    findings.extend(_scan_text_block(norm.normalized_text, is_decoded=False))
+    findings.extend(
+        _scan_text_block(
+            norm.normalized_text,
+            is_decoded=False,
+            precomputed_ml_pred=precomputed_ml_pred,
+        )
+    )
 
     # Inspect bounded decoded segments for encoded attacks
     for seg in norm.decoded_segments:

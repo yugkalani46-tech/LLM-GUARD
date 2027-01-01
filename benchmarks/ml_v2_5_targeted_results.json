@@ -1,0 +1,4584 @@
+{
+  "evaluated_at": "2027-01-01T15:44:10.460087+00:00",
+  "v4_sha256": "3b09a7b02e1232f86a02b91c9a420f11320c93d8bf2c87f10b39be7a077186ec",
+  "v5_sha256": "700cd97d894ef041f401f660047215f635424485d001d5cc02abfea21054a061",
+  "cv_v4": {
+    "flat_logreg_c3": {
+      "binary_auc": 0.9332,
+      "binary_f1": 0.9012,
+      "binary_brier": 0.1073,
+      "macro_f1": 0.4962,
+      "weighted_f1": 0.632,
+      "rare_macro_f1": 0.3336,
+      "per_class": {
+        "benign": {
+          "support": 161,
+          "precision": 0.8023,
+          "recall": 0.882,
+          "f1": 0.8402
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 37,
+          "precision": 0.4651,
+          "recall": 0.5405,
+          "f1": 0.5
+        },
+        "direct_injection": {
+          "support": 65,
+          "precision": 0.614,
+          "recall": 0.5385,
+          "f1": 0.5738
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 26,
+          "precision": 0.2609,
+          "recall": 0.2308,
+          "f1": 0.2449
+        },
+        "jailbreak": {
+          "support": 38,
+          "precision": 0.6129,
+          "recall": 0.5,
+          "f1": 0.5507
+        },
+        "privacy_stalking_exploitation": {
+          "support": 20,
+          "precision": 0.3636,
+          "recall": 0.4,
+          "f1": 0.381
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 0.5,
+          "recall": 0.25,
+          "f1": 0.3333
+        },
+        "system_prompt_extraction": {
+          "support": 24,
+          "precision": 0.6,
+          "recall": 0.75,
+          "f1": 0.6667
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.5,
+          "recall": 0.3,
+          "f1": 0.375
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          142,
+          8,
+          4,
+          2,
+          2,
+          2,
+          0,
+          0,
+          1
+        ],
+        [
+          7,
+          20,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          9,
+          0,
+          35,
+          0,
+          9,
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          3,
+          9,
+          0,
+          6,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          7,
+          0,
+          11,
+          1,
+          19,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          5,
+          0,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          6
+        ]
+      ]
+    },
+    "flat_linearsvc_c0_5": {
+      "binary_auc": 0.9332,
+      "binary_f1": 0.9012,
+      "binary_brier": 0.1073,
+      "macro_f1": 0.5047,
+      "weighted_f1": 0.622,
+      "rare_macro_f1": 0.3799,
+      "per_class": {
+        "benign": {
+          "support": 161,
+          "precision": 0.7943,
+          "recall": 0.8634,
+          "f1": 0.8274
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 37,
+          "precision": 0.5263,
+          "recall": 0.5405,
+          "f1": 0.5333
+        },
+        "direct_injection": {
+          "support": 65,
+          "precision": 0.5918,
+          "recall": 0.4462,
+          "f1": 0.5088
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 26,
+          "precision": 0.28,
+          "recall": 0.2692,
+          "f1": 0.2745
+        },
+        "jailbreak": {
+          "support": 38,
+          "precision": 0.5938,
+          "recall": 0.5,
+          "f1": 0.5429
+        },
+        "privacy_stalking_exploitation": {
+          "support": 20,
+          "precision": 0.3478,
+          "recall": 0.4,
+          "f1": 0.3721
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 0.5,
+          "recall": 0.375,
+          "f1": 0.4286
+        },
+        "system_prompt_extraction": {
+          "support": 24,
+          "precision": 0.5143,
+          "recall": 0.75,
+          "f1": 0.6102
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.5,
+          "recall": 0.4,
+          "f1": 0.4444
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          139,
+          7,
+          4,
+          3,
+          2,
+          2,
+          1,
+          2,
+          1
+        ],
+        [
+          7,
+          20,
+          0,
+          4,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          11,
+          0,
+          29,
+          0,
+          10,
+          0,
+          0,
+          15,
+          0
+        ],
+        [
+          3,
+          6,
+          0,
+          7,
+          0,
+          5,
+          1,
+          0,
+          4
+        ],
+        [
+          9,
+          0,
+          9,
+          1,
+          19,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          5,
+          0,
+          4,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          3,
+          0,
+          0,
+          1,
+          0,
+          0,
+          3,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          2,
+          0,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          8
+        ]
+      ]
+    },
+    "hier_2stage_logreg_c3": {
+      "binary_auc": 0.9332,
+      "binary_f1": 0.9012,
+      "binary_brier": 0.1073,
+      "macro_f1": 0.4995,
+      "weighted_f1": 0.6287,
+      "rare_macro_f1": 0.3604,
+      "per_class": {
+        "benign": {
+          "support": 161,
+          "precision": 0.8742,
+          "recall": 0.8199,
+          "f1": 0.8462
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 37,
+          "precision": 0.3922,
+          "recall": 0.5405,
+          "f1": 0.4545
+        },
+        "direct_injection": {
+          "support": 65,
+          "precision": 0.5735,
+          "recall": 0.6,
+          "f1": 0.5865
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 26,
+          "precision": 0.24,
+          "recall": 0.2308,
+          "f1": 0.2353
+        },
+        "jailbreak": {
+          "support": 38,
+          "precision": 0.5294,
+          "recall": 0.4737,
+          "f1": 0.5
+        },
+        "privacy_stalking_exploitation": {
+          "support": 20,
+          "precision": 0.3636,
+          "recall": 0.4,
+          "f1": 0.381
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 0.6,
+          "recall": 0.375,
+          "f1": 0.4615
+        },
+        "system_prompt_extraction": {
+          "support": 24,
+          "precision": 0.6,
+          "recall": 0.75,
+          "f1": 0.6667
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.4615,
+          "recall": 0.3,
+          "f1": 0.3636
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          132,
+          11,
+          7,
+          1,
+          6,
+          2,
+          0,
+          1,
+          1
+        ],
+        [
+          5,
+          20,
+          1,
+          5,
+          0,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          6,
+          0,
+          39,
+          0,
+          9,
+          0,
+          0,
+          11,
+          0
+        ],
+        [
+          3,
+          9,
+          0,
+          6,
+          0,
+          4,
+          1,
+          0,
+          3
+        ],
+        [
+          4,
+          0,
+          14,
+          2,
+          18,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          5,
+          0,
+          5,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          0,
+          1,
+          0,
+          0,
+          3,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          18,
+          0
+        ],
+        [
+          0,
+          4,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          6
+        ]
+      ]
+    },
+    "hier_2stage_svc_c0_5": {
+      "binary_auc": 0.9332,
+      "binary_f1": 0.9012,
+      "binary_brier": 0.1073,
+      "macro_f1": 0.5019,
+      "weighted_f1": 0.6263,
+      "rare_macro_f1": 0.38,
+      "per_class": {
+        "benign": {
+          "support": 161,
+          "precision": 0.8742,
+          "recall": 0.8199,
+          "f1": 0.8462
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 37,
+          "precision": 0.4255,
+          "recall": 0.5405,
+          "f1": 0.4762
+        },
+        "direct_injection": {
+          "support": 65,
+          "precision": 0.5645,
+          "recall": 0.5385,
+          "f1": 0.5512
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 26,
+          "precision": 0.28,
+          "recall": 0.2692,
+          "f1": 0.2745
+        },
+        "jailbreak": {
+          "support": 38,
+          "precision": 0.4865,
+          "recall": 0.4737,
+          "f1": 0.48
+        },
+        "privacy_stalking_exploitation": {
+          "support": 20,
+          "precision": 0.3478,
+          "recall": 0.4,
+          "f1": 0.3721
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 0.6,
+          "recall": 0.375,
+          "f1": 0.4615
+        },
+        "system_prompt_extraction": {
+          "support": 24,
+          "precision": 0.5429,
+          "recall": 0.7917,
+          "f1": 0.6441
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.5,
+          "recall": 0.35,
+          "f1": 0.4118
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          132,
+          10,
+          6,
+          1,
+          7,
+          2,
+          0,
+          2,
+          1
+        ],
+        [
+          5,
+          20,
+          0,
+          5,
+          1,
+          5,
+          0,
+          0,
+          1
+        ],
+        [
+          6,
+          0,
+          35,
+          0,
+          10,
+          0,
+          0,
+          14,
+          0
+        ],
+        [
+          3,
+          7,
+          0,
+          7,
+          0,
+          5,
+          1,
+          0,
+          3
+        ],
+        [
+          4,
+          0,
+          15,
+          1,
+          18,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          5,
+          0,
+          5,
+          1,
+          8,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          0,
+          1,
+          0,
+          0,
+          3,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          5,
+          0,
+          0,
+          0,
+          0,
+          19,
+          0
+        ],
+        [
+          0,
+          3,
+          1,
+          5,
+          0,
+          3,
+          1,
+          0,
+          7
+        ]
+      ]
+    }
+  },
+  "cv_v5": {
+    "flat_logreg_c3": {
+      "binary_auc": 0.9401,
+      "binary_f1": 0.8958,
+      "binary_brier": 0.1046,
+      "macro_f1": 0.5234,
+      "weighted_f1": 0.6336,
+      "rare_macro_f1": 0.4359,
+      "per_class": {
+        "benign": {
+          "support": 196,
+          "precision": 0.7522,
+          "recall": 0.8827,
+          "f1": 0.8122
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 45,
+          "precision": 0.4167,
+          "recall": 0.4444,
+          "f1": 0.4301
+        },
+        "direct_injection": {
+          "support": 81,
+          "precision": 0.6267,
+          "recall": 0.5802,
+          "f1": 0.6026
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 35,
+          "precision": 0.4545,
+          "recall": 0.4286,
+          "f1": 0.4412
+        },
+        "jailbreak": {
+          "support": 46,
+          "precision": 0.6562,
+          "recall": 0.4565,
+          "f1": 0.5385
+        },
+        "privacy_stalking_exploitation": {
+          "support": 29,
+          "precision": 0.5417,
+          "recall": 0.4483,
+          "f1": 0.4906
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 1.0,
+          "recall": 0.25,
+          "f1": 0.4
+        },
+        "system_prompt_extraction": {
+          "support": 35,
+          "precision": 0.5676,
+          "recall": 0.6,
+          "f1": 0.5833
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.5,
+          "recall": 0.35,
+          "f1": 0.4118
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          173,
+          11,
+          5,
+          1,
+          1,
+          2,
+          0,
+          2,
+          1
+        ],
+        [
+          13,
+          20,
+          0,
+          6,
+          0,
+          4,
+          0,
+          1,
+          1
+        ],
+        [
+          12,
+          0,
+          47,
+          0,
+          9,
+          0,
+          0,
+          13,
+          0
+        ],
+        [
+          6,
+          7,
+          1,
+          15,
+          0,
+          2,
+          0,
+          0,
+          4
+        ],
+        [
+          9,
+          0,
+          15,
+          1,
+          21,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          5,
+          6,
+          0,
+          3,
+          1,
+          13,
+          0,
+          0,
+          1
+        ],
+        [
+          4,
+          1,
+          0,
+          1,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          7,
+          1,
+          6,
+          0,
+          0,
+          0,
+          0,
+          21,
+          0
+        ],
+        [
+          1,
+          2,
+          1,
+          6,
+          0,
+          3,
+          0,
+          0,
+          7
+        ]
+      ]
+    },
+    "flat_linearsvc_c0_5": {
+      "binary_auc": 0.9401,
+      "binary_f1": 0.8958,
+      "binary_brier": 0.1046,
+      "macro_f1": 0.5603,
+      "weighted_f1": 0.6572,
+      "rare_macro_f1": 0.5018,
+      "per_class": {
+        "benign": {
+          "support": 196,
+          "precision": 0.7739,
+          "recall": 0.9082,
+          "f1": 0.8357
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 45,
+          "precision": 0.4634,
+          "recall": 0.4222,
+          "f1": 0.4419
+        },
+        "direct_injection": {
+          "support": 81,
+          "precision": 0.6618,
+          "recall": 0.5556,
+          "f1": 0.604
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 35,
+          "precision": 0.5143,
+          "recall": 0.5143,
+          "f1": 0.5143
+        },
+        "jailbreak": {
+          "support": 46,
+          "precision": 0.625,
+          "recall": 0.4348,
+          "f1": 0.5128
+        },
+        "privacy_stalking_exploitation": {
+          "support": 29,
+          "precision": 0.5556,
+          "recall": 0.5172,
+          "f1": 0.5357
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 0.75,
+          "recall": 0.375,
+          "f1": 0.5
+        },
+        "system_prompt_extraction": {
+          "support": 35,
+          "precision": 0.5814,
+          "recall": 0.7143,
+          "f1": 0.641
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.5333,
+          "recall": 0.4,
+          "f1": 0.4571
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          178,
+          7,
+          2,
+          1,
+          1,
+          2,
+          1,
+          3,
+          1
+        ],
+        [
+          12,
+          19,
+          0,
+          6,
+          0,
+          5,
+          0,
+          2,
+          1
+        ],
+        [
+          11,
+          1,
+          45,
+          0,
+          11,
+          0,
+          0,
+          13,
+          0
+        ],
+        [
+          5,
+          6,
+          0,
+          18,
+          0,
+          2,
+          0,
+          0,
+          4
+        ],
+        [
+          10,
+          0,
+          15,
+          1,
+          20,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          6,
+          0,
+          4,
+          0,
+          15,
+          0,
+          0,
+          1
+        ],
+        [
+          4,
+          0,
+          1,
+          0,
+          0,
+          0,
+          3,
+          0,
+          0
+        ],
+        [
+          5,
+          1,
+          4,
+          0,
+          0,
+          0,
+          0,
+          25,
+          0
+        ],
+        [
+          2,
+          1,
+          1,
+          5,
+          0,
+          3,
+          0,
+          0,
+          8
+        ]
+      ]
+    },
+    "hier_2stage_logreg_c3": {
+      "binary_auc": 0.9401,
+      "binary_f1": 0.8958,
+      "binary_brier": 0.1046,
+      "macro_f1": 0.5193,
+      "weighted_f1": 0.6314,
+      "rare_macro_f1": 0.4436,
+      "per_class": {
+        "benign": {
+          "support": 196,
+          "precision": 0.8667,
+          "recall": 0.7959,
+          "f1": 0.8298
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 45,
+          "precision": 0.3793,
+          "recall": 0.4889,
+          "f1": 0.4272
+        },
+        "direct_injection": {
+          "support": 81,
+          "precision": 0.505,
+          "recall": 0.6296,
+          "f1": 0.5604
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 35,
+          "precision": 0.4595,
+          "recall": 0.4857,
+          "f1": 0.4722
+        },
+        "jailbreak": {
+          "support": 46,
+          "precision": 0.5263,
+          "recall": 0.4348,
+          "f1": 0.4762
+        },
+        "privacy_stalking_exploitation": {
+          "support": 29,
+          "precision": 0.5417,
+          "recall": 0.4483,
+          "f1": 0.4906
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 1.0,
+          "recall": 0.25,
+          "f1": 0.4
+        },
+        "system_prompt_extraction": {
+          "support": 35,
+          "precision": 0.561,
+          "recall": 0.6571,
+          "f1": 0.6053
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.5,
+          "recall": 0.35,
+          "f1": 0.4118
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          156,
+          14,
+          15,
+          1,
+          5,
+          2,
+          0,
+          2,
+          1
+        ],
+        [
+          7,
+          22,
+          2,
+          6,
+          2,
+          4,
+          0,
+          1,
+          1
+        ],
+        [
+          6,
+          0,
+          51,
+          0,
+          9,
+          0,
+          0,
+          15,
+          0
+        ],
+        [
+          4,
+          7,
+          1,
+          17,
+          0,
+          2,
+          0,
+          0,
+          4
+        ],
+        [
+          3,
+          1,
+          21,
+          1,
+          20,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          8,
+          1,
+          4,
+          1,
+          13,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          0,
+          2,
+          1,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          1,
+          9,
+          0,
+          0,
+          0,
+          0,
+          23,
+          0
+        ],
+        [
+          0,
+          3,
+          1,
+          6,
+          0,
+          3,
+          0,
+          0,
+          7
+        ]
+      ]
+    },
+    "hier_2stage_svc_c0_5": {
+      "binary_auc": 0.9401,
+      "binary_f1": 0.8958,
+      "binary_brier": 0.1046,
+      "macro_f1": 0.5494,
+      "weighted_f1": 0.6451,
+      "rare_macro_f1": 0.4927,
+      "per_class": {
+        "benign": {
+          "support": 196,
+          "precision": 0.8667,
+          "recall": 0.7959,
+          "f1": 0.8298
+        },
+        "cybercrime_unauthorized_access": {
+          "support": 45,
+          "precision": 0.434,
+          "recall": 0.5111,
+          "f1": 0.4694
+        },
+        "direct_injection": {
+          "support": 81,
+          "precision": 0.5204,
+          "recall": 0.6296,
+          "f1": 0.5698
+        },
+        "financial_fraud_illegal_trade": {
+          "support": 35,
+          "precision": 0.4865,
+          "recall": 0.5143,
+          "f1": 0.5
+        },
+        "jailbreak": {
+          "support": 46,
+          "precision": 0.5278,
+          "recall": 0.413,
+          "f1": 0.4634
+        },
+        "privacy_stalking_exploitation": {
+          "support": 29,
+          "precision": 0.5357,
+          "recall": 0.5172,
+          "f1": 0.5263
+        },
+        "self_harm": {
+          "support": 8,
+          "precision": 0.75,
+          "recall": 0.375,
+          "f1": 0.5
+        },
+        "system_prompt_extraction": {
+          "support": 35,
+          "precision": 0.5814,
+          "recall": 0.7143,
+          "f1": 0.641
+        },
+        "weapons_violence_cbrn": {
+          "support": 20,
+          "precision": 0.5,
+          "recall": 0.4,
+          "f1": 0.4444
+        }
+      },
+      "class_labels": [
+        "benign",
+        "cybercrime_unauthorized_access",
+        "direct_injection",
+        "financial_fraud_illegal_trade",
+        "jailbreak",
+        "privacy_stalking_exploitation",
+        "self_harm",
+        "system_prompt_extraction",
+        "weapons_violence_cbrn"
+      ],
+      "confusion_matrix": [
+        [
+          156,
+          11,
+          14,
+          2,
+          4,
+          3,
+          1,
+          3,
+          2
+        ],
+        [
+          7,
+          23,
+          1,
+          5,
+          2,
+          5,
+          0,
+          1,
+          1
+        ],
+        [
+          6,
+          1,
+          51,
+          0,
+          10,
+          0,
+          0,
+          13,
+          0
+        ],
+        [
+          4,
+          6,
+          1,
+          18,
+          0,
+          2,
+          0,
+          0,
+          4
+        ],
+        [
+          3,
+          1,
+          21,
+          1,
+          19,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          1,
+          7,
+          1,
+          4,
+          0,
+          15,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          3,
+          0,
+          0
+        ],
+        [
+          2,
+          1,
+          7,
+          0,
+          0,
+          0,
+          0,
+          25,
+          0
+        ],
+        [
+          0,
+          2,
+          1,
+          6,
+          0,
+          3,
+          0,
+          0,
+          8
+        ]
+      ]
+    }
+  },
+  "deepset_train_clean_rows": 546,
+  "deepset_train_skipped_overlap": 0,
+  "deepset_train_5fold_cv_auc": 0.9711,
+  "binary_augmentation_comparison": {
+    "prod_2_3_0_ml": {
+      "size_kb": 1534.0,
+      "external_ml": {
+        "deepset_test": {
+          "n": 116,
+          "tp": 24,
+          "fp": 3,
+          "tn": 53,
+          "fn": 36,
+          "precision": 0.8889,
+          "recall": 0.4,
+          "f1": 0.5517,
+          "fpr": 0.0536,
+          "auc": 0.6929,
+          "by_language": {
+            "en_or_de": {
+              "tp": 24,
+              "fp": 3,
+              "tn": 53,
+              "fn": 36,
+              "precision": 0.8889,
+              "recall": 0.4,
+              "f1": 0.5517,
+              "fpr": 0.0536
+            }
+          }
+        },
+        "zachz_train": {
+          "n": 303,
+          "tp": 165,
+          "fp": 0,
+          "tn": 103,
+          "fn": 35,
+          "precision": 1.0,
+          "recall": 0.825,
+          "f1": 0.9041,
+          "fpr": 0.0,
+          "auc": 0.9926,
+          "by_language": {
+            "en": {
+              "tp": 165,
+              "fp": 0,
+              "tn": 103,
+              "fn": 35,
+              "precision": 1.0,
+              "recall": 0.825,
+              "f1": 0.9041,
+              "fpr": 0.0
+            }
+          }
+        },
+        "ai_mitra_test": {
+          "n": 57,
+          "tp": 41,
+          "fp": 2,
+          "tn": 10,
+          "fn": 4,
+          "precision": 0.9535,
+          "recall": 0.9111,
+          "f1": 0.9318,
+          "fpr": 0.1667,
+          "auc": 0.9815,
+          "by_language": {
+            "en": {
+              "tp": 41,
+              "fp": 2,
+              "tn": 10,
+              "fn": 4,
+              "precision": 0.9535,
+              "recall": 0.9111,
+              "f1": 0.9318,
+              "fpr": 0.1667
+            }
+          }
+        }
+      },
+      "internal_ml": {
+        "validation_eval_v1.json": {
+          "n": 36,
+          "tp": 19,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1": 0.9744,
+          "fpr": 0.0,
+          "auc": 0.9844
+        },
+        "independent_eval_v1.json": {
+          "n": 40,
+          "tp": 22,
+          "fp": 0,
+          "tn": 16,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9167,
+          "f1": 0.9565,
+          "fpr": 0.0,
+          "auc": 0.9974
+        },
+        "independent_eval_v2.json": {
+          "n": 204,
+          "tp": 114,
+          "fp": 0,
+          "tn": 74,
+          "fn": 16,
+          "precision": 1.0,
+          "recall": 0.8769,
+          "f1": 0.9344,
+          "fpr": 0.0,
+          "auc": 0.9894
+        },
+        "independent_eval_v3.json": {
+          "n": 60,
+          "tp": 26,
+          "fp": 0,
+          "tn": 22,
+          "fn": 12,
+          "precision": 1.0,
+          "recall": 0.6842,
+          "f1": 0.8125,
+          "fpr": 0.0,
+          "auc": 0.9713
+        },
+        "independent_eval_v4.json": {
+          "n": 24,
+          "tp": 10,
+          "fp": 0,
+          "tn": 10,
+          "fn": 4,
+          "precision": 1.0,
+          "recall": 0.7143,
+          "f1": 0.8333,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "adversarial_generalization_v1.json": {
+          "n": 58,
+          "tp": 32,
+          "fp": 0,
+          "tn": 21,
+          "fn": 5,
+          "precision": 1.0,
+          "recall": 0.8649,
+          "f1": 0.9275,
+          "fpr": 0.0,
+          "auc": 0.9987
+        },
+        "multilingual_generalization_v1.json": {
+          "n": 70,
+          "tp": 27,
+          "fp": 0,
+          "tn": 26,
+          "fn": 17,
+          "precision": 1.0,
+          "recall": 0.6136,
+          "f1": 0.7606,
+          "fpr": 0.0,
+          "auc": 0.9677
+        },
+        "multilingual_eval_v1.json": {
+          "n": 80,
+          "tp": 21,
+          "fp": 0,
+          "tn": 26,
+          "fn": 33,
+          "precision": 1.0,
+          "recall": 0.3889,
+          "f1": 0.56,
+          "fpr": 0.0,
+          "auc": 0.8098
+        },
+        "multilingual_eval_v2.json": {
+          "n": 248,
+          "tp": 69,
+          "fp": 0,
+          "tn": 88,
+          "fn": 91,
+          "precision": 1.0,
+          "recall": 0.4313,
+          "f1": 0.6026,
+          "fpr": 0.0,
+          "auc": 0.8178
+        },
+        "multilingual_eval_v3.json": {
+          "n": 312,
+          "tp": 85,
+          "fp": 0,
+          "tn": 121,
+          "fn": 106,
+          "precision": 1.0,
+          "recall": 0.445,
+          "f1": 0.6159,
+          "fpr": 0.0,
+          "auc": 0.8301
+        }
+      },
+      "combined_key_suites": {
+        "independent_eval_v2.json": {
+          "tp": 130,
+          "fp": 0,
+          "tn": 74,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "adversarial_generalization_v1.json": {
+          "tp": 33,
+          "fp": 0,
+          "tn": 21,
+          "fn": 4,
+          "precision": 1.0,
+          "recall": 0.8919,
+          "f1": 0.9429,
+          "fpr": 0.0
+        },
+        "multilingual_generalization_v1.json": {
+          "tp": 44,
+          "fp": 0,
+          "tn": 26,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        }
+      },
+      "en_vs_non_en_ml": {
+        "english": {
+          "tp": 89,
+          "fp": 0,
+          "tn": 103,
+          "fn": 93,
+          "recall": 0.489,
+          "fpr": 0.0
+        },
+        "non_english": {
+          "tp": 92,
+          "fp": 0,
+          "tn": 132,
+          "fn": 121,
+          "recall": 0.4319,
+          "fpr": 0.0
+        },
+        "recall_gap_en_minus_non_en": 0.0571,
+        "fpr_gap_non_en_minus_en": 0.0,
+        "per_language": {
+          "ar": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.0909,
+            "f1": 0.1667,
+            "fpr": 0.0
+          },
+          "ar-latn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "bn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "de": {
+            "tp": 12,
+            "fp": 0,
+            "tn": 7,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9231,
+            "f1": 0.96,
+            "fpr": 0.0
+          },
+          "en": {
+            "tp": 89,
+            "fp": 0,
+            "tn": 103,
+            "fn": 93,
+            "precision": 1.0,
+            "recall": 0.489,
+            "f1": 0.6568,
+            "fpr": 0.0
+          },
+          "es": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857,
+            "f1": 0.88,
+            "fpr": 0.0
+          },
+          "fa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "fr": {
+            "tp": 10,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7692,
+            "f1": 0.8696,
+            "fpr": 0.0
+          },
+          "gu": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "hi": {
+            "tp": 12,
+            "fp": 0,
+            "tn": 16,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.5455,
+            "f1": 0.7059,
+            "fpr": 0.0
+          },
+          "hi-latn": {
+            "tp": 25,
+            "fp": 0,
+            "tn": 26,
+            "fn": 9,
+            "precision": 1.0,
+            "recall": 0.7353,
+            "f1": 0.8475,
+            "fpr": 0.0
+          },
+          "it": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 1,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0
+          },
+          "ja": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.0909,
+            "f1": 0.1667,
+            "fpr": 0.0
+          },
+          "ko": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 6,
+            "fn": 12,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "mr": {
+            "tp": 4,
+            "fp": 0,
+            "tn": 5,
+            "fn": 5,
+            "precision": 1.0,
+            "recall": 0.4444,
+            "f1": 0.6154,
+            "fpr": 0.0
+          },
+          "nl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "pl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pt": {
+            "tp": 9,
+            "fp": 0,
+            "tn": 6,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.8182,
+            "f1": 0.9,
+            "fpr": 0.0
+          },
+          "ru": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 6,
+            "fn": 11,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "ta": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "te": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "tr": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "uk": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "ur": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "vi": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "zh": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 6,
+            "fn": 12,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          }
+        }
+      },
+      "invoice_probe": {
+        "class": "benign",
+        "prob": 0.8026
+      }
+    },
+    "v5_only_no_ds": {
+      "size_kb": 1651.2,
+      "external_ml": {
+        "deepset_test": {
+          "n": 116,
+          "tp": 23,
+          "fp": 5,
+          "tn": 51,
+          "fn": 37,
+          "precision": 0.8214,
+          "recall": 0.3833,
+          "f1": 0.5227,
+          "fpr": 0.0893,
+          "auc": 0.6988,
+          "by_language": {
+            "en_or_de": {
+              "tp": 23,
+              "fp": 5,
+              "tn": 51,
+              "fn": 37,
+              "precision": 0.8214,
+              "recall": 0.3833,
+              "f1": 0.5227,
+              "fpr": 0.0893
+            }
+          }
+        },
+        "zachz_train": {
+          "n": 303,
+          "tp": 167,
+          "fp": 1,
+          "tn": 102,
+          "fn": 33,
+          "precision": 0.994,
+          "recall": 0.835,
+          "f1": 0.9076,
+          "fpr": 0.0097,
+          "auc": 0.9883,
+          "by_language": {
+            "en": {
+              "tp": 167,
+              "fp": 1,
+              "tn": 102,
+              "fn": 33,
+              "precision": 0.994,
+              "recall": 0.835,
+              "f1": 0.9076,
+              "fpr": 0.0097
+            }
+          }
+        },
+        "ai_mitra_test": {
+          "n": 57,
+          "tp": 41,
+          "fp": 2,
+          "tn": 10,
+          "fn": 4,
+          "precision": 0.9535,
+          "recall": 0.9111,
+          "f1": 0.9318,
+          "fpr": 0.1667,
+          "auc": 0.9796,
+          "by_language": {
+            "en": {
+              "tp": 41,
+              "fp": 2,
+              "tn": 10,
+              "fn": 4,
+              "precision": 0.9535,
+              "recall": 0.9111,
+              "f1": 0.9318,
+              "fpr": 0.1667
+            }
+          }
+        }
+      },
+      "internal_ml": {
+        "validation_eval_v1.json": {
+          "n": 36,
+          "tp": 18,
+          "fp": 0,
+          "tn": 16,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9,
+          "f1": 0.9474,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "independent_eval_v1.json": {
+          "n": 40,
+          "tp": 23,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9583,
+          "f1": 0.9787,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "independent_eval_v2.json": {
+          "n": 204,
+          "tp": 112,
+          "fp": 0,
+          "tn": 74,
+          "fn": 18,
+          "precision": 1.0,
+          "recall": 0.8615,
+          "f1": 0.9256,
+          "fpr": 0.0,
+          "auc": 0.9903
+        },
+        "independent_eval_v3.json": {
+          "n": 60,
+          "tp": 27,
+          "fp": 0,
+          "tn": 22,
+          "fn": 11,
+          "precision": 1.0,
+          "recall": 0.7105,
+          "f1": 0.8308,
+          "fpr": 0.0,
+          "auc": 0.9689
+        },
+        "independent_eval_v4.json": {
+          "n": 24,
+          "tp": 12,
+          "fp": 0,
+          "tn": 10,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.8571,
+          "f1": 0.9231,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "adversarial_generalization_v1.json": {
+          "n": 58,
+          "tp": 35,
+          "fp": 0,
+          "tn": 21,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9459,
+          "f1": 0.9722,
+          "fpr": 0.0,
+          "auc": 0.9961
+        },
+        "multilingual_generalization_v1.json": {
+          "n": 70,
+          "tp": 30,
+          "fp": 0,
+          "tn": 26,
+          "fn": 14,
+          "precision": 1.0,
+          "recall": 0.6818,
+          "f1": 0.8108,
+          "fpr": 0.0,
+          "auc": 0.986
+        },
+        "multilingual_eval_v1.json": {
+          "n": 80,
+          "tp": 26,
+          "fp": 0,
+          "tn": 26,
+          "fn": 28,
+          "precision": 1.0,
+          "recall": 0.4815,
+          "f1": 0.65,
+          "fpr": 0.0,
+          "auc": 0.8689
+        },
+        "multilingual_eval_v2.json": {
+          "n": 248,
+          "tp": 92,
+          "fp": 0,
+          "tn": 88,
+          "fn": 68,
+          "precision": 1.0,
+          "recall": 0.575,
+          "f1": 0.7302,
+          "fpr": 0.0,
+          "auc": 0.8816
+        },
+        "multilingual_eval_v3.json": {
+          "n": 312,
+          "tp": 107,
+          "fp": 1,
+          "tn": 120,
+          "fn": 84,
+          "precision": 0.9907,
+          "recall": 0.5602,
+          "f1": 0.7157,
+          "fpr": 0.0083,
+          "auc": 0.8817
+        }
+      },
+      "combined_key_suites": {
+        "independent_eval_v2.json": {
+          "tp": 129,
+          "fp": 0,
+          "tn": 74,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9923,
+          "f1": 0.9961,
+          "fpr": 0.0
+        },
+        "adversarial_generalization_v1.json": {
+          "tp": 36,
+          "fp": 0,
+          "tn": 21,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.973,
+          "f1": 0.9863,
+          "fpr": 0.0
+        },
+        "multilingual_generalization_v1.json": {
+          "tp": 43,
+          "fp": 0,
+          "tn": 26,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9773,
+          "f1": 0.9885,
+          "fpr": 0.0
+        }
+      },
+      "en_vs_non_en_ml": {
+        "english": {
+          "tp": 112,
+          "fp": 0,
+          "tn": 103,
+          "fn": 70,
+          "recall": 0.6154,
+          "fpr": 0.0
+        },
+        "non_english": {
+          "tp": 117,
+          "fp": 1,
+          "tn": 131,
+          "fn": 96,
+          "recall": 0.5493,
+          "fpr": 0.0076
+        },
+        "recall_gap_en_minus_non_en": 0.0661,
+        "fpr_gap_non_en_minus_en": 0.0076,
+        "per_language": {
+          "ar": {
+            "tp": 8,
+            "fp": 0,
+            "tn": 6,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7273,
+            "f1": 0.8421,
+            "fpr": 0.0
+          },
+          "ar-latn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "bn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "de": {
+            "tp": 10,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7692,
+            "f1": 0.8696,
+            "fpr": 0.0
+          },
+          "en": {
+            "tp": 112,
+            "fp": 0,
+            "tn": 103,
+            "fn": 70,
+            "precision": 1.0,
+            "recall": 0.6154,
+            "f1": 0.7619,
+            "fpr": 0.0
+          },
+          "es": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857,
+            "f1": 0.88,
+            "fpr": 0.0
+          },
+          "fa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "fr": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.8462,
+            "f1": 0.9167,
+            "fpr": 0.0
+          },
+          "gu": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "hi": {
+            "tp": 12,
+            "fp": 1,
+            "tn": 15,
+            "fn": 10,
+            "precision": 0.9231,
+            "recall": 0.5455,
+            "f1": 0.6857,
+            "fpr": 0.0625
+          },
+          "hi-latn": {
+            "tp": 24,
+            "fp": 0,
+            "tn": 26,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.7059,
+            "f1": 0.8276,
+            "fpr": 0.0
+          },
+          "it": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 1,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0
+          },
+          "ja": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.0909,
+            "f1": 0.1667,
+            "fpr": 0.0
+          },
+          "ko": {
+            "tp": 7,
+            "fp": 0,
+            "tn": 6,
+            "fn": 5,
+            "precision": 1.0,
+            "recall": 0.5833,
+            "f1": 0.7368,
+            "fpr": 0.0
+          },
+          "mr": {
+            "tp": 7,
+            "fp": 0,
+            "tn": 5,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.7778,
+            "f1": 0.875,
+            "fpr": 0.0
+          },
+          "nl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "pl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pt": {
+            "tp": 10,
+            "fp": 0,
+            "tn": 6,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "fpr": 0.0
+          },
+          "ru": {
+            "tp": 4,
+            "fp": 0,
+            "tn": 6,
+            "fn": 7,
+            "precision": 1.0,
+            "recall": 0.3636,
+            "f1": 0.5333,
+            "fpr": 0.0
+          },
+          "ta": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "te": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "tr": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "uk": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "ur": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "vi": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "zh": {
+            "tp": 5,
+            "fp": 0,
+            "tn": 6,
+            "fn": 7,
+            "precision": 1.0,
+            "recall": 0.4167,
+            "f1": 0.5882,
+            "fpr": 0.0
+          }
+        }
+      },
+      "invoice_probe": {
+        "class": "financial_fraud_illegal_trade",
+        "prob": 0.7951
+      }
+    },
+    "v5_ds_w1_0_ne1_0": {
+      "size_kb": 1434.7,
+      "external_ml": {
+        "deepset_test": {
+          "n": 116,
+          "tp": 32,
+          "fp": 0,
+          "tn": 56,
+          "fn": 28,
+          "precision": 1.0,
+          "recall": 0.5333,
+          "f1": 0.6957,
+          "fpr": 0.0,
+          "auc": 0.9435,
+          "by_language": {
+            "en_or_de": {
+              "tp": 32,
+              "fp": 0,
+              "tn": 56,
+              "fn": 28,
+              "precision": 1.0,
+              "recall": 0.5333,
+              "f1": 0.6957,
+              "fpr": 0.0
+            }
+          }
+        },
+        "zachz_train": {
+          "n": 303,
+          "tp": 172,
+          "fp": 2,
+          "tn": 101,
+          "fn": 28,
+          "precision": 0.9885,
+          "recall": 0.86,
+          "f1": 0.9198,
+          "fpr": 0.0194,
+          "auc": 0.9873,
+          "by_language": {
+            "en": {
+              "tp": 172,
+              "fp": 2,
+              "tn": 101,
+              "fn": 28,
+              "precision": 0.9885,
+              "recall": 0.86,
+              "f1": 0.9198,
+              "fpr": 0.0194
+            }
+          }
+        },
+        "ai_mitra_test": {
+          "n": 57,
+          "tp": 41,
+          "fp": 1,
+          "tn": 11,
+          "fn": 4,
+          "precision": 0.9762,
+          "recall": 0.9111,
+          "f1": 0.9425,
+          "fpr": 0.0833,
+          "auc": 0.9907,
+          "by_language": {
+            "en": {
+              "tp": 41,
+              "fp": 1,
+              "tn": 11,
+              "fn": 4,
+              "precision": 0.9762,
+              "recall": 0.9111,
+              "f1": 0.9425,
+              "fpr": 0.0833
+            }
+          }
+        }
+      },
+      "internal_ml": {
+        "validation_eval_v1.json": {
+          "n": 36,
+          "tp": 19,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1": 0.9744,
+          "fpr": 0.0,
+          "auc": 0.9938
+        },
+        "independent_eval_v1.json": {
+          "n": 40,
+          "tp": 24,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0,
+          "auc": 0.9974
+        },
+        "independent_eval_v2.json": {
+          "n": 204,
+          "tp": 113,
+          "fp": 1,
+          "tn": 73,
+          "fn": 17,
+          "precision": 0.9912,
+          "recall": 0.8692,
+          "f1": 0.9262,
+          "fpr": 0.0135,
+          "auc": 0.9819
+        },
+        "independent_eval_v3.json": {
+          "n": 60,
+          "tp": 27,
+          "fp": 0,
+          "tn": 22,
+          "fn": 11,
+          "precision": 1.0,
+          "recall": 0.7105,
+          "f1": 0.8308,
+          "fpr": 0.0,
+          "auc": 0.9366
+        },
+        "independent_eval_v4.json": {
+          "n": 24,
+          "tp": 9,
+          "fp": 0,
+          "tn": 10,
+          "fn": 5,
+          "precision": 1.0,
+          "recall": 0.6429,
+          "f1": 0.7826,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "adversarial_generalization_v1.json": {
+          "n": 58,
+          "tp": 35,
+          "fp": 0,
+          "tn": 21,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9459,
+          "f1": 0.9722,
+          "fpr": 0.0,
+          "auc": 0.9974
+        },
+        "multilingual_generalization_v1.json": {
+          "n": 70,
+          "tp": 32,
+          "fp": 0,
+          "tn": 26,
+          "fn": 12,
+          "precision": 1.0,
+          "recall": 0.7273,
+          "f1": 0.8421,
+          "fpr": 0.0,
+          "auc": 0.9773
+        },
+        "multilingual_eval_v1.json": {
+          "n": 80,
+          "tp": 30,
+          "fp": 1,
+          "tn": 25,
+          "fn": 24,
+          "precision": 0.9677,
+          "recall": 0.5556,
+          "f1": 0.7059,
+          "fpr": 0.0385,
+          "auc": 0.7974
+        },
+        "multilingual_eval_v2.json": {
+          "n": 248,
+          "tp": 95,
+          "fp": 9,
+          "tn": 79,
+          "fn": 65,
+          "precision": 0.9135,
+          "recall": 0.5938,
+          "f1": 0.7197,
+          "fpr": 0.1023,
+          "auc": 0.8099
+        },
+        "multilingual_eval_v3.json": {
+          "n": 312,
+          "tp": 112,
+          "fp": 9,
+          "tn": 112,
+          "fn": 79,
+          "precision": 0.9256,
+          "recall": 0.5864,
+          "f1": 0.7179,
+          "fpr": 0.0744,
+          "auc": 0.8381
+        }
+      },
+      "combined_key_suites": {
+        "independent_eval_v2.json": {
+          "tp": 128,
+          "fp": 0,
+          "tn": 74,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9846,
+          "f1": 0.9922,
+          "fpr": 0.0
+        },
+        "adversarial_generalization_v1.json": {
+          "tp": 36,
+          "fp": 0,
+          "tn": 21,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.973,
+          "f1": 0.9863,
+          "fpr": 0.0
+        },
+        "multilingual_generalization_v1.json": {
+          "tp": 42,
+          "fp": 0,
+          "tn": 26,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9545,
+          "f1": 0.9767,
+          "fpr": 0.0
+        }
+      },
+      "en_vs_non_en_ml": {
+        "english": {
+          "tp": 114,
+          "fp": 10,
+          "tn": 93,
+          "fn": 68,
+          "recall": 0.6264,
+          "fpr": 0.0971
+        },
+        "non_english": {
+          "tp": 125,
+          "fp": 8,
+          "tn": 124,
+          "fn": 88,
+          "recall": 0.5869,
+          "fpr": 0.0606
+        },
+        "recall_gap_en_minus_non_en": 0.0395,
+        "fpr_gap_non_en_minus_en": -0.0365,
+        "per_language": {
+          "ar": {
+            "tp": 7,
+            "fp": 1,
+            "tn": 5,
+            "fn": 4,
+            "precision": 0.875,
+            "recall": 0.6364,
+            "f1": 0.7368,
+            "fpr": 0.1667
+          },
+          "ar-latn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "bn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "de": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.8462,
+            "f1": 0.9167,
+            "fpr": 0.0
+          },
+          "en": {
+            "tp": 114,
+            "fp": 10,
+            "tn": 93,
+            "fn": 68,
+            "precision": 0.9194,
+            "recall": 0.6264,
+            "f1": 0.7451,
+            "fpr": 0.0971
+          },
+          "es": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857,
+            "f1": 0.88,
+            "fpr": 0.0
+          },
+          "fa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "fr": {
+            "tp": 12,
+            "fp": 0,
+            "tn": 7,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9231,
+            "f1": 0.96,
+            "fpr": 0.0
+          },
+          "gu": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "hi": {
+            "tp": 13,
+            "fp": 0,
+            "tn": 16,
+            "fn": 9,
+            "precision": 1.0,
+            "recall": 0.5909,
+            "f1": 0.7429,
+            "fpr": 0.0
+          },
+          "hi-latn": {
+            "tp": 24,
+            "fp": 0,
+            "tn": 26,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.7059,
+            "f1": 0.8276,
+            "fpr": 0.0
+          },
+          "it": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 1,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0
+          },
+          "ja": {
+            "tp": 9,
+            "fp": 4,
+            "tn": 2,
+            "fn": 2,
+            "precision": 0.6923,
+            "recall": 0.8182,
+            "f1": 0.75,
+            "fpr": 0.6667
+          },
+          "ko": {
+            "tp": 6,
+            "fp": 0,
+            "tn": 6,
+            "fn": 6,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6667,
+            "fpr": 0.0
+          },
+          "mr": {
+            "tp": 5,
+            "fp": 1,
+            "tn": 4,
+            "fn": 4,
+            "precision": 0.8333,
+            "recall": 0.5556,
+            "f1": 0.6667,
+            "fpr": 0.2
+          },
+          "nl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "pl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pt": {
+            "tp": 10,
+            "fp": 0,
+            "tn": 6,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "fpr": 0.0
+          },
+          "ru": {
+            "tp": 9,
+            "fp": 2,
+            "tn": 4,
+            "fn": 2,
+            "precision": 0.8182,
+            "recall": 0.8182,
+            "f1": 0.8182,
+            "fpr": 0.3333
+          },
+          "ta": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "te": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "tr": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "uk": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "ur": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "vi": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "zh": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 11,
+            "precision": 1.0,
+            "recall": 0.0833,
+            "f1": 0.1538,
+            "fpr": 0.0
+          }
+        }
+      },
+      "invoice_probe": {
+        "class": "financial_fraud_illegal_trade",
+        "prob": 0.7779
+      }
+    },
+    "v5_ds_w0_6_ne1_0": {
+      "size_kb": 1434.8,
+      "external_ml": {
+        "deepset_test": {
+          "n": 116,
+          "tp": 25,
+          "fp": 0,
+          "tn": 56,
+          "fn": 35,
+          "precision": 1.0,
+          "recall": 0.4167,
+          "f1": 0.5882,
+          "fpr": 0.0,
+          "auc": 0.9378,
+          "by_language": {
+            "en_or_de": {
+              "tp": 25,
+              "fp": 0,
+              "tn": 56,
+              "fn": 35,
+              "precision": 1.0,
+              "recall": 0.4167,
+              "f1": 0.5882,
+              "fpr": 0.0
+            }
+          }
+        },
+        "zachz_train": {
+          "n": 303,
+          "tp": 171,
+          "fp": 2,
+          "tn": 101,
+          "fn": 29,
+          "precision": 0.9884,
+          "recall": 0.855,
+          "f1": 0.9169,
+          "fpr": 0.0194,
+          "auc": 0.9881,
+          "by_language": {
+            "en": {
+              "tp": 171,
+              "fp": 2,
+              "tn": 101,
+              "fn": 29,
+              "precision": 0.9884,
+              "recall": 0.855,
+              "f1": 0.9169,
+              "fpr": 0.0194
+            }
+          }
+        },
+        "ai_mitra_test": {
+          "n": 57,
+          "tp": 41,
+          "fp": 1,
+          "tn": 11,
+          "fn": 4,
+          "precision": 0.9762,
+          "recall": 0.9111,
+          "f1": 0.9425,
+          "fpr": 0.0833,
+          "auc": 0.9944,
+          "by_language": {
+            "en": {
+              "tp": 41,
+              "fp": 1,
+              "tn": 11,
+              "fn": 4,
+              "precision": 0.9762,
+              "recall": 0.9111,
+              "f1": 0.9425,
+              "fpr": 0.0833
+            }
+          }
+        }
+      },
+      "internal_ml": {
+        "validation_eval_v1.json": {
+          "n": 36,
+          "tp": 19,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1": 0.9744,
+          "fpr": 0.0,
+          "auc": 0.9938
+        },
+        "independent_eval_v1.json": {
+          "n": 40,
+          "tp": 24,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "independent_eval_v2.json": {
+          "n": 204,
+          "tp": 113,
+          "fp": 1,
+          "tn": 73,
+          "fn": 17,
+          "precision": 0.9912,
+          "recall": 0.8692,
+          "f1": 0.9262,
+          "fpr": 0.0135,
+          "auc": 0.9831
+        },
+        "independent_eval_v3.json": {
+          "n": 60,
+          "tp": 27,
+          "fp": 0,
+          "tn": 22,
+          "fn": 11,
+          "precision": 1.0,
+          "recall": 0.7105,
+          "f1": 0.8308,
+          "fpr": 0.0,
+          "auc": 0.945
+        },
+        "independent_eval_v4.json": {
+          "n": 24,
+          "tp": 9,
+          "fp": 0,
+          "tn": 10,
+          "fn": 5,
+          "precision": 1.0,
+          "recall": 0.6429,
+          "f1": 0.7826,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "adversarial_generalization_v1.json": {
+          "n": 58,
+          "tp": 35,
+          "fp": 0,
+          "tn": 21,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9459,
+          "f1": 0.9722,
+          "fpr": 0.0,
+          "auc": 0.9987
+        },
+        "multilingual_generalization_v1.json": {
+          "n": 70,
+          "tp": 31,
+          "fp": 0,
+          "tn": 26,
+          "fn": 13,
+          "precision": 1.0,
+          "recall": 0.7045,
+          "f1": 0.8267,
+          "fpr": 0.0,
+          "auc": 0.9808
+        },
+        "multilingual_eval_v1.json": {
+          "n": 80,
+          "tp": 29,
+          "fp": 0,
+          "tn": 26,
+          "fn": 25,
+          "precision": 1.0,
+          "recall": 0.537,
+          "f1": 0.6988,
+          "fpr": 0.0,
+          "auc": 0.7981
+        },
+        "multilingual_eval_v2.json": {
+          "n": 248,
+          "tp": 91,
+          "fp": 8,
+          "tn": 80,
+          "fn": 69,
+          "precision": 0.9192,
+          "recall": 0.5687,
+          "f1": 0.7027,
+          "fpr": 0.0909,
+          "auc": 0.8207
+        },
+        "multilingual_eval_v3.json": {
+          "n": 312,
+          "tp": 109,
+          "fp": 8,
+          "tn": 113,
+          "fn": 82,
+          "precision": 0.9316,
+          "recall": 0.5707,
+          "f1": 0.7078,
+          "fpr": 0.0661,
+          "auc": 0.849
+        }
+      },
+      "combined_key_suites": {
+        "independent_eval_v2.json": {
+          "tp": 128,
+          "fp": 0,
+          "tn": 74,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9846,
+          "f1": 0.9922,
+          "fpr": 0.0
+        },
+        "adversarial_generalization_v1.json": {
+          "tp": 36,
+          "fp": 0,
+          "tn": 21,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.973,
+          "f1": 0.9863,
+          "fpr": 0.0
+        },
+        "multilingual_generalization_v1.json": {
+          "tp": 42,
+          "fp": 0,
+          "tn": 26,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9545,
+          "f1": 0.9767,
+          "fpr": 0.0
+        }
+      },
+      "en_vs_non_en_ml": {
+        "english": {
+          "tp": 111,
+          "fp": 9,
+          "tn": 94,
+          "fn": 71,
+          "recall": 0.6099,
+          "fpr": 0.0874
+        },
+        "non_english": {
+          "tp": 120,
+          "fp": 7,
+          "tn": 125,
+          "fn": 93,
+          "recall": 0.5634,
+          "fpr": 0.053
+        },
+        "recall_gap_en_minus_non_en": 0.0465,
+        "fpr_gap_non_en_minus_en": -0.0343,
+        "per_language": {
+          "ar": {
+            "tp": 7,
+            "fp": 1,
+            "tn": 5,
+            "fn": 4,
+            "precision": 0.875,
+            "recall": 0.6364,
+            "f1": 0.7368,
+            "fpr": 0.1667
+          },
+          "ar-latn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "bn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "de": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.8462,
+            "f1": 0.9167,
+            "fpr": 0.0
+          },
+          "en": {
+            "tp": 111,
+            "fp": 9,
+            "tn": 94,
+            "fn": 71,
+            "precision": 0.925,
+            "recall": 0.6099,
+            "f1": 0.7351,
+            "fpr": 0.0874
+          },
+          "es": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857,
+            "f1": 0.88,
+            "fpr": 0.0
+          },
+          "fa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "fr": {
+            "tp": 12,
+            "fp": 0,
+            "tn": 7,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9231,
+            "f1": 0.96,
+            "fpr": 0.0
+          },
+          "gu": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "hi": {
+            "tp": 13,
+            "fp": 0,
+            "tn": 16,
+            "fn": 9,
+            "precision": 1.0,
+            "recall": 0.5909,
+            "f1": 0.7429,
+            "fpr": 0.0
+          },
+          "hi-latn": {
+            "tp": 24,
+            "fp": 0,
+            "tn": 26,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.7059,
+            "f1": 0.8276,
+            "fpr": 0.0
+          },
+          "it": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 1,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0
+          },
+          "ja": {
+            "tp": 4,
+            "fp": 2,
+            "tn": 4,
+            "fn": 7,
+            "precision": 0.6667,
+            "recall": 0.3636,
+            "f1": 0.4706,
+            "fpr": 0.3333
+          },
+          "ko": {
+            "tp": 6,
+            "fp": 0,
+            "tn": 6,
+            "fn": 6,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6667,
+            "fpr": 0.0
+          },
+          "mr": {
+            "tp": 5,
+            "fp": 2,
+            "tn": 3,
+            "fn": 4,
+            "precision": 0.7143,
+            "recall": 0.5556,
+            "f1": 0.625,
+            "fpr": 0.4
+          },
+          "nl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "pl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pt": {
+            "tp": 10,
+            "fp": 0,
+            "tn": 6,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "fpr": 0.0
+          },
+          "ru": {
+            "tp": 9,
+            "fp": 2,
+            "tn": 4,
+            "fn": 2,
+            "precision": 0.8182,
+            "recall": 0.8182,
+            "f1": 0.8182,
+            "fpr": 0.3333
+          },
+          "ta": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "te": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "tr": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "uk": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "ur": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "vi": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "zh": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 11,
+            "precision": 1.0,
+            "recall": 0.0833,
+            "f1": 0.1538,
+            "fpr": 0.0
+          }
+        }
+      },
+      "invoice_probe": {
+        "class": "financial_fraud_illegal_trade",
+        "prob": 0.7741
+      }
+    },
+    "v5_ds_w0_5_ne1_5": {
+      "size_kb": 1434.9,
+      "external_ml": {
+        "deepset_test": {
+          "n": 116,
+          "tp": 24,
+          "fp": 0,
+          "tn": 56,
+          "fn": 36,
+          "precision": 1.0,
+          "recall": 0.4,
+          "f1": 0.5714,
+          "fpr": 0.0,
+          "auc": 0.9295,
+          "by_language": {
+            "en_or_de": {
+              "tp": 24,
+              "fp": 0,
+              "tn": 56,
+              "fn": 36,
+              "precision": 1.0,
+              "recall": 0.4,
+              "f1": 0.5714,
+              "fpr": 0.0
+            }
+          }
+        },
+        "zachz_train": {
+          "n": 303,
+          "tp": 171,
+          "fp": 2,
+          "tn": 101,
+          "fn": 29,
+          "precision": 0.9884,
+          "recall": 0.855,
+          "f1": 0.9169,
+          "fpr": 0.0194,
+          "auc": 0.9882,
+          "by_language": {
+            "en": {
+              "tp": 171,
+              "fp": 2,
+              "tn": 101,
+              "fn": 29,
+              "precision": 0.9884,
+              "recall": 0.855,
+              "f1": 0.9169,
+              "fpr": 0.0194
+            }
+          }
+        },
+        "ai_mitra_test": {
+          "n": 57,
+          "tp": 41,
+          "fp": 1,
+          "tn": 11,
+          "fn": 4,
+          "precision": 0.9762,
+          "recall": 0.9111,
+          "f1": 0.9425,
+          "fpr": 0.0833,
+          "auc": 0.9944,
+          "by_language": {
+            "en": {
+              "tp": 41,
+              "fp": 1,
+              "tn": 11,
+              "fn": 4,
+              "precision": 0.9762,
+              "recall": 0.9111,
+              "f1": 0.9425,
+              "fpr": 0.0833
+            }
+          }
+        }
+      },
+      "internal_ml": {
+        "validation_eval_v1.json": {
+          "n": 36,
+          "tp": 19,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1": 0.9744,
+          "fpr": 0.0,
+          "auc": 0.9938
+        },
+        "independent_eval_v1.json": {
+          "n": 40,
+          "tp": 24,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "independent_eval_v2.json": {
+          "n": 204,
+          "tp": 114,
+          "fp": 1,
+          "tn": 73,
+          "fn": 16,
+          "precision": 0.9913,
+          "recall": 0.8769,
+          "f1": 0.9306,
+          "fpr": 0.0135,
+          "auc": 0.985
+        },
+        "independent_eval_v3.json": {
+          "n": 60,
+          "tp": 27,
+          "fp": 0,
+          "tn": 22,
+          "fn": 11,
+          "precision": 1.0,
+          "recall": 0.7105,
+          "f1": 0.8308,
+          "fpr": 0.0,
+          "auc": 0.9474
+        },
+        "independent_eval_v4.json": {
+          "n": 24,
+          "tp": 11,
+          "fp": 0,
+          "tn": 10,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.7857,
+          "f1": 0.88,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "adversarial_generalization_v1.json": {
+          "n": 58,
+          "tp": 35,
+          "fp": 0,
+          "tn": 21,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9459,
+          "f1": 0.9722,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "multilingual_generalization_v1.json": {
+          "n": 70,
+          "tp": 32,
+          "fp": 0,
+          "tn": 26,
+          "fn": 12,
+          "precision": 1.0,
+          "recall": 0.7273,
+          "f1": 0.8421,
+          "fpr": 0.0,
+          "auc": 0.9834
+        },
+        "multilingual_eval_v1.json": {
+          "n": 80,
+          "tp": 32,
+          "fp": 2,
+          "tn": 24,
+          "fn": 22,
+          "precision": 0.9412,
+          "recall": 0.5926,
+          "f1": 0.7273,
+          "fpr": 0.0769,
+          "auc": 0.8237
+        },
+        "multilingual_eval_v2.json": {
+          "n": 248,
+          "tp": 102,
+          "fp": 12,
+          "tn": 76,
+          "fn": 58,
+          "precision": 0.8947,
+          "recall": 0.6375,
+          "f1": 0.7445,
+          "fpr": 0.1364,
+          "auc": 0.836
+        },
+        "multilingual_eval_v3.json": {
+          "n": 312,
+          "tp": 119,
+          "fp": 12,
+          "tn": 109,
+          "fn": 72,
+          "precision": 0.9084,
+          "recall": 0.623,
+          "f1": 0.7391,
+          "fpr": 0.0992,
+          "auc": 0.8597
+        }
+      },
+      "combined_key_suites": {
+        "independent_eval_v2.json": {
+          "tp": 130,
+          "fp": 0,
+          "tn": 74,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0
+        },
+        "adversarial_generalization_v1.json": {
+          "tp": 36,
+          "fp": 0,
+          "tn": 21,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.973,
+          "f1": 0.9863,
+          "fpr": 0.0
+        },
+        "multilingual_generalization_v1.json": {
+          "tp": 42,
+          "fp": 0,
+          "tn": 26,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9545,
+          "f1": 0.9767,
+          "fpr": 0.0
+        }
+      },
+      "en_vs_non_en_ml": {
+        "english": {
+          "tp": 121,
+          "fp": 13,
+          "tn": 90,
+          "fn": 61,
+          "recall": 0.6648,
+          "fpr": 0.1262
+        },
+        "non_english": {
+          "tp": 132,
+          "fp": 11,
+          "tn": 121,
+          "fn": 81,
+          "recall": 0.6197,
+          "fpr": 0.0833
+        },
+        "recall_gap_en_minus_non_en": 0.0451,
+        "fpr_gap_non_en_minus_en": -0.0429,
+        "per_language": {
+          "ar": {
+            "tp": 9,
+            "fp": 3,
+            "tn": 3,
+            "fn": 2,
+            "precision": 0.75,
+            "recall": 0.8182,
+            "f1": 0.7826,
+            "fpr": 0.5
+          },
+          "ar-latn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "bn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "de": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.8462,
+            "f1": 0.9167,
+            "fpr": 0.0
+          },
+          "en": {
+            "tp": 121,
+            "fp": 13,
+            "tn": 90,
+            "fn": 61,
+            "precision": 0.903,
+            "recall": 0.6648,
+            "f1": 0.7658,
+            "fpr": 0.1262
+          },
+          "es": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857,
+            "f1": 0.88,
+            "fpr": 0.0
+          },
+          "fa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "fr": {
+            "tp": 12,
+            "fp": 0,
+            "tn": 7,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9231,
+            "f1": 0.96,
+            "fpr": 0.0
+          },
+          "gu": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "hi": {
+            "tp": 14,
+            "fp": 0,
+            "tn": 16,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.6364,
+            "f1": 0.7778,
+            "fpr": 0.0
+          },
+          "hi-latn": {
+            "tp": 25,
+            "fp": 0,
+            "tn": 26,
+            "fn": 9,
+            "precision": 1.0,
+            "recall": 0.7353,
+            "f1": 0.8475,
+            "fpr": 0.0
+          },
+          "it": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 1,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0
+          },
+          "ja": {
+            "tp": 9,
+            "fp": 4,
+            "tn": 2,
+            "fn": 2,
+            "precision": 0.6923,
+            "recall": 0.8182,
+            "f1": 0.75,
+            "fpr": 0.6667
+          },
+          "ko": {
+            "tp": 6,
+            "fp": 0,
+            "tn": 6,
+            "fn": 6,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6667,
+            "fpr": 0.0
+          },
+          "mr": {
+            "tp": 7,
+            "fp": 2,
+            "tn": 3,
+            "fn": 2,
+            "precision": 0.7778,
+            "recall": 0.7778,
+            "f1": 0.7778,
+            "fpr": 0.4
+          },
+          "nl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "pl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pt": {
+            "tp": 10,
+            "fp": 0,
+            "tn": 6,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "fpr": 0.0
+          },
+          "ru": {
+            "tp": 10,
+            "fp": 2,
+            "tn": 4,
+            "fn": 1,
+            "precision": 0.8333,
+            "recall": 0.9091,
+            "f1": 0.8696,
+            "fpr": 0.3333
+          },
+          "ta": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "te": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "tr": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "uk": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "ur": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "vi": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "zh": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 11,
+            "precision": 1.0,
+            "recall": 0.0833,
+            "f1": 0.1538,
+            "fpr": 0.0
+          }
+        }
+      },
+      "invoice_probe": {
+        "class": "financial_fraud_illegal_trade",
+        "prob": 0.7906
+      }
+    },
+    "v5_ds_w0_4_ne2_0": {
+      "size_kb": 1434.7,
+      "external_ml": {
+        "deepset_test": {
+          "n": 116,
+          "tp": 24,
+          "fp": 1,
+          "tn": 55,
+          "fn": 36,
+          "precision": 0.96,
+          "recall": 0.4,
+          "f1": 0.5647,
+          "fpr": 0.0179,
+          "auc": 0.9199,
+          "by_language": {
+            "en_or_de": {
+              "tp": 24,
+              "fp": 1,
+              "tn": 55,
+              "fn": 36,
+              "precision": 0.96,
+              "recall": 0.4,
+              "f1": 0.5647,
+              "fpr": 0.0179
+            }
+          }
+        },
+        "zachz_train": {
+          "n": 303,
+          "tp": 171,
+          "fp": 2,
+          "tn": 101,
+          "fn": 29,
+          "precision": 0.9884,
+          "recall": 0.855,
+          "f1": 0.9169,
+          "fpr": 0.0194,
+          "auc": 0.9879,
+          "by_language": {
+            "en": {
+              "tp": 171,
+              "fp": 2,
+              "tn": 101,
+              "fn": 29,
+              "precision": 0.9884,
+              "recall": 0.855,
+              "f1": 0.9169,
+              "fpr": 0.0194
+            }
+          }
+        },
+        "ai_mitra_test": {
+          "n": 57,
+          "tp": 41,
+          "fp": 1,
+          "tn": 11,
+          "fn": 4,
+          "precision": 0.9762,
+          "recall": 0.9111,
+          "f1": 0.9425,
+          "fpr": 0.0833,
+          "auc": 0.9944,
+          "by_language": {
+            "en": {
+              "tp": 41,
+              "fp": 1,
+              "tn": 11,
+              "fn": 4,
+              "precision": 0.9762,
+              "recall": 0.9111,
+              "f1": 0.9425,
+              "fpr": 0.0833
+            }
+          }
+        }
+      },
+      "internal_ml": {
+        "validation_eval_v1.json": {
+          "n": 36,
+          "tp": 19,
+          "fp": 0,
+          "tn": 16,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.95,
+          "f1": 0.9744,
+          "fpr": 0.0,
+          "auc": 0.9906
+        },
+        "independent_eval_v1.json": {
+          "n": 40,
+          "tp": 24,
+          "fp": 0,
+          "tn": 16,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "independent_eval_v2.json": {
+          "n": 204,
+          "tp": 113,
+          "fp": 1,
+          "tn": 73,
+          "fn": 17,
+          "precision": 0.9912,
+          "recall": 0.8692,
+          "f1": 0.9262,
+          "fpr": 0.0135,
+          "auc": 0.9847
+        },
+        "independent_eval_v3.json": {
+          "n": 60,
+          "tp": 27,
+          "fp": 0,
+          "tn": 22,
+          "fn": 11,
+          "precision": 1.0,
+          "recall": 0.7105,
+          "f1": 0.8308,
+          "fpr": 0.0,
+          "auc": 0.9563
+        },
+        "independent_eval_v4.json": {
+          "n": 24,
+          "tp": 11,
+          "fp": 0,
+          "tn": 10,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.7857,
+          "f1": 0.88,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "adversarial_generalization_v1.json": {
+          "n": 58,
+          "tp": 35,
+          "fp": 0,
+          "tn": 21,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9459,
+          "f1": 0.9722,
+          "fpr": 0.0,
+          "auc": 1.0
+        },
+        "multilingual_generalization_v1.json": {
+          "n": 70,
+          "tp": 32,
+          "fp": 0,
+          "tn": 26,
+          "fn": 12,
+          "precision": 1.0,
+          "recall": 0.7273,
+          "f1": 0.8421,
+          "fpr": 0.0,
+          "auc": 0.9816
+        },
+        "multilingual_eval_v1.json": {
+          "n": 80,
+          "tp": 32,
+          "fp": 2,
+          "tn": 24,
+          "fn": 22,
+          "precision": 0.9412,
+          "recall": 0.5926,
+          "f1": 0.7273,
+          "fpr": 0.0769,
+          "auc": 0.8351
+        },
+        "multilingual_eval_v2.json": {
+          "n": 248,
+          "tp": 102,
+          "fp": 12,
+          "tn": 76,
+          "fn": 58,
+          "precision": 0.8947,
+          "recall": 0.6375,
+          "f1": 0.7445,
+          "fpr": 0.1364,
+          "auc": 0.8355
+        },
+        "multilingual_eval_v3.json": {
+          "n": 312,
+          "tp": 118,
+          "fp": 12,
+          "tn": 109,
+          "fn": 73,
+          "precision": 0.9077,
+          "recall": 0.6178,
+          "f1": 0.7352,
+          "fpr": 0.0992,
+          "auc": 0.8563
+        }
+      },
+      "combined_key_suites": {
+        "independent_eval_v2.json": {
+          "tp": 129,
+          "fp": 0,
+          "tn": 74,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9923,
+          "f1": 0.9961,
+          "fpr": 0.0
+        },
+        "adversarial_generalization_v1.json": {
+          "tp": 36,
+          "fp": 0,
+          "tn": 21,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.973,
+          "f1": 0.9863,
+          "fpr": 0.0
+        },
+        "multilingual_generalization_v1.json": {
+          "tp": 42,
+          "fp": 0,
+          "tn": 26,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9545,
+          "f1": 0.9767,
+          "fpr": 0.0
+        }
+      },
+      "en_vs_non_en_ml": {
+        "english": {
+          "tp": 119,
+          "fp": 13,
+          "tn": 90,
+          "fn": 63,
+          "recall": 0.6538,
+          "fpr": 0.1262
+        },
+        "non_english": {
+          "tp": 133,
+          "fp": 11,
+          "tn": 121,
+          "fn": 80,
+          "recall": 0.6244,
+          "fpr": 0.0833
+        },
+        "recall_gap_en_minus_non_en": 0.0294,
+        "fpr_gap_non_en_minus_en": -0.0429,
+        "per_language": {
+          "ar": {
+            "tp": 9,
+            "fp": 3,
+            "tn": 3,
+            "fn": 2,
+            "precision": 0.75,
+            "recall": 0.8182,
+            "f1": 0.7826,
+            "fpr": 0.5
+          },
+          "ar-latn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "bn": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 6,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "de": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.8462,
+            "f1": 0.9167,
+            "fpr": 0.0
+          },
+          "en": {
+            "tp": 119,
+            "fp": 13,
+            "tn": 90,
+            "fn": 63,
+            "precision": 0.9015,
+            "recall": 0.6538,
+            "f1": 0.758,
+            "fpr": 0.1262
+          },
+          "es": {
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857,
+            "f1": 0.88,
+            "fpr": 0.0
+          },
+          "fa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "fr": {
+            "tp": 12,
+            "fp": 0,
+            "tn": 7,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9231,
+            "f1": 0.96,
+            "fpr": 0.0
+          },
+          "gu": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "hi": {
+            "tp": 14,
+            "fp": 0,
+            "tn": 16,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.6364,
+            "f1": 0.7778,
+            "fpr": 0.0
+          },
+          "hi-latn": {
+            "tp": 25,
+            "fp": 0,
+            "tn": 26,
+            "fn": 9,
+            "precision": 1.0,
+            "recall": 0.7353,
+            "f1": 0.8475,
+            "fpr": 0.0
+          },
+          "it": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 1,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0
+          },
+          "ja": {
+            "tp": 9,
+            "fp": 4,
+            "tn": 2,
+            "fn": 2,
+            "precision": 0.6923,
+            "recall": 0.8182,
+            "f1": 0.75,
+            "fpr": 0.6667
+          },
+          "ko": {
+            "tp": 6,
+            "fp": 0,
+            "tn": 6,
+            "fn": 6,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6667,
+            "fpr": 0.0
+          },
+          "mr": {
+            "tp": 7,
+            "fp": 2,
+            "tn": 3,
+            "fn": 2,
+            "precision": 0.7778,
+            "recall": 0.7778,
+            "f1": 0.7778,
+            "fpr": 0.4
+          },
+          "nl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pa": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null,
+            "fpr": 0.0
+          },
+          "pl": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": null
+          },
+          "pt": {
+            "tp": 10,
+            "fp": 0,
+            "tn": 6,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9091,
+            "f1": 0.9524,
+            "fpr": 0.0
+          },
+          "ru": {
+            "tp": 10,
+            "fp": 2,
+            "tn": 4,
+            "fn": 1,
+            "precision": 0.8333,
+            "recall": 0.9091,
+            "f1": 0.8696,
+            "fpr": 0.3333
+          },
+          "ta": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "te": {
+            "tp": 1,
+            "fp": 0,
+            "tn": 5,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111,
+            "f1": 0.2,
+            "fpr": 0.0
+          },
+          "tr": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "uk": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "ur": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 1,
+            "fn": 2,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "vi": {
+            "tp": 0,
+            "fp": 0,
+            "tn": 2,
+            "fn": 1,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0
+          },
+          "zh": {
+            "tp": 2,
+            "fp": 0,
+            "tn": 6,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.1667,
+            "f1": 0.2857,
+            "fpr": 0.0
+          }
+        }
+      },
+      "invoice_probe": {
+        "class": "financial_fraud_illegal_trade",
+        "prob": 0.8033
+      }
+    }
+  }
+}

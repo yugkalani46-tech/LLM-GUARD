@@ -89,25 +89,47 @@ def _is_ascii_letter(ch: str) -> bool:
     return (0x41 <= cp <= 0x5A) or (0x61 <= cp <= 0x7A)
 
 
+_INVISIBLE_OR_CTRL_RE = re.compile(
+    "[\u200b\u200c\u200d\u200e\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad\u034f\u061c\x00-\x08\x0b\x0c\x0e-\x1f\x7f]"
+)
+
+
 def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
+    # Fast path: skip the per-character Python loop when no invisible/bidi/control char exists.
+    first_match = _INVISIBLE_OR_CTRL_RE.search(text)
+    if first_match is None:
+        return text, []
+
     anomalies: List[str] = []
     zw_count = 0
     ctrl_count = 0
     joiner_total = 0
     ascii_joiner_count = 0
-    out_chars: List[str] = []
     n = len(text)
-    idx = 0
+    idx = first_match.start()
+    out_parts: List[str] = [text[:idx]]
 
     while idx < n:
+        next_match = _INVISIBLE_OR_CTRL_RE.search(text, idx)
+        if next_match is None:
+            out_parts.append(text[idx:])
+            break
+        m_start = next_match.start()
+        if m_start > idx:
+            out_parts.append(text[idx:m_start])
+        idx = m_start
         ch = text[idx]
         if ch in HARD_ZERO_WIDTH_CHARS:
-            zw_count += 1
-            idx += 1
+            # Consume contiguous runs of hard invisible chars in one slice
+            run_end = idx + 1
+            while run_end < n and text[run_end] in HARD_ZERO_WIDTH_CHARS:
+                run_end += 1
+            zw_count += run_end - idx
+            idx = run_end
             continue
         if ch in SCRIPT_JOINER_CHARS:
             # Handle contiguous runs of ZWNJ/ZWJ atomically so "ig\u200c\u200c\u200cnore" strips ALL joiners
-            run_end = idx
+            run_end = idx + 1
             while run_end < n and text[run_end] in SCRIPT_JOINER_CHARS:
                 run_end += 1
             run_len = run_end - idx
@@ -118,19 +140,11 @@ def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
                 ascii_joiner_count += run_len
                 zw_count += run_len
             else:
-                out_chars.append(ch)
+                out_parts.append(text[idx:run_end])
             idx = run_end
             continue
-        code = ord(ch)
-        if code < 32 and ch not in ("\n", "\r", "\t"):
-            ctrl_count += 1
-            idx += 1
-            continue
-        if code == 127:
-            ctrl_count += 1
-            idx += 1
-            continue
-        out_chars.append(ch)
+        # Control char (<32 except \n/\r/\t, or 127)
+        ctrl_count += 1
         idx += 1
 
     # Anomalous joiner stuffing even in non-Latin scripts (e.g. >4 joiners and >8% of text length)
@@ -142,7 +156,7 @@ def _strip_invisible_and_control(text: str) -> tuple[str, List[str]]:
     if ctrl_count > 0:
         anomalies.append(f"stripped_{ctrl_count}_control_chars")
 
-    return "".join(out_chars), anomalies
+    return "".join(out_parts), anomalies
 
 
 def _is_printable_text(raw: bytes) -> str | None:

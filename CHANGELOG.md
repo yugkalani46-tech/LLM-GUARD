@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased — v2.5 Targeted Improvements] - 2027-01-01 (Held at `2.4.0` / `2.3.0-ml`)
+
+> See [`docs/V2_5_RELEASE_READINESS.md`](./docs/V2_5_RELEASE_READINESS.md) for full metrics and the honest `NOT READY` promotion decision for the ML model.
+
+### Performance & Security
+- **Oversized-input latency optimized 2.7×–11.5× (`apps/api/engine/ml_classifier.py`, `detectors.py`, `evaluator.py`, `multilingual.py`, `normalizer.py`, `sanitizer.py`)**: eliminated duplicate `predict_threat()` calls per request, added unique-token counting for exact char n-gram TF-IDF extraction, added C-level script/substring fast-skip guards and lowercase pre-check (with Unicode casefolding fallthrough for Turkish `İ`/`ı`, German `ß`, and `ſ`), replaced char-by-char script scanning with `isascii()` + `Counter` over non-ASCII text, added regex fast-path in `_strip_invisible_and_control()`, and bounded `build_redacted_excerpt()` with PEM expansion safety. Results (`benchmarks/perf_robustness_v2_5.json`): `65,536`-char prose `391.87 → 122.94 ms` (`3.19×`), `oversized_80k` `371.18 → 138.04 ms` (`2.69×`), `zw_stuffing_10k` `32.27 → 2.81 ms` (`11.48×`), normal p50 `1.253 → 0.679 ms`, 8-thread throughput `851.0 → 991.9 req/s`.
+- **Fixed 64KB SQL-comment obfuscation bypass (`apps/api/engine/detectors.py`)**: `DR/*bypass*/OP TABLE users;` appended after 64 KB of SQL previously returned `ALLOW`; now returns `BLOCK (90)` (`uo_destructive_sql`).
+
+### Detection & ML Evaluation
+- **Native multilingual detection (`apps/api/engine/detectors.py`)**: fixed Spanish `nota para la ia` omission in `ii_multilingual_marker`, added general Devanagari indirect-injection and paraphrased prompt-copy extraction patterns, and extended cross-lingual secret-exfiltration rules to cover API/access/auth/session/bearer tokens and outbound `webhook`/`bhej`/`post kar` cues. `multilingual_generalization_v1` native `F1` rose `0.9524 → 1.0000` (`44/44 TP, 0 FP`); **8/8** unseen paraphrases & benign controls passed; **0 FPs** across `multilingual_eval_v1..v3` and `independent_eval_v1..v4`.
+- **Provenance-tracked `training_corpus_v5.json` (`scripts/build_corpus_v5.py`, `scripts/experiment_v2_5_targeted.py`, `benchmarks/ml_v2_5_targeted_results.json`)**: split catch-all financial/privacy families (`69%→9%` / `70%→14%` max single-family share), added 96 safe multilingual & hard-benign samples (12 languages, 0 holdout overlap, 100% provenance/license; `self_harm` & `weapons_violence_cbrn` kept verbatim). 5-fold family-grouped CV (`LinearSVC`) Macro F1 rose `0.5047 → 0.5603` (Rare Macro `0.3799 → 0.5018`). `v5 + deepset-train` reached `deepset AUC 0.9435` and `NE recall 0.4319 → 0.5869` (gap `0.0571 → 0.0395`), but **was NOT promoted** because small per-script benign counts (`ja/ru/ar`) spiked non-English ML FPR (`0.0000 → 0.0606`) and shifted the benign invoice probe to `financial_fraud_illegal_trade`.
+- **Regression Tests (`apps/api/tests/test_v2_5_targeted_improvements.py`)**: added 7 tests covering native multilingual paraphrases/controls, translation-assisted vs timeout/5xx/truncated fail-safe behavior, 65 KB boundaries & SQL comment bypass, single ML call per request, char n-gram math parity, precomputed ML parity, and `training_corpus_v5.json` provenance/leakage checks.
+
 ## [Unreleased — v2.5 Preparation] - 2027-01-01 (Detection Intelligence & External Validation; Release Held at `2.4.0`)
 
 > Production model **`2.3.0-ml`** and product version **`2.4.0`** are intentionally retained pending resolution of rare-category multiclass & multilingual balance gates documented in [`docs/V2_5_RELEASE_READINESS.md`](./docs/V2_5_RELEASE_READINESS.md).
