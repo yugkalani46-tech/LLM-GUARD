@@ -1,5 +1,6 @@
 import hashlib
 import ipaddress
+import re
 import secrets
 import time
 import uuid
@@ -645,11 +646,21 @@ def _payload_too_large_response(max_bytes: int, rid: str) -> JSONResponse:
     )
 
 
+_TRACE_ID_SAFE_RE = re.compile(r"[^A-Za-z0-9._:-]")
+
+
+def _sanitize_trace_id(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    cleaned = _TRACE_ID_SAFE_RE.sub("", raw.strip())[:128]
+    return cleaned or None
+
+
 class SecurityAndRequestMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         # Always generate a server-controlled request_id for event persistence & analytics counting
         rid = str(uuid.uuid4())
-        client_trace_id = request.headers.get("X-Request-ID")
+        client_trace_id = _sanitize_trace_id(request.headers.get("X-Request-ID"))
         token = request_id_ctx.set(rid)
         settings = get_settings()
         start = time.perf_counter()

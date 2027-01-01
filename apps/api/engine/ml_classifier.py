@@ -9,6 +9,7 @@ exact scikit-learn-compatible inference using only the Python standard library.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+logger = logging.getLogger("llm_guard.ml")
 _WEIGHTS_PATH = Path(__file__).resolve().parent / "model_weights.json"
 _WORD_TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 _WHITESPACE_TOKEN_RE = re.compile(r"\S+")
@@ -168,7 +170,8 @@ def _load_model() -> Optional[_DualHeadTFIDFModel]:
     try:
         data = json.loads(_WEIGHTS_PATH.read_text(encoding="utf-8"))
         return _DualHeadTFIDFModel(data)
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to load ML model weights from %s: %s", _WEIGHTS_PATH.name, type(exc).__name__)
         return None
 
 

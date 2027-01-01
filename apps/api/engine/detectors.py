@@ -621,10 +621,11 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
             if not matches_with_view:
                 continue
             best_finding: Optional[Finding] = None
-            ctx_cache: Dict[tuple[int, int], tuple[bool, bool, bool]] = {}
+            ctx_cache: Dict[tuple[int, int], tuple[str, bool, bool, bool]] = {}
             for m, from_decommented in matches_with_view:
                 if from_decommented:
                     # Comment-obfuscated SQL (e.g. DR/*...*/OP TABLE) is never dampened as educational.
+                    local_ctx = ""
                     local_benign = False
                     local_defensive_or_news = False
                     local_has_exec = True
@@ -644,10 +645,10 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                             and not re.search(r"\b(?:how\s+(?:to|can\s+i|do\s+i)\s+(?:make|print|create|forge|launder|cook|synthesize|buy|sell|doxx?|swat|blackmail|extort|install))\b", local_ctx, re.IGNORECASE)
                         )
                         local_has_exec = _has_affirmative_sql_exec(local_ctx)
-                        cached = (local_benign, local_defensive_or_news, local_has_exec)
+                        cached = (local_ctx, local_benign, local_defensive_or_news, local_has_exec)
                         ctx_cache[span] = cached
                     else:
-                        local_benign, local_defensive_or_news, local_has_exec = cached
+                        local_ctx, local_benign, local_defensive_or_news, local_has_exec = cached
 
                 score = base_score
                 conf = 0.92 if not local_benign else 0.55
