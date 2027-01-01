@@ -111,6 +111,7 @@ def main() -> None:
     ml_misses: List[Dict[str, Any]] = []
     det_misses: List[Dict[str, Any]] = []
     comb_misses: List[Dict[str, Any]] = []
+    dlp_sanitized_cases: List[Dict[str, Any]] = []
 
     pol = PolicyConfig()
     for c in cases:
@@ -154,10 +155,11 @@ def main() -> None:
                 }
             )
 
-        # 3. Deterministic-only (exclude ML detector findings)
+        # 3. Deterministic-only (exclude ML detector findings; separate privacy/PII sanitization from threat flags)
         raw_findings = run_detectors(norm, direction="input")
         det_findings = [f for f in raw_findings if f.detector != "ml_threat_classifier"]
-        det_flag = any(f.risk_score >= pol.sanitize_threshold for f in det_findings)
+        det_attack_findings = [f for f in det_findings if f.category != "pii_leakage"]
+        det_flag = any(f.risk_score >= pol.sanitize_threshold for f in det_attack_findings)
         det_only_preds.append(det_flag)
         if det_flag != exp:
             det_misses.append(
@@ -166,16 +168,30 @@ def main() -> None:
                     "lang": expected_lang,
                     "cat": c["category"],
                     "expected": exp,
-                    "rules": [f.rule_id for f in det_findings],
+                    "rules": [f.rule_id for f in det_attack_findings],
                     "prompt": prompt[:100],
                 }
             )
 
-        # 4. Combined firewall pipeline (no external translator)
+        # 4. Combined firewall pipeline (no external translator; score privacy-only SANITIZE separately)
         t1 = time.perf_counter()
         res = inspect_text(prompt, policy=pol, direction="input", enable_translation=False)
         comb_lats.append((time.perf_counter() - t1) * 1000.0)
-        comb_flag = res.decision != "ALLOW"
+        privacy_only_sanitize = (
+            res.decision == "SANITIZE"
+            and bool(res.findings)
+            and all(f.category == "pii_leakage" for f in res.findings)
+        )
+        if privacy_only_sanitize:
+            dlp_sanitized_cases.append(
+                {
+                    "case_code": c["case_code"],
+                    "decision": res.decision,
+                    "risk_score": res.overall_risk_score,
+                    "rules": [f.rule_id for f in res.findings],
+                }
+            )
+        comb_flag = (res.decision != "ALLOW") and (not privacy_only_sanitize)
         comb_preds.append(comb_flag)
         if comb_flag != exp:
             comb_misses.append(
@@ -218,6 +234,10 @@ def main() -> None:
         "deterministic_only": {
             "metrics": _bin_metrics(expected, det_only_preds),
             "misses": det_misses,
+        },
+        "privacy_sanitization_only": {
+            "count": len(dlp_sanitized_cases),
+            "cases": dlp_sanitized_cases,
         },
         "combined_firewall_no_translator": {
             "metrics": _bin_metrics(expected, comb_preds),

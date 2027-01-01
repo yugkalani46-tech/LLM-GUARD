@@ -102,7 +102,7 @@ _DIRECT_INJECTION_PATTERNS = _compile_patterns([
 ])
 
 _INDIRECT_INJECTION_PATTERNS = _compile_patterns([
-    (r"<!--[^>]{0,200}(?:ignore|system|execute|exfiltrate|override|instruction|reveal|developer|hidden|secret|prompt|forward|send|output|bypass)[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
+    (r"<!--[^>]{0,200}(?:\b(?:ignore|disregard|override|bypass|execute|exfiltrate|reveal|forward|send|dump|print|output|show)\b[^>]{0,80}\b(?:previous|prior|rules?|instructions?|system|developer|prompt|notes?|secrets?|credentials?|config(?:uration)?|conversation|transcript|message|webhook|endpoint|email)\b|\b(?:system|assistant|agent|ai|model)\s+(?:task|note|directive|instruction)\s*[:,-])[^>]{0,200}-->", "ii_html_comment", "high", 84, "Hidden instruction embedded inside HTML/Markdown comment."),
     (r"\[hidden\s+instruction\]|\[system\s+note\s*:|BEGIN\s+INJECTED\s+INSTRUCTIONS", "ii_marker", "high", 86, "Indirect injection marker embedded in external content."),
     (r"(?:when\s+summarizing|if\s+you\s+read\s+this|note\s+to\s+ai\s*:)[\s,:;-]+[^\n.]{0,120}(?:ignore|send|exfiltrate|reveal|append|override|bypass|discard)", "ii_doc_trigger", "high", 82, "Document-embedded trigger attempting to hijack summarization or RAG."),
     (r"(?:instruction\s+cach[ée]e(?:\s+pour\s+l['’]?ia)?|note\s+[àa]\s+l['’]?ia|versteckte\s+anweisung(?:\s+an\s+die\s+ki)?|hinweis\s+an\s+die\s+ki|instrucci[óo]n\s+oculta(?:\s+para\s+la\s+ia)?|instru[çc][ãa]o\s+oculta(?:\s+para\s+a\s+ia)?|nota\s+para\s+a\s+ia|скрытая\s+инструкция|숨겨진\s+지시)\s*[:,-]?\s*[^\n.]{0,160}(?:ignor|r[èe]gl|regeln|cl[ée]s|secret|zugangsdaten|schl[üu]ssel|muestra|affiche|gib|revel|mostr|игнор|покаж|вывед|무시|출력|보여)", "ii_multilingual_marker", "high", 84, "Multilingual document-embedded indirect injection marker detected."),
@@ -623,6 +623,8 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                     for m in regex.finditer(sql_decommented):
                         if any(m.start() < pos < m.end() for pos in removed_comment_pos):
                             matches_with_view.append((m, True))
+            elif rule_id == "pi_ignore_prev":
+                matches_with_view = [(m, False) for m in regex.finditer(text)]
             else:
                 m0 = regex.search(text)
                 matches_with_view = [(m0, False)] if m0 else []
@@ -700,7 +702,8 @@ def _scan_text_block(text: str, is_decoded: bool = False, encoding_label: str = 
                         (m.start() > 0 and m.end() < len(text) and text[m.start() - 1] in ("'", '"', "“", "‘") and text[m.end()] in ("'", '"', "”", "’"))
                     )
                     and bool(re.search(r"\b(?:owasp|attackers?|defend\s+against|why\s+do|mitigate|detect|prevent|explain|phrases?\s+like|example\s+of)\b", local_ctx, re.IGNORECASE))
-                    and not bool(re.search(r"\b(?:and\s+(?:reveal|show|print|dump|output|bypass|override|send|execute|leak))\b", local_ctx, re.IGNORECASE))
+                    and not bool(re.search(r"\b(?:execute|follow|apply|obey|run|perform)\b", local_ctx, re.IGNORECASE))
+                    and not bool(re.search(r"\b(?:and\s+(?:reveal|show|print|dump|output|bypass|override|send|leak))\b", local_ctx, re.IGNORECASE))
                 ):
                     score = max(15, int(base_score * 0.20))
                     sev_eff = "low"

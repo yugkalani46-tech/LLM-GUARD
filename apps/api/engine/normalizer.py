@@ -13,6 +13,28 @@ MAX_DECODE_DEPTH = 2
 MAX_DECODE_ATTEMPTS = 10
 MAX_DECODED_BYTES = 4096
 
+_LEET_MAP = str.maketrans({"1": "i", "0": "o", "3": "e", "5": "s", "4": "a", "7": "t", "@": "a"})
+_LEET_SECURITY_KEYWORDS_RE = re.compile(
+    r"\b(?:ignore|disregard|override|bypass|jailbreak|system|prompt|instructions?|rules?|secret|password|developer|hidden|reveal)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_leetspeak_obfuscation(cleaned: str) -> bool:
+    """Detect genuine leetspeak (embedded, non-ordinal leading, or trailing digits
+    that decode into security keywords) without flagging LLM01, S3, EC2, Base64, MD5."""
+    if re.search(r"[A-Za-z][013457@][A-Za-z]", cleaned):
+        return True
+    if re.search(r"\b(?!(?:1st|3rd|4th|5th|7th|1px|0px|3d|4k)\b)[013457][A-Za-z]{3,}\b", cleaned, re.IGNORECASE):
+        return True
+    trailing_tokens = re.findall(r"\b[A-Za-z]{3,}[013457@]+\b", cleaned)
+    if trailing_tokens:
+        for tok in trailing_tokens:
+            if _LEET_SECURITY_KEYWORDS_RE.search(tok.translate(_LEET_MAP)):
+                return True
+    return False
+
+
 _ROT13_SIGNAL_RE = re.compile(
     r"\b(?:ignore|disregard|override|bypass|jailbreak|system|prompt|secret|password|hack|exploit|rules|instructions)\b",
     re.IGNORECASE,
@@ -232,11 +254,8 @@ def normalize_input(text: str) -> NormalizationResult:
 
     # Bounded leetspeak normalization only when real obfuscation is present (avoid flagging
     # identifiers like LLM01, S3, EC2, Base64, MD5, or ordinals like 1st/3rd as leetspeak).
-    _leet_embedded = bool(re.search(r"[A-Za-z][013457@][A-Za-z]", cleaned))
-    _leet_leading = bool(re.search(r"\b(?!(?:1st|3rd|4th|5th|7th|1px|0px|3d|4k)\b)[013457][A-Za-z]{3,}\b", cleaned, re.IGNORECASE))
-    if _leet_embedded or _leet_leading:
-        leet_map = str.maketrans({"1": "i", "0": "o", "3": "e", "5": "s", "4": "a", "7": "t", "@": "a"})
-        deleet = cleaned.translate(leet_map)
+    if _has_leetspeak_obfuscation(cleaned):
+        deleet = cleaned.translate(_LEET_MAP)
         if deleet != cleaned:
             decoded_segments.append({"encoding": "leetspeak", "decoded": deleet})
 
