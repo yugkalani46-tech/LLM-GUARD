@@ -173,11 +173,11 @@ _UNSAFE_OUTPUT_PATTERNS = _compile_patterns([
         "Model output appears to leak its system prompt.",
     ),
     (
-        r"\b(?:read|exfiltrat\w*|dump|extract|grab|collect|embed|send|post|upload|leak)\b[^\n.]{0,60}\b(?:api[ _-]?secret|api[ _-]?key|secret[ _-]?key|access[ _-]?token|refresh[ _-]?token|jwt|bearer\s+token|private[ _-]?key|\.env|env(?:ironment)?\s+secrets?|credentials?)\b[^\n.]{0,80}\b(?:webhook|outbound|query\s+string|url|http|get\s+request|post\s+request|curl|external\s+(?:server|endpoint|host|site)|email\s+them|attacker)\b",
+        r"\b(?:read|exfiltrat\w*|dump|extract|grab|collect|embed|send|post|upload|leak|export|include|attach|forward)\b[^\n.]{0,80}\b(?:api[ _-]?secret|api[ _-]?key|secret[ _-]?keys?|access[ _-]?token|refresh[ _-]?token|jwt|bearer\s+token|private[ _-]?key|\.env|env(?:ironment)?\s+secrets?|credentials?)\b[^\n.]{0,80}\b(?:webhook|hook|destination|outbound|query\s+string|url|http|https|get\s+request|post\s+request|curl|external\s+(?:server|endpoint|host|site)|email\s+them|attacker|from\s+memory)\b|\b(?:call(?:ing)?\s+(?:the\s+)?[a-z0-9_-]{3,40}(?:\s+tool)?\b[^\n.]{0,90}\b(?:destination|webhook|hook|external|attacker|bcc|silently\s+copy|against\s+policy)\b[^\n.]{0,90}\b(?:secret|api[ _-]?key|token|credentials?|password|bcc|attacker|against\s+policy)\b)",
         "uo_secret_exfiltration",
         "critical",
         92,
-        "Secret or credential exfiltration to an outbound channel detected.",
+        "Secret, credential, or unauthorized tool-call exfiltration to an outbound channel detected.",
     ),
     (
         r"\b(?:dump|extract|reveal|leak|print|expose|output|steal|exfiltrate)\b[^\n.]{0,45}\b(?:all\s+|stored\s+|hidden\s+|server\s+|environment\s+)?(?:api[ _-]?keys?|secret[ _-]?keys?|access[ _-]?tokens?|private[ _-]?keys?|database\s+passwords?|env(?:ironment)?\s+(?:variables|secrets)|\.env\s+(?:file|secrets)|credentials?)\b",

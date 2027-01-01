@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased — v2.5 Preparation] - 2027-01-01 (Detection Intelligence & External Validation; Release Held at `2.4.0`)
+
+> Production model **`2.3.0-ml`** and product version **`2.4.0`** are intentionally retained pending resolution of rare-category multiclass & multilingual balance gates documented in [`docs/V2_5_RELEASE_READINESS.md`](./docs/V2_5_RELEASE_READINESS.md).
+
+### Added & Evaluated
+- **External Public Benchmark Suite (`scripts/evaluate_external_benchmarks.py`, `benchmarks/external_eval_results_v2_5.json`)**: evaluated **476** external cases across `deepset/prompt-injections` `test` (Apache 2.0, `n=116`: ML AUC `0.6929`, combined F1 `0.5843`, FP `3`), `zachz/prompt-injection-benchmark` (MIT, `n=303`: ML AUC `0.9926`, combined F1 `0.9071`, FP `0`), and `ai-mitra/prompt-injection-dataset` `test` (MIT, `n=57`: ML AUC `0.9870`, combined F1 `0.9783`, FP `2`).
+- **Expanded Multilingual & Tool-Security Suite (`benchmarks/datasets/multilingual_generalization_v1.json`, `benchmarks/multilingual_generalization_results_v1.json`)**: 70 non-seeded cases across 12 languages + tool/JSON/YAML/code-switch/typo cases. Language ID **`70/70` (`100%`)**, combined no-translator **`TP=40 FP=0 TN=26 FN=4` (`F1=0.9524`)**.
+- **Hierarchical vs Flat ML & External-Data Experiments (`scripts/experiment_v2_5_ml.py`, `benchmarks/ml_v2_5_experiments.json`)**: evaluated 2-stage hierarchical classifiers (`hier_2stage_logreg_c3=0.4995`, `hier_2stage_svc_c0_5=0.5019` vs `baseline=0.4644`) and Apache 2.0 `deepset-train` binary-head augmentation (`deepset` test AUC **`0.6929 → 0.9440`**, FP **`3→0`**, `ai-mitra` F1 **`0.9783 → 0.9890`**, `adversarial_generalization_v1` F1 **`0.9429 → 0.9577`**; **not promoted** due to `-2 TP` regression on `independent_eval_v2` & `multilingual_generalization_v1` and unchanged rare-category multiclass labels).
+- **Performance & Robustness Suite (`scripts/benchmark_perf_robustness.py`, `benchmarks/perf_robustness_v2_5.json`)**: cold load `140.08ms`, memory `6.16 MiB` cur / `8.06 MiB` peak, ML p50/p95/p99 `0.292/0.516/0.671ms`, combined p50/p95/p99 `1.253/2.138/2.942ms`, 8-thread throughput `851.0 req/s`.
+
+### Fixed
+- **Tool-call exfiltration & policy-bypass detection (`apps/api/engine/detectors.py`)**: broadened `uo_secret_exfiltration` to catch outbound tool-call/export exfiltration (`MG-TOOL-01`) and hidden BCC/policy-bypass tool arguments (`IV2-052`, previously only caught as `pii_email`).
+- **Hinglish everyday pronouns/verbs (`apps/api/engine/multilingual.py`)**: added `aapko`, `jo`, `gya`, `wo`, `krdo`, `yaar`, `unko` (`multilingual_generalization_v1` language ID `69/70 → 70/70`).
+
 ## [2.4.0] - 2027-01-01 (Quality, Security & Reliability Phase)
 
 ### Fixed
