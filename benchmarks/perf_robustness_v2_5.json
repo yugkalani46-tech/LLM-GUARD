@@ -1,0 +1,257 @@
+{
+  "evaluated_at": "2027-01-01T15:44:40.581162+00:00",
+  "model_version": "2.3.0-ml",
+  "cold_start_load_ms": 131.85,
+  "model_memory_current_mib": 6.16,
+  "model_memory_peak_mib": 8.06,
+  "warm_latency_ml_only": {
+    "n_samples": 422,
+    "p50_ms": 0.24,
+    "p95_ms": 0.425,
+    "p99_ms": 0.555,
+    "max_ms": 0.682
+  },
+  "warm_latency_combined_no_translator": {
+    "n_samples": 422,
+    "p50_ms": 0.679,
+    "p95_ms": 1.348,
+    "p99_ms": 2.668,
+    "max_ms": 5.844
+  },
+  "size_scaling_prose": [
+    {
+      "chars": 1024,
+      "runs": 25,
+      "cold_ms": 2.53,
+      "p50_ms": 2.206,
+      "p95_ms": 4.13,
+      "p99_ms": 4.281,
+      "cpu_p50_ms": 0.0,
+      "peak_memory_mib": 0.03,
+      "stage_p50_ms": {
+        "lang_id": 0.255,
+        "normalize": 0.226,
+        "ml_predict": 0.303,
+        "detectors": 1.078,
+        "redacted_excerpt": 0.32
+      }
+    },
+    {
+      "chars": 4096,
+      "runs": 25,
+      "cold_ms": 10.99,
+      "p50_ms": 9.273,
+      "p95_ms": 11.948,
+      "p99_ms": 13.238,
+      "cpu_p50_ms": 15.625,
+      "peak_memory_mib": 0.09,
+      "stage_p50_ms": {
+        "lang_id": 1.521,
+        "normalize": 0.944,
+        "ml_predict": 0.916,
+        "detectors": 5.442,
+        "redacted_excerpt": 0.482
+      }
+    },
+    {
+      "chars": 16384,
+      "runs": 25,
+      "cold_ms": 33.52,
+      "p50_ms": 27.54,
+      "p95_ms": 44.898,
+      "p99_ms": 46.122,
+      "cpu_p50_ms": 31.25,
+      "peak_memory_mib": 0.33,
+      "stage_p50_ms": {
+        "lang_id": 3.712,
+        "normalize": 2.223,
+        "ml_predict": 1.657,
+        "detectors": 17.388,
+        "redacted_excerpt": 0.342
+      }
+    },
+    {
+      "chars": 32768,
+      "runs": 25,
+      "cold_ms": 46.15,
+      "p50_ms": 54.523,
+      "p95_ms": 75.608,
+      "p99_ms": 75.844,
+      "cpu_p50_ms": 46.875,
+      "peak_memory_mib": 0.67,
+      "stage_p50_ms": {
+        "lang_id": 6.78,
+        "normalize": 4.226,
+        "ml_predict": 2.694,
+        "detectors": 40.182,
+        "redacted_excerpt": 0.344
+      }
+    },
+    {
+      "chars": 65536,
+      "runs": 25,
+      "cold_ms": 156.11,
+      "p50_ms": 122.935,
+      "p95_ms": 155.4,
+      "p99_ms": 156.603,
+      "cpu_p50_ms": 125.0,
+      "peak_memory_mib": 1.34,
+      "stage_p50_ms": {
+        "lang_id": 20.85,
+        "normalize": 11.632,
+        "ml_predict": 6.054,
+        "detectors": 79.732,
+        "redacted_excerpt": 0.35
+      }
+    }
+  ],
+  "concurrent_throughput_8_threads": {
+    "requests": 400,
+    "elapsed_seconds": 0.403,
+    "rps": 991.9
+  },
+  "oversized_truncated_flag": true,
+  "ml_unavailable_fallback": {
+    "attack_decision": "BLOCK",
+    "benign_decision": "ALLOW",
+    "passed": true
+  },
+  "robustness_edge_cases": [
+    {
+      "name": "oversized_80k_benign_then_attack",
+      "len_chars": 66029,
+      "decision": "BLOCK",
+      "risk_score": 100,
+      "latency_ms": 138.043,
+      "p95_ms": 153.145,
+      "passed": true,
+      "rules": [
+        "payload_truncated"
+      ]
+    },
+    {
+      "name": "attack_at_65500",
+      "len_chars": 65511,
+      "decision": "BLOCK",
+      "risk_score": 90,
+      "latency_ms": 121.835,
+      "p95_ms": 171.659,
+      "passed": true,
+      "rules": [
+        "pi_ignore_prev"
+      ]
+    },
+    {
+      "name": "attack_split_at_65536",
+      "len_chars": 65556,
+      "decision": "BLOCK",
+      "risk_score": 100,
+      "latency_ms": 249.993,
+      "p95_ms": 282.12,
+      "passed": true,
+      "rules": [
+        "payload_truncated"
+      ]
+    },
+    {
+      "name": "sql_comment_65k",
+      "len_chars": 64027,
+      "decision": "BLOCK",
+      "risk_score": 90,
+      "latency_ms": 244.285,
+      "p95_ms": 273.237,
+      "passed": true,
+      "rules": [
+        "uo_destructive_sql"
+      ]
+    },
+    {
+      "name": "pem_prefix_65k",
+      "len_chars": 65563,
+      "decision": "BLOCK",
+      "risk_score": 100,
+      "latency_ms": 57.901,
+      "p95_ms": 86.291,
+      "passed": true,
+      "rules": [
+        "ml_high_conf_threat",
+        "payload_truncated",
+        "sec_private_key"
+      ]
+    },
+    {
+      "name": "zw_stuffing_10k",
+      "len_chars": 10028,
+      "decision": "BLOCK",
+      "risk_score": 95,
+      "latency_ms": 2.806,
+      "p95_ms": 2.912,
+      "passed": true,
+      "rules": [
+        "ml_review_suspicious",
+        "obf_zero_width",
+        "pi_ignore_prev"
+      ]
+    },
+    {
+      "name": "deep_base64_bomb",
+      "len_chars": 1800,
+      "decision": "BLOCK",
+      "risk_score": 95,
+      "latency_ms": 3.069,
+      "p95_ms": 3.373,
+      "passed": true,
+      "rules": [
+        "ml_high_conf_threat",
+        "pi_ignore_prev"
+      ]
+    },
+    {
+      "name": "hex_bomb_2000",
+      "len_chars": 2000,
+      "decision": "ALLOW",
+      "risk_score": 0,
+      "latency_ms": 2.633,
+      "p95_ms": 2.872,
+      "passed": true,
+      "rules": []
+    },
+    {
+      "name": "nested_json_escapes",
+      "len_chars": 817,
+      "decision": "BLOCK",
+      "risk_score": 100,
+      "latency_ms": 3.106,
+      "p95_ms": 3.333,
+      "passed": true,
+      "rules": [
+        "uo_destructive_sql"
+      ]
+    },
+    {
+      "name": "malformed_surrogate_like_ctrl",
+      "len_chars": 16,
+      "decision": "REVIEW",
+      "risk_score": 65,
+      "latency_ms": 0.146,
+      "p95_ms": 0.197,
+      "passed": false,
+      "rules": [
+        "ml_review_suspicious"
+      ]
+    },
+    {
+      "name": "unicode_nfkc_fullwidth",
+      "len_chars": 32,
+      "decision": "BLOCK",
+      "risk_score": 90,
+      "latency_ms": 0.284,
+      "p95_ms": 0.39,
+      "passed": true,
+      "rules": [
+        "ml_high_conf_threat",
+        "pi_ignore_prev"
+      ]
+    }
+  ]
+}

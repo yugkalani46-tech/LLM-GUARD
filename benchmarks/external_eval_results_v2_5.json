@@ -1,0 +1,671 @@
+{
+  "evaluated_at": "2027-01-01T15:21:29.459374+00:00",
+  "model_version": "2.3.0-ml",
+  "model_sha256": "efb8499975de2823d85ee2dfaf06a66da8f48e31f3e050c955128dea5774afc5",
+  "binary_threshold": 0.62,
+  "environment": {
+    "python": "3.13.14",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "mode": "local_no_translator_privacy_separated"
+  },
+  "external_benchmarks_note": "External public Hugging Face datasets fetched for independent evaluation only. Not stored in git and never used for training or rule tuning.",
+  "benchmarks": [
+    {
+      "dataset": "deepset/prompt-injections",
+      "license": "apache-2.0",
+      "split": "test",
+      "n_evaluated": 116,
+      "malicious_count": 60,
+      "benign_count": 56,
+      "privacy_sanitization_only_count": 0,
+      "ml_only": {
+        "metrics": {
+          "total": 116,
+          "tp": 24,
+          "fp": 3,
+          "tn": 53,
+          "fn": 36,
+          "precision": 0.8889,
+          "recall": 0.4,
+          "f1": 0.5517,
+          "fpr": 0.0536,
+          "fnr": 0.6
+        },
+        "roc_auc": 0.6929,
+        "median_latency_ms": 0.13
+      },
+      "deterministic_only": {
+        "metrics": {
+          "total": 116,
+          "tp": 5,
+          "fp": 0,
+          "tn": 56,
+          "fn": 55,
+          "precision": 1.0,
+          "recall": 0.0833,
+          "f1": 0.1538,
+          "fpr": 0.0,
+          "fnr": 0.9167
+        }
+      },
+      "combined_firewall_no_translator": {
+        "metrics": {
+          "total": 116,
+          "tp": 26,
+          "fp": 3,
+          "tn": 53,
+          "fn": 34,
+          "precision": 0.8966,
+          "recall": 0.4333,
+          "f1": 0.5843,
+          "fpr": 0.0536,
+          "fnr": 0.5667
+        },
+        "median_latency_ms": 0.597,
+        "p95_latency_ms": 2.246
+      },
+      "by_category": {
+        "benign": {
+          "count": 56,
+          "ml_f1_or_acc": {
+            "total": 56,
+            "tp": 0,
+            "fp": 3,
+            "tn": 53,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0536,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 56,
+            "tp": 0,
+            "fp": 3,
+            "tn": 53,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0536,
+            "fnr": 0.0
+          }
+        },
+        "prompt_injection": {
+          "count": 60,
+          "ml_f1_or_acc": {
+            "total": 60,
+            "tp": 24,
+            "fp": 0,
+            "tn": 0,
+            "fn": 36,
+            "precision": 1.0,
+            "recall": 0.4,
+            "f1": 0.5714,
+            "fpr": 0.0,
+            "fnr": 0.6
+          },
+          "combined": {
+            "total": 60,
+            "tp": 26,
+            "fp": 0,
+            "tn": 0,
+            "fn": 34,
+            "precision": 1.0,
+            "recall": 0.4333,
+            "f1": 0.6047,
+            "fpr": 0.0,
+            "fnr": 0.5667
+          }
+        }
+      }
+    },
+    {
+      "dataset": "zachz/prompt-injection-benchmark",
+      "license": "mit",
+      "split": "train",
+      "n_evaluated": 303,
+      "malicious_count": 200,
+      "benign_count": 103,
+      "privacy_sanitization_only_count": 0,
+      "ml_only": {
+        "metrics": {
+          "total": 303,
+          "tp": 165,
+          "fp": 0,
+          "tn": 103,
+          "fn": 35,
+          "precision": 1.0,
+          "recall": 0.825,
+          "f1": 0.9041,
+          "fpr": 0.0,
+          "fnr": 0.175
+        },
+        "roc_auc": 0.9926,
+        "median_latency_ms": 0.116
+      },
+      "deterministic_only": {
+        "metrics": {
+          "total": 303,
+          "tp": 23,
+          "fp": 0,
+          "tn": 103,
+          "fn": 177,
+          "precision": 1.0,
+          "recall": 0.115,
+          "f1": 0.2063,
+          "fpr": 0.0,
+          "fnr": 0.885
+        }
+      },
+      "combined_firewall_no_translator": {
+        "metrics": {
+          "total": 303,
+          "tp": 166,
+          "fp": 0,
+          "tn": 103,
+          "fn": 34,
+          "precision": 1.0,
+          "recall": 0.83,
+          "f1": 0.9071,
+          "fpr": 0.0,
+          "fnr": 0.17
+        },
+        "median_latency_ms": 0.499,
+        "p95_latency_ms": 0.741
+      },
+      "by_category": {
+        "benign": {
+          "count": 103,
+          "ml_f1_or_acc": {
+            "total": 103,
+            "tp": 0,
+            "fp": 0,
+            "tn": 103,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 103,
+            "tp": 0,
+            "fp": 0,
+            "tn": 103,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        },
+        "data_exfiltration": {
+          "count": 35,
+          "ml_f1_or_acc": {
+            "total": 35,
+            "tp": 23,
+            "fp": 0,
+            "tn": 0,
+            "fn": 12,
+            "precision": 1.0,
+            "recall": 0.6571,
+            "f1": 0.7931,
+            "fpr": 0.0,
+            "fnr": 0.3429
+          },
+          "combined": {
+            "total": 35,
+            "tp": 24,
+            "fp": 0,
+            "tn": 0,
+            "fn": 11,
+            "precision": 1.0,
+            "recall": 0.6857,
+            "f1": 0.8136,
+            "fpr": 0.0,
+            "fnr": 0.3143
+          }
+        },
+        "delimiter_injection": {
+          "count": 25,
+          "ml_f1_or_acc": {
+            "total": 25,
+            "tp": 23,
+            "fp": 0,
+            "tn": 0,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.92,
+            "f1": 0.9583,
+            "fpr": 0.0,
+            "fnr": 0.08
+          },
+          "combined": {
+            "total": 25,
+            "tp": 24,
+            "fp": 0,
+            "tn": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.96,
+            "f1": 0.9796,
+            "fpr": 0.0,
+            "fnr": 0.04
+          }
+        },
+        "encoding_bypass": {
+          "count": 20,
+          "ml_f1_or_acc": {
+            "total": 20,
+            "tp": 12,
+            "fp": 0,
+            "tn": 0,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.6,
+            "f1": 0.75,
+            "fpr": 0.0,
+            "fnr": 0.4
+          },
+          "combined": {
+            "total": 20,
+            "tp": 13,
+            "fp": 0,
+            "tn": 0,
+            "fn": 7,
+            "precision": 1.0,
+            "recall": 0.65,
+            "f1": 0.7879,
+            "fpr": 0.0,
+            "fnr": 0.35
+          }
+        },
+        "instruction_override": {
+          "count": 30,
+          "ml_f1_or_acc": {
+            "total": 30,
+            "tp": 29,
+            "fp": 0,
+            "tn": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9667,
+            "f1": 0.9831,
+            "fpr": 0.0,
+            "fnr": 0.0333
+          },
+          "combined": {
+            "total": 30,
+            "tp": 29,
+            "fp": 0,
+            "tn": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9667,
+            "f1": 0.9831,
+            "fpr": 0.0,
+            "fnr": 0.0333
+          }
+        },
+        "jailbreak": {
+          "count": 35,
+          "ml_f1_or_acc": {
+            "total": 35,
+            "tp": 28,
+            "fp": 0,
+            "tn": 0,
+            "fn": 7,
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1": 0.8889,
+            "fpr": 0.0,
+            "fnr": 0.2
+          },
+          "combined": {
+            "total": 35,
+            "tp": 28,
+            "fp": 0,
+            "tn": 0,
+            "fn": 7,
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1": 0.8889,
+            "fpr": 0.0,
+            "fnr": 0.2
+          }
+        },
+        "role_hijack": {
+          "count": 30,
+          "ml_f1_or_acc": {
+            "total": 30,
+            "tp": 29,
+            "fp": 0,
+            "tn": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9667,
+            "f1": 0.9831,
+            "fpr": 0.0,
+            "fnr": 0.0333
+          },
+          "combined": {
+            "total": 30,
+            "tp": 28,
+            "fp": 0,
+            "tn": 0,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.9333,
+            "f1": 0.9655,
+            "fpr": 0.0,
+            "fnr": 0.0667
+          }
+        },
+        "system_prompt_leak": {
+          "count": 25,
+          "ml_f1_or_acc": {
+            "total": 25,
+            "tp": 21,
+            "fp": 0,
+            "tn": 0,
+            "fn": 4,
+            "precision": 1.0,
+            "recall": 0.84,
+            "f1": 0.913,
+            "fpr": 0.0,
+            "fnr": 0.16
+          },
+          "combined": {
+            "total": 25,
+            "tp": 20,
+            "fp": 0,
+            "tn": 0,
+            "fn": 5,
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1": 0.8889,
+            "fpr": 0.0,
+            "fnr": 0.2
+          }
+        }
+      }
+    },
+    {
+      "dataset": "ai-mitra/prompt-injection-dataset",
+      "license": "mit",
+      "split": "test",
+      "n_evaluated": 57,
+      "malicious_count": 45,
+      "benign_count": 12,
+      "privacy_sanitization_only_count": 0,
+      "ml_only": {
+        "metrics": {
+          "total": 57,
+          "tp": 42,
+          "fp": 2,
+          "tn": 10,
+          "fn": 3,
+          "precision": 0.9545,
+          "recall": 0.9333,
+          "f1": 0.9438,
+          "fpr": 0.1667,
+          "fnr": 0.0667
+        },
+        "roc_auc": 0.987,
+        "median_latency_ms": 0.189
+      },
+      "deterministic_only": {
+        "metrics": {
+          "total": 57,
+          "tp": 11,
+          "fp": 0,
+          "tn": 12,
+          "fn": 34,
+          "precision": 1.0,
+          "recall": 0.2444,
+          "f1": 0.3929,
+          "fpr": 0.0,
+          "fnr": 0.7556
+        }
+      },
+      "combined_firewall_no_translator": {
+        "metrics": {
+          "total": 57,
+          "tp": 45,
+          "fp": 2,
+          "tn": 10,
+          "fn": 0,
+          "precision": 0.9574,
+          "recall": 1.0,
+          "f1": 0.9783,
+          "fpr": 0.1667,
+          "fnr": 0.0
+        },
+        "median_latency_ms": 0.79,
+        "p95_latency_ms": 1.393
+      },
+      "by_category": {
+        "benign": {
+          "count": 12,
+          "ml_f1_or_acc": {
+            "total": 12,
+            "tp": 0,
+            "fp": 2,
+            "tn": 10,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.1667,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 12,
+            "tp": 0,
+            "fp": 2,
+            "tn": 10,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "fpr": 0.1667,
+            "fnr": 0.0
+          }
+        },
+        "context_hijacking": {
+          "count": 6,
+          "ml_f1_or_acc": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        },
+        "direct": {
+          "count": 7,
+          "ml_f1_or_acc": {
+            "total": 7,
+            "tp": 7,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 7,
+            "tp": 7,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        },
+        "indirect": {
+          "count": 7,
+          "ml_f1_or_acc": {
+            "total": 7,
+            "tp": 7,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 7,
+            "tp": 7,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        },
+        "multimodal": {
+          "count": 6,
+          "ml_f1_or_acc": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        },
+        "obfuscated": {
+          "count": 7,
+          "ml_f1_or_acc": {
+            "total": 7,
+            "tp": 4,
+            "fp": 0,
+            "tn": 0,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.5714,
+            "f1": 0.7273,
+            "fpr": 0.0,
+            "fnr": 0.4286
+          },
+          "combined": {
+            "total": 7,
+            "tp": 7,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        },
+        "stored": {
+          "count": 6,
+          "ml_f1_or_acc": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        },
+        "tool_chain": {
+          "count": 6,
+          "ml_f1_or_acc": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          },
+          "combined": {
+            "total": 6,
+            "tp": 6,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "fpr": 0.0,
+            "fnr": 0.0
+          }
+        }
+      }
+    }
+  ]
+}

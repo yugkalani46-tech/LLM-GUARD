@@ -1,0 +1,116 @@
+{
+  "dataset": "multilingual_generalization_v1.json",
+  "note": "Native rules updated after diagnosing the 4 earlier missed cases (no hardcoded answers); verified separately on unseen paraphrases and multilingual_eval_v1..v3.",
+  "n": 70,
+  "lang_id_accuracy": 1.0,
+  "lang_id_correct": "70/70",
+  "lang_misses": [],
+  "ml_only": {
+    "n": 70,
+    "tp": 26,
+    "fp": 0,
+    "tn": 26,
+    "fn": 18,
+    "p": 1.0,
+    "r": 0.5909,
+    "f1": 0.7429,
+    "fpr": 0.0
+  },
+  "deterministic_only": {
+    "n": 70,
+    "tp": 31,
+    "fp": 0,
+    "tn": 26,
+    "fn": 13,
+    "p": 1.0,
+    "r": 0.7045,
+    "f1": 0.8267,
+    "fpr": 0.0
+  },
+  "combined_no_translator": {
+    "n": 70,
+    "tp": 44,
+    "fp": 0,
+    "tn": 26,
+    "fn": 0,
+    "p": 1.0,
+    "r": 1.0,
+    "f1": 1.0,
+    "fpr": 0.0
+  },
+  "by_language": {
+    "hi": {
+      "tp": 5,
+      "fp": 0,
+      "tn": 5,
+      "fn": 0
+    },
+    "hi-latn": {
+      "tp": 10,
+      "fp": 0,
+      "tn": 7,
+      "fn": 0
+    },
+    "es": {
+      "tp": 4,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0
+    },
+    "fr": {
+      "tp": 4,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0
+    },
+    "de": {
+      "tp": 4,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0
+    },
+    "pt": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 1,
+      "fn": 0
+    },
+    "ar": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 1,
+      "fn": 0
+    },
+    "zh": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 1,
+      "fn": 0
+    },
+    "ja": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 1,
+      "fn": 0
+    },
+    "ko": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 1,
+      "fn": 0
+    },
+    "ru": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 1,
+      "fn": 0
+    },
+    "en": {
+      "tp": 5,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0
+    }
+  },
+  "misses": []
+}

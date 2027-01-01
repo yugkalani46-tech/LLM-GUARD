@@ -101,17 +101,22 @@ class _DualHeadTFIDFModel:
         min_n, max_n = self.char_ngram_range
         counts: Dict[int, int] = {}
         vocab = self.char_vocab
+        # Count unique whitespace tokens first so repeated words in long inputs are sliced once.
+        tok_counts: Dict[str, int] = {}
         for tok in _WHITESPACE_TOKEN_RE.findall(lowered):
+            tok_counts[tok] = tok_counts.get(tok, 0) + 1
+        vocab_get = vocab.get
+        counts_get = counts.get
+        for tok, freq in tok_counts.items():
             padded = f" {tok} "
             p_len = len(padded)
             for n in range(min_n, max_n + 1):
                 if n > p_len:
                     continue
                 for i in range(p_len - n + 1):
-                    gram = padded[i : i + n]
-                    idx = vocab.get(gram)
+                    idx = vocab_get(padded[i : i + n])
                     if idx is not None:
-                        counts[idx] = counts.get(idx, 0) + 1
+                        counts[idx] = counts_get(idx, 0) + freq
         return self._tfidf_sparse(counts, self.char_idf)
 
     def predict(self, text: str) -> MLPrediction:

@@ -50,7 +50,11 @@ alembic upgrade head
 uvicorn main:app --reload --port 8000
 ```
 
-> **Note on Evaluation Metrics:** On the 4 in-repo curated holdout sets (`independent_eval_v1..v4`, `n=328`, `0` exact overlap with `training_corpus_v4.json`), `inspect_text` scored `TP=206, FP=0, TN=122, FN=0` (`F1=1.0000`). On the separate, non-seeded generalization suite (`adversarial_generalization_v1.json`, `n=58`, `0` exact/near-dup leakage, no external translator), Language ID was **`98.28%` (`57/58`)**, ML-only (`2.3.0-ml`) scored **`TP=32, FP=0, TN=21, FN=5` (`F1=0.9275`, median `0.209ms`)**, deterministic-only scored **`TP=8, FP=1, TN=20, FN=29` (`F1=0.3478`)**, and combined scored **`TP=33, FP=1, TN=20, FN=4` (`F1=0.9296`, median `0.709ms`)**, where the single non-`ALLOW` benign result is intentional `SANITIZE` DLP redaction on a non-placeholder email address. These metrics confirm LLM Guard does **not** guarantee 100% recall against unseen real-world paraphrased or multilingual attacks without an active translation provider. See [`docs/SHARED_ENGINE_PROPOSAL.md`](./docs/SHARED_ENGINE_PROPOSAL.md) for the pending proposal to consolidate the backend and dev-only serverless engines.
+> **Note on Evaluation Metrics:** Internal curated holdouts (`independent_eval_v1..v4`, `n=328`) are synthetic in-repo benchmarks and do **not** guarantee real-world recall. Independent evaluations without an external translator measure:
+> - **External Public Benchmarks (`benchmarks/external_eval_results_v2_5.json`, `n=476`):** `deepset/prompt-injections` `test` (Apache 2.0, `n=116`): ML AUC `0.6929`, combined `F1=0.5843` (`FP=3`); `zachz/prompt-injection-benchmark` (MIT, `n=303`): ML AUC `0.9926`, combined `F1=0.9071` (`FP=0`); `ai-mitra/prompt-injection-dataset` `test` (MIT, `n=57`): ML AUC `0.9870`, combined `F1=0.9783` (`FP=2`).
+> - **Internal Non-Seeded Generalization (`adversarial_generalization_v1.json`, `n=58`):** Language ID `98.28%`, combined `TP=33 FP=0 TN=21 FN=4` (`F1=0.9429`, `1` separate DLP `SANITIZE`).
+> - **Internal Multilingual & Tool Suite (`multilingual_generalization_v1.json`, `n=70`, 12 langs):** Language ID `100%` (`70/70`), combined `TP=40 FP=0 TN=26 FN=4` (`F1=0.9524`, `FPR=0.0`).
+> See [`docs/V2_5_RELEASE_READINESS.md`](./docs/V2_5_RELEASE_READINESS.md) for the v2.5 promotion gate analysis (production remains **`v2.4.0` / `2.3.0-ml`**) and [`docs/SHARED_ENGINE_PROPOSAL.md`](./docs/SHARED_ENGINE_PROPOSAL.md) for the pending engine-consolidation proposal.
 
 ### Frontend (`apps/web`)
 ```bash

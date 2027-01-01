@@ -316,8 +316,8 @@ def inspect_text(
     try:
         lang = detect_language(text)
         norm = normalize_input(text)
-        findings = run_detectors(norm, direction=direction)
         ml_pred = predict_threat(norm.normalized_text)
+        findings = run_detectors(norm, direction=direction, precomputed_ml_pred=ml_pred)
 
         translation_status = "not_needed"
         translation_provider_name: Optional[str] = None
