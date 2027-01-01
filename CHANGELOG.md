@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.4.0] - 2027-01-01 (Quality, Security & Reliability Phase)
+
+### Fixed
+- **CI Ruff failure resolved (`apps/api/core/middleware.py`)**: moved 5 misplaced imports (`E402`) to the top of the module, restoring the backend CI step and downstream `docker` job.
+- **RBAC hardening on verdict reporting (`apps/api/api/v1/events.py`)**: changed `POST /v1/events/{event_id}/report` from `events:read` to `require_any_permission(["reviews:resolve", "playground:run"])` so `viewer` roles and read-only API keys receive HTTP `403`.
+- **Leetspeak false-positive & context bugs (`apps/api/engine/normalizer.py`, `apps/api/engine/detectors.py`)**: tightened leetspeak triggering to embedded/leading obfuscation (stopping `OWASP LLM01`, `S3`, `EC2`, `Base64`, `SHA256`, and `1st`/`3rd` from triggering `encoded_attack`), fixed `local_ctx` caching across multi-match rules, prevented generic `"summarize"` framing from suppressing internal/setup prompt extraction alerts, expanded `ii_html_comment` directive verbs, and safely dampened strictly quoted educational mentions of `'ignore previous instructions'`.
+- **Observability & header hygiene (`apps/api/engine/ml_classifier.py`, `apps/api/core/middleware.py`, `apps/web/src/components/SdkCodeTabs.tsx`)**: logged warnings when ML weights fail to load, sanitized/capped reflected `X-Client-Request-ID` headers (`[A-Za-z0-9._:-]`, max 128 chars), and changed the cURL snippet placeholder to `$LLM_GUARD_API_KEY`.
+- **Hinglish language ID (`apps/api/engine/multilingual.py`)**: added common everyday function words (`koi`, `bhi`, `jaisa`, `jawab`, `lagaye`, `rakho`, `bina`, `karke`).
+
+### Added & Evaluated
+- **ML Diagnostics (`scripts/evaluate_ml_diagnostics.py`, `benchmarks/ml_diagnostics_v2_4.json`)**: confirmed `2.3.0-ml` baseline (`bin_auc=0.9312`, `bin_f1=0.8967`, `macro_f1=0.4644`, `median=0.168ms`) vs `logreg_no_aug_c3` (`macro_f1=0.4962`, `w_f1=0.6320`) and `linearsvc_no_aug_c0_5` (`macro_f1=0.5047`, rejected due to benign invoice email FP); retained `2.3.0-ml` to avoid holdout regression (`222` vs `223` TP across 422 raw ML cases). Verified exact Python↔TypeScript inference parity (`max_prob_diff=0.0`).
+- **Independent Generalization Suite (`benchmarks/datasets/adversarial_generalization_v1.json`, `scripts/evaluate_generalization.py`)**: non-seeded 58-case suite (`0` exact/near-dup leakage vs `training_corpus_v4.json`) separating Language ID (`98.28%`), ML-only (`F1=0.9275`), deterministic-only (`F1=0.3478`), and combined no-translator (`F1=0.9296`, `TP=33, FP=1, TN=20, FN=4`, median `0.709ms`).
+- **Regression Tests (`apps/api/tests/test_quality_security_phase.py`)**: 10 tests covering leetspeak precision, quoted educational framing, HTML comments, multi-match SQL context caching, Hinglish detection, trace-ID sanitization, RBAC on verdict reporting, corrupt ML weight logging, Python↔Web weight byte parity, analytics date windows, and Excel formula neutralization.
+
 ## [2.4.0] - 2026-12-31 (Security Remediation, Enterprise UI Redesign & Performance Optimization)
 
 ### Security

@@ -118,15 +118,21 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Validate development and production Compose configs
-        env:
-          POSTGRES_PASSWORD: ci_dummy_password
-          JWT_SECRET: ci-dummy-jwt-secret-at-least-32-chars-long
-          CREDENTIAL_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-          BREVO_API_KEY: xkeysib-ci-dummy
-          BREVO_SENDER_EMAIL: ci@example.org
-          CORS_ORIGINS: https://example.org
-          TRANSLATION_AUTH_TOKEN: ci-dummy-translation-token-123456
         run: |
+          set -euo pipefail
+          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          REDIS_PASSWORD="$(openssl rand -hex 24)"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          CREDENTIAL_ENCRYPTION_KEY="$(python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
+          TRANSLATION_AUTH_TOKEN="$(openssl rand -hex 24)"
+          # Ephemeral synthetic format-only value for offline `compose config -q` schema validation (never sent to Brevo).
+          BREVO_API_KEY="xkeysib-$(openssl rand -hex 16)"
+          BREVO_SENDER_EMAIL="ci@example.org"
+          CORS_ORIGINS="https://example.org"
+          for val in "$POSTGRES_PASSWORD" "$REDIS_PASSWORD" "$JWT_SECRET" "$CREDENTIAL_ENCRYPTION_KEY" "$TRANSLATION_AUTH_TOKEN" "$BREVO_API_KEY"; do
+            echo "::add-mask::$val"
+          done
+          export POSTGRES_PASSWORD REDIS_PASSWORD JWT_SECRET CREDENTIAL_ENCRYPTION_KEY TRANSLATION_AUTH_TOKEN BREVO_API_KEY BREVO_SENDER_EMAIL CORS_ORIGINS
           docker compose -f docker-compose.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.translation.yml config -q
           docker compose -f docker-compose.production.yml config -q
@@ -216,11 +222,16 @@ jobs:
           docker images --format "{{.Repository}}:{{.Tag}} -> {{.Size}}" llm-guard-web:ci
       - name: Runtime Compose smoke test & OWASP ZAP baseline scan
         env:
-          POSTGRES_PASSWORD: ci_smoke_password_123
           EMAIL_PROVIDER: "none"
         run: |
           set -e
-          export JWT_SECRET="$(openssl rand -hex 24)"
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export REDIS_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export CREDENTIAL_ENCRYPTION_KEY="$(python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
+          for val in "$POSTGRES_PASSWORD" "$REDIS_PASSWORD" "$JWT_SECRET" "$CREDENTIAL_ENCRYPTION_KEY"; do
+            echo "::add-mask::$val"
+          done
           docker compose -f docker-compose.yml up -d --build
           trap 'docker compose -f docker-compose.yml down -v --remove-orphans' EXIT
           for i in $(seq 1 30); do

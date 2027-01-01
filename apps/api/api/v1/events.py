@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from core.database import get_db
 from core.errors import AppError
 from core.logging import request_id_ctx
-from core.security import AuthContext, require_permission
+from core.security import AuthContext, require_any_permission, require_permission
 from models.entities import BenchmarkCase, ReviewItem, SecurityEvent
 from schemas.api import ResolveReviewRequest
 from services.policy_service import record_audit
@@ -209,7 +209,7 @@ class ReportVerdictRequest(BaseModel):
 def report_wrong_verdict(
     event_id: str,
     body: ReportVerdictRequest,
-    auth: AuthContext = Depends(require_permission("events:read")),
+    auth: AuthContext = Depends(require_any_permission(["reviews:resolve", "playground:run"])),
     db: Session = Depends(get_db),
 ):
     """Queue a security event for human review when a user flags an incorrect verdict."""

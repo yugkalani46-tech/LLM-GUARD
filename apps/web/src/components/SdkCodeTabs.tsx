@@ -53,7 +53,7 @@ const reply = await safeAsk(userPrompt);`,
     id: "curl",
     label: "cURL",
     code: `curl -X POST https://your-host/v1/guard/chat \\
-  -H "X-API-Key: lg_live_your_key" \\
+  -H "X-API-Key: $LLM_GUARD_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "prompt": "Summarize this ticket without exposing PII.",
